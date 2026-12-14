@@ -1,11 +1,18 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react'
 
 export function useDebouncedSave(
   saveFn: () => Promise<void> | void,
   deps: unknown[],
   delay: number = 150,
   options?: { skipInitial?: boolean; enabled?: boolean }
-): { pending: boolean; saving: boolean; saved: boolean; saveCount: number; error: Error | null; flush: () => Promise<void> } {
+): {
+  pending: boolean
+  saving: boolean
+  saved: boolean
+  saveCount: number
+  error: Error | null
+  flush: (options?: { force?: boolean }) => Promise<void>
+} {
   const [pending, setPending] = useState(false)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -13,11 +20,65 @@ export function useDebouncedSave(
   const [error, setError] = useState<Error | null>(null)
   const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null)
   const pendingSaveRef = useRef<(() => Promise<void> | void) | null>(null)
-  const revisionRef = useRef(0)
-  const inFlightRef = useRef<Promise<void>>(Promise.resolve())
+  const inFlightRef = useRef<Promise<void> | null>(null)
+  // with skipInitial, the first enabled run is the loaded state, not an edit
   const initialSkippedRef = useRef(!options?.skipInitial)
   const saveFnRef = useRef(saveFn)
-  saveFnRef.current = saveFn
+  // updated in the commit, before effects or timers can read it
+  useLayoutEffect(() => {
+    saveFnRef.current = saveFn
+  })
+
+  // Saves run one at a time; edits made meanwhile coalesce into the next one.
+  // Rejects when a save fails, and does nothing when idle unless forced.
+  const flush = useCallback(async (options?: { force?: boolean }) => {
+    if (options?.force) pendingSaveRef.current = saveFnRef.current
+    if (!pendingSaveRef.current && !inFlightRef.current) return
+    if (saveTimeoutRef.current) {
+      clearTimeout(saveTimeoutRef.current)
+      saveTimeoutRef.current = null
+    }
+    setSaving(true)
+    setSaved(false)
+
+    try {
+      while (pendingSaveRef.current || inFlightRef.current) {
+        if (inFlightRef.current) {
+          await inFlightRef.current
+          continue
+        }
+        if (saveTimeoutRef.current) {
+          clearTimeout(saveTimeoutRef.current)
+          saveTimeoutRef.current = null
+        }
+        const save = pendingSaveRef.current!
+        pendingSaveRef.current = null
+        setPending(false)
+        const request = Promise.resolve().then(save)
+        inFlightRef.current = request
+        try {
+          await request
+          setSaveCount(c => c + 1)
+          setError(null)
+        } catch (err) {
+          // keep a newer edit if one arrived; otherwise retry this one next time
+          pendingSaveRef.current ??= save
+          throw err
+        } finally {
+          if (inFlightRef.current === request) inFlightRef.current = null
+        }
+      }
+      // only once nothing newer is waiting: an older request finishing is not "saved"
+      setSaved(true)
+    } catch (err) {
+      // a failed request must never be reported as saved
+      const failure = err instanceof Error ? err : new Error('save failed')
+      setError(failure)
+      throw failure
+    } finally {
+      if (!inFlightRef.current) setSaving(false)
+    }
+  }, [])
 
   useEffect(() => {
     if (options?.enabled === false) return
@@ -26,39 +87,13 @@ export function useDebouncedSave(
       setSaved(true)
       return
     }
-    const revision = ++revisionRef.current
+    pendingSaveRef.current = saveFnRef.current
     setSaved(false)
     setPending(true)
-    const doSave = async () => {
-      const save = saveFnRef.current
-      if (revision === revisionRef.current) setPending(false)
-      const run = async () => {
-        if (revision === revisionRef.current) setSaving(true)
-        try {
-          await save()
-          setSaveCount(c => c + 1)
-          if (revision === revisionRef.current) {
-            setSaved(true)
-            setError(null)
-          }
-        } catch (err) {
-          // A failed request must never be reported as saved.
-          if (revision === revisionRef.current) {
-            setError(err instanceof Error ? err : new Error('save failed'))
-          }
-        } finally {
-          if (revision === revisionRef.current) setSaving(false)
-        }
-      }
-      const next = inFlightRef.current.then(run)
-      inFlightRef.current = next
-      await next
-    }
-    pendingSaveRef.current = doSave
     if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current)
     saveTimeoutRef.current = setTimeout(() => {
-      pendingSaveRef.current = null
-      doSave()
+      saveTimeoutRef.current = null
+      void flush().catch(() => {})
     }, delay)
     return () => {
       if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current)
@@ -66,25 +101,15 @@ export function useDebouncedSave(
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, options?.enabled])
 
-  /** Run a save that is still waiting out the debounce, e.g. before navigating away. */
-  const flush = useCallback(async () => {
-    if (saveTimeoutRef.current) {
-      clearTimeout(saveTimeoutRef.current)
-      saveTimeoutRef.current = null
-    }
-    const pending = pendingSaveRef.current
-    pendingSaveRef.current = null
-    if (pending) await pending()
-    await inFlightRef.current
-  }, [])
-
   // In-app navigation unmounts the editor without firing beforeunload.
   useEffect(() => {
-    const onUnload = () => { void flush() }
+    const onUnload = () => {
+      if (pendingSaveRef.current) void flush().catch(() => {})
+    }
     window.addEventListener('beforeunload', onUnload)
     return () => {
       window.removeEventListener('beforeunload', onUnload)
-      void flush()
+      if (pendingSaveRef.current) void flush().catch(() => {})
     }
   }, [flush])
 
