@@ -11,6 +11,8 @@ export default defineConfig({
   use: {
     baseURL: 'http://127.0.0.1:4011',
     viewport: { width: 1440, height: 1000 },
+    // the fixture photo is on A4; an en-US browser would default the trace page to Letter
+    locale: 'en-GB',
     launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] },
     trace: 'retain-on-failure',
   },
