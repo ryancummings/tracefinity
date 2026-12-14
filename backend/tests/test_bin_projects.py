@@ -172,28 +172,32 @@ def test_manual_grid_mode_survives_bin_reload(tmp_path, monkeypatch):
     created = client.post("/api/bins", json={"name": "Scissors tray"})
     assert created.status_code == 200
     bin_id = created.json()["id"]
-    assert created.json()["auto_size_grid"] is True
+    assert created.json()["auto_size"] is True
 
     updated = client.put(
         f"/api/bins/{bin_id}",
-        json={"bin_config": {"grid_x": 4, "grid_y": 3}, "auto_size_grid": False},
+        json={"bin_config": {"grid_x": 4, "grid_y": 3}, "auto_size": False},
     )
     assert updated.status_code == 200
 
     reloaded = client.get(f"/api/bins/{bin_id}")
     assert reloaded.status_code == 200
-    assert reloaded.json()["auto_size_grid"] is False
+    assert reloaded.json()["auto_size"] is False
     assert reloaded.json()["bin_config"]["grid_x"] == 4
     assert reloaded.json()["bin_config"]["grid_y"] == 3
 
 
-def test_legacy_bin_has_no_auto_size_mode():
+@pytest.mark.parametrize("stored", [True, False])
+def test_bin_saved_with_auto_size_grid_keeps_its_mode(stored):
+    # bins saved by this fork before upstream's auto_size field used auto_size_grid
     legacy = BinModel.model_validate({
         "id": "old-bin",
+        "auto_size_grid": stored,
         "bin_config": {"grid_x": 4, "grid_y": 3},
     })
 
-    assert legacy.auto_size_grid is None
+    assert legacy.auto_size is stored
+    assert "auto_size_grid" not in legacy.model_dump()
     assert legacy.bin_config.grid_x == 4
     assert legacy.bin_config.grid_y == 3
 

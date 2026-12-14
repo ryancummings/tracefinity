@@ -88,7 +88,7 @@ beforeEach(() => {
   vi.mocked(getBin).mockResolvedValue({
     id: 'bin-1', name: 'Scissors tray', project_id: null,
     bin_config: { ...FACTORY_BIN_CONFIG, grid_x: 4, grid_y: 3 },
-    auto_size_grid: false, placed_tools: [placed], text_labels: [],
+    auto_size: false, placed_tools: [placed], text_labels: [],
     stl_path: null, created_at: null,
   })
   vi.mocked(listTools).mockResolvedValue([libraryTool])
@@ -108,7 +108,7 @@ describe('bin reload', () => {
     await waitFor(() => expect(screen.getByTestId('auto-size').textContent).toBe('false'))
     expect(screen.getByTestId('grid-size').textContent).toBe('4x3')
     fireEvent.click(screen.getByRole('button', { name: 'Toggle auto size' }))
-    await waitFor(() => expect(updateBin).toHaveBeenCalledWith('bin-1', expect.objectContaining({ auto_size_grid: true })))
+    await waitFor(() => expect(updateBin).toHaveBeenCalledWith('bin-1', expect.objectContaining({ auto_size: true })))
   })
 
   it('does not resize a manually sized bin when another tool is placed', async () => {
@@ -119,17 +119,5 @@ describe('bin reload', () => {
     expect(screen.getByTestId('oversized-tools').textContent).toBe('large-placement')
     expect(screen.getByText(/1 tool may be clipped/)).toBeTruthy()
     await waitFor(() => expect(screen.getByText('Export')).toBeTruthy())
-  })
-
-  it('preserves the dimensions of bins saved before auto-size mode existed', async () => {
-    vi.mocked(getBin).mockResolvedValueOnce({
-      id: 'bin-1', name: 'Older tray', project_id: null,
-      bin_config: { ...FACTORY_BIN_CONFIG, grid_x: 4, grid_y: 3 },
-      auto_size_grid: null, placed_tools: [placed], text_labels: [],
-      stl_path: null, created_at: null,
-    })
-    render(<BinPage />)
-    await waitFor(() => expect(screen.getByTestId('auto-size').textContent).toBe('false'))
-    expect(screen.getByTestId('grid-size').textContent).toBe('4x3')
   })
 })

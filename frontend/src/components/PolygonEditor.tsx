@@ -124,6 +124,12 @@ export function PolygonEditor({
   const eraseLastRef = useRef<Point | null>(null)
   const pushHistoryRef = useRef<(value: Polygon[]) => void>(() => {})
 
+  // refs for stale closure avoidance during drag
+  const polygonsRef = useRef(polygons)
+  const onPolygonsChangeRef = useRef(onPolygonsChange)
+  useEffect(() => { polygonsRef.current = polygons }, [polygons])
+  useEffect(() => { onPolygonsChangeRef.current = onPolygonsChange }, [onPolygonsChange])
+
   // undo and redo restore outlines but keep today's names, so renaming in
   // the sidebar or on the canvas is never lost to undoing a later edit
   const { set: pushHistory, undo: handleUndo, redo: handleRedo, canUndo, canRedo } = useHistory<Polygon[]>(
@@ -161,12 +167,6 @@ export function PolygonEditor({
     window.addEventListener('resize', updateSize)
     return () => window.removeEventListener('resize', updateSize)
   }, [imageSize])
-
-  // refs for stale closure avoidance during drag
-  const polygonsRef = useRef(polygons)
-  const onPolygonsChangeRef = useRef(onPolygonsChange)
-  useEffect(() => { polygonsRef.current = polygons }, [polygons])
-  useEffect(() => { onPolygonsChangeRef.current = onPolygonsChange }, [onPolygonsChange])
 
   // container is aspect-fitted to the image, so client fractions map straight into the viewBox
   const vb = useMemo(

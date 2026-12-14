@@ -29,7 +29,7 @@ export default function RootLayout({
     return () => window.removeEventListener('keydown', activateFocusedDeleteButton, true)
   }, [])
 
-  const isFullBleed = /^\/(trace|tools|bins|stations)\//.test(pathname)
+  const isFullBleed = pathname === '/trace' || /^\/(trace|tools|bins|stations)\//.test(pathname)
 
   return (
     <html lang="en">

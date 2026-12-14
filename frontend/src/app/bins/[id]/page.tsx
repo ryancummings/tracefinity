@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
+import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react'
 import { useRouter, useParams } from 'next/navigation'
 import { BinEditor } from '@/components/BinEditor'
 import { BinConfigurator, calcMaxCutoutDepth } from '@/components/BinConfigurator'
@@ -17,6 +17,7 @@ import { Alert } from '@/components/Alert'
 import { useDebouncedSave } from '@/hooks/useDebouncedSave'
 import { useProjectSource } from '@/hooks/useProjectSource'
 import {
+  binFitMargin,
   getGridSizeError,
   gridCellCount,
   GRID_UNIT,
@@ -61,6 +62,7 @@ export default function BinPage() {
   const [warning, setWarning] = useState<string | null>(null)
   const generateTimeoutRef = useRef<NodeJS.Timeout | null>(null)
   const lastGenerateRef = useRef<string>('')
+  const [generatedKey, setGeneratedKey] = useState('')
   const generatingRef = useRef(false)
   const abortRef = useRef<AbortController | null>(null)
   const doGenerateRef = useRef<() => void>(() => {})
@@ -75,6 +77,7 @@ export default function BinPage() {
   const [defaultsStatus, setDefaultsStatus] = useState<string | null>(null)
   const defaultsStatusTimeoutRef = useRef<NodeJS.Timeout | null>(null)
   const exportRef = useRef<HTMLDivElement>(null)
+  const fitMargin = binFitMargin(config)
 
   const requiredGridSize = useMemo(() => {
     if (!autoSize || placedTools.length === 0) return null
@@ -89,17 +92,15 @@ export default function BinPage() {
       }
     }
 
-    const halfMargin = config.wall_thickness + config.cutout_clearance + 0.25
-    const totalMargin = 2 * halfMargin
     return {
-      x: requiredGridUnits(maxX - minX, totalMargin, config.half_grid_base),
-      y: requiredGridUnits(maxY - minY, totalMargin, config.half_grid_base),
+      x: requiredGridUnits(maxX - minX, fitMargin, config.half_grid_base),
+      y: requiredGridUnits(maxY - minY, fitMargin, config.half_grid_base),
       minX,
       minY,
       maxX,
       maxY,
     }
-  }, [autoSize, placedTools, config.wall_thickness, config.cutout_clearance, config.half_grid_base])
+  }, [autoSize, placedTools, fitMargin, config.half_grid_base])
 
   const requiredGridError = requiredGridSize
     ? getGridSizeError(requiredGridSize.x, requiredGridSize.y)
@@ -124,12 +125,12 @@ export default function BinPage() {
       try {
         const [data, tools] = await Promise.all([getBin(binId), listTools()])
         setBinData(data)
-
+        // the server has already synced placed tools with their library versions
         setPlacedTools(data.placed_tools)
         setTextLabels(data.text_labels)
         setName(data.name || '')
         setConfig(buildBinConfig(data.bin_config));
-        setAutoSize(data.auto_size_grid ?? false)
+        setAutoSize(data.auto_size)
         setSmoothedToolIds(new Set(tools.filter(t => t.smoothed).map(t => t.id)))
         setSmoothLevels(new Map(tools.map(t => [t.id, t.smooth_level])))
       } catch {
@@ -142,10 +143,30 @@ export default function BinPage() {
     load()
   }, [binId])
 
+  const { pending, saving, saved, error: saveError, flush: flushSave } = useDebouncedSave(
+    async () => {
+      if (!binData) return
+      await updateBin(binId, {
+        name: name || undefined,
+        auto_size: autoSize,
+        bin_config: config,
+        placed_tools: placedTools,
+        text_labels: textLabels,
+      })
+    },
+    [binData, binId, name, autoSize, config, placedTools, textLabels],
+    150,
+    { skipInitial: true, enabled: binData !== null }
+  )
+
+  const generationKey = useMemo(() => JSON.stringify({
+    placedTools, config, textLabels, smoothed: [...smoothedToolIds], levels: [...smoothLevels],
+  }), [placedTools, config, textLabels, smoothedToolIds, smoothLevels])
+
   const doGenerate = useCallback(async () => {
     if (placedTools.length === 0 || gridLimitError) return
 
-    const key = JSON.stringify({ placedTools, config, textLabels, smoothed: [...smoothedToolIds], levels: [...smoothLevels] })
+    const key = generationKey
     if (key === lastGenerateRef.current) return
 
     if (abortRef.current) {
@@ -167,7 +188,10 @@ export default function BinPage() {
     abortRef.current = controller
 
     try {
+      await flushSave({ force: true })
+      if (controller.signal.aborted) return
       const result = await generateBinStl(binId, controller.signal)
+      if (controller.signal.aborted) return
       setStlUrl(getImageUrl(result.stl_url))
       setStlUrls((result.stl_urls || []).map(u => getImageUrl(u)))
       setThreemfUrl(result.threemf_url ? getImageUrl(result.threemf_url) : null)
@@ -176,8 +200,10 @@ export default function BinPage() {
       setSplitCount(result.split_count || 1)
       setStlVersion(v => v + 1)
       setWarning(result.warning || null)
+      setGeneratedKey(key)
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return
+      if (abortRef.current === controller) lastGenerateRef.current = ''
       setError(err instanceof Error ? err.message : 'generation failed')
     } finally {
       if (abortRef.current === controller) {
@@ -186,43 +212,35 @@ export default function BinPage() {
         abortRef.current = null
       }
     }
-  }, [binId, placedTools, config, textLabels, smoothedToolIds, smoothLevels, gridLimitError])
+  }, [binId, placedTools.length, generationKey, gridLimitError, flushSave])
 
   useEffect(() => {
     doGenerateRef.current = doGenerate
   }, [doGenerate])
 
-  useEffect(() => {
+  const [prevGridLimitError, setPrevGridLimitError] = useState(gridLimitError)
+  if (gridLimitError !== prevGridLimitError) {
+    setPrevGridLimitError(gridLimitError)
+    if (gridLimitError) {
+      setGenerating(false)
+      setError(null)
+      setWarning(null)
+      setStlUrl(null)
+      setStlUrls([])
+      setThreemfUrl(null)
+      setZipUrl(null)
+      setInsertStlUrl(null)
+    }
+  }
+
+  // in the commit that clears the outputs, so a late response cannot bring them back
+  useLayoutEffect(() => {
     if (!gridLimitError) return
     abortRef.current?.abort()
     abortRef.current = null
     generatingRef.current = false
     lastGenerateRef.current = ''
-    setGenerating(false)
-    setError(null)
-    setWarning(null)
-    setStlUrl(null)
-    setStlUrls([])
-    setThreemfUrl(null)
-    setZipUrl(null)
-    setInsertStlUrl(null)
   }, [gridLimitError])
-
-  const { pending, saving, saved, error: saveError } = useDebouncedSave(
-    async () => {
-      if (!binData) return
-      await updateBin(binId, {
-        name: name || undefined,
-        bin_config: config,
-        auto_size_grid: autoSize,
-        placed_tools: placedTools,
-        text_labels: textLabels,
-      })
-    },
-    [binData, binId, name, config, autoSize, placedTools, textLabels],
-    150,
-    { skipInitial: true, enabled: binData !== null }
-  )
 
   useEffect(() => {
     return () => {
@@ -247,18 +265,17 @@ export default function BinPage() {
   }, [])
 
   // auto-size: fit grid to bounding box of all placed tools, recentre if grid changes
-  useEffect(() => {
-    if (isDragging || !requiredGridSize || requiredGridError) return
+  if (!isDragging && requiredGridSize && !requiredGridError) {
     const { x: needX, y: needY, minX, minY, maxX, maxY } = requiredGridSize
 
     const gridChanged = config.grid_x !== needX || config.grid_y !== needY
     if (gridChanged) {
-        setConfig((prev) => ({
-            ...prev,
+        setConfig({
+            ...config,
             grid_x: needX,
             grid_y: needY,
             partial_bins_values: createPartialBinsValues(needX, needY),
-        }));
+        });
     }
 
     // recentre tools if grid changed or tools are off-centre
@@ -269,7 +286,7 @@ export default function BinPage() {
     const dx = binW / 2 - toolCx
     const dy = binH / 2 - toolCy
     if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) {
-      setPlacedTools(prev => prev.map(tool => ({
+      setPlacedTools(placedTools.map(tool => ({
         ...tool,
         points: tool.points.map(p => ({ x: p.x + dx, y: p.y + dy })),
         finger_holes: tool.finger_holes.map(fh => ({ ...fh, x: fh.x + dx, y: fh.y + dy })),
@@ -278,7 +295,7 @@ export default function BinPage() {
         ),
       })))
     }
-  }, [isDragging, requiredGridSize, requiredGridError, placedTools, config.grid_x, config.grid_y])
+  }
 
   const handleToggleSmoothed = useCallback(async (toolId: string, smoothed: boolean) => {
     try {
@@ -311,9 +328,8 @@ export default function BinPage() {
     const toolW = maxX - minX
     const toolH = maxY - minY
 
-    const margin = 2 * config.wall_thickness + 2 * config.cutout_clearance + 0.5;
-    const needX = Math.max(config.grid_x, requiredGridUnits(toolW, margin, config.half_grid_base));
-    const needY = Math.max(config.grid_y, requiredGridUnits(toolH, margin, config.half_grid_base));
+    const needX = Math.max(config.grid_x, requiredGridUnits(toolW, fitMargin, config.half_grid_base));
+    const needY = Math.max(config.grid_y, requiredGridUnits(toolH, fitMargin, config.half_grid_base));
     const candidateIsValid = getGridSizeError(needX, needY) === null
 
     if (autoSize && candidateIsValid && (needX !== config.grid_x || needY !== config.grid_y)) {
@@ -342,7 +358,7 @@ export default function BinPage() {
     }
 
     setPlacedTools(prev => [...prev, placed])
-  }, [autoSize, config.grid_x, config.grid_y, config.wall_thickness, config.cutout_clearance, config.half_grid_base])
+  }, [autoSize, config.grid_x, config.grid_y, fitMargin, config.half_grid_base])
 
   // the retention sweep purges exports, so a stale tab's file may be gone;
   // downloadExport regenerates from saved state and retries before failing
@@ -416,7 +432,9 @@ export default function BinPage() {
   const binW = config.grid_x * GRID_UNIT
   const binH = config.grid_y * GRID_UNIT
   const effectiveRimUnits = config.stacking_lip ? config.rim_units : 0
-  const hasExports = !gridLimitError && (stlUrl || zipUrl || threemfUrl || insertStlUrl)
+  const hasExports = !gridLimitError && !saving && !generating
+    && generationKey === generatedKey
+    && (stlUrl || zipUrl || threemfUrl || insertStlUrl)
 
   return (
     <div className="h-[calc(100vh-44px)] flex">
