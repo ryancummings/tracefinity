@@ -460,7 +460,7 @@ export function ToolEditorToolbar({
         <button
           onClick={handleUndo}
           disabled={!canUndo}
-          className="cursor-pointer rounded p-2 text-text-secondary hover:bg-hover hover:text-text-primary coarse:p-3 disabled:opacity-30 disabled:cursor-not-allowed"
+          className="max-lg:order-first cursor-pointer rounded p-2 text-text-secondary hover:bg-hover hover:text-text-primary coarse:p-3 disabled:opacity-30 disabled:cursor-not-allowed"
           title="Undo (Ctrl+Z)"
         >
           <Undo2 className="w-4 h-4" />
@@ -468,7 +468,7 @@ export function ToolEditorToolbar({
         <button
           onClick={handleRedo}
           disabled={!canRedo}
-          className="cursor-pointer rounded p-2 text-text-secondary hover:bg-hover hover:text-text-primary coarse:p-3 disabled:opacity-30 disabled:cursor-not-allowed"
+          className="max-lg:order-first cursor-pointer rounded p-2 text-text-secondary hover:bg-hover hover:text-text-primary coarse:p-3 disabled:opacity-30 disabled:cursor-not-allowed"
           title="Redo (Ctrl+Shift+Z)"
         >
           <Redo2 className="w-4 h-4" />

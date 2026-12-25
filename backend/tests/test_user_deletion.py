@@ -32,12 +32,14 @@ def client(tmp_path, monkeypatch):
     routes._store_cache.clear()
     routes._project_store_cache.clear()
     routes._photo_station_store_cache.clear()
+    routes._settings_store_cache.clear()
     ensure_user_dirs(tmp_path / "default")
     yield TestClient(app)
     # don't leak this test's user id into later tests
     routes._store_cache.clear()
     routes._project_store_cache.clear()
     routes._photo_station_store_cache.clear()
+    routes._settings_store_cache.clear()
 
 
 def test_delete_user_evicts_project_store_cache(client):
@@ -52,6 +54,18 @@ def test_delete_user_evicts_project_store_cache(client):
     assert USER_ID not in routes._store_cache
     assert USER_ID not in routes._project_store_cache
     assert USER_ID not in routes._photo_station_store_cache
+
+
+def test_deleted_settings_do_not_come_back(client, tmp_path):
+    client.patch("/api/settings", json={"text_size": 9}, headers=USER_HEADERS)
+    captured = routes.get_settings_store(USER_ID)
+
+    assert client.delete("/api/users/me", headers=USER_HEADERS).status_code == 204
+
+    with pytest.raises(StoreClosedError):
+        captured.update({"text_size": 9}, "now")
+    assert not (tmp_path / USER_ID / "settings.json").exists()
+    assert client.get("/api/settings", headers=USER_HEADERS).json()["text_size"] is None
 
 
 def test_deleted_projects_do_not_resurrect_on_next_write(client, tmp_path):

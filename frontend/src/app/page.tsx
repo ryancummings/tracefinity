@@ -8,13 +8,16 @@ import { ArrowUpDown, ChevronDown, Plus } from 'lucide-react'
 import { ImageUploader } from '@/components/ImageUploader'
 import { ConfirmModal } from '@/components/ConfirmModal'
 import { NameModal } from '@/components/NameModal'
+import { SelectionBar } from '@/components/SelectionBar'
 import { SearchField } from '@/components/SearchField'
 import { HowItWorksSteps } from '@/components/GuidedTour'
 import { BinCard, CardSkeletons, ProjectCard, StationCard, ToolCard } from '@/components/HomeCards'
 import { uploadImage, listTools, listBins, listProjects, listPhotoStations, deleteTool, deleteBin, deleteProject, deletePhotoStation, updatePhotoStation, createBin, createProject, getAvailableKeys } from '@/lib/api'
 import type { ToolSummary, BinSummary, BinProjectSummary, PhotoStation, ProjectStatus } from '@/types'
 import { Alert } from '@/components/Alert'
-import { getDefaultBinDefaults } from '@/lib/binDefaults'
+import { saveSettings } from '@/lib/settings'
+import { flushSettings } from '@/lib/settingsSync'
+import { useSettings } from '@/hooks/useSettings'
 import { useDeleteConfirmation } from '@/hooks/useDeleteConfirmation'
 import { projectNameMap, projectStatusLabels, toolProjectLabel, toolProjectTitle } from '@/lib/projectSelectors'
 import { filterToolsByStatus, getToolQuickFilterCounts } from '@/lib/toolFilters'
@@ -76,7 +79,9 @@ function HomeContent() {
   const [projectSearch, setProjectSearch] = useState('')
   const [projectStatusFilter, setProjectStatusFilter] = useState<ProjectStatus | 'all'>('all')
   const [toolSearch, setToolSearch] = useState('')
-  const [toolSort, setToolSort] = useState('date')
+  const { toolSort = 'date' } = useSettings()
+  // null while the library opens tools instead of picking them
+  const [picked, setPicked] = useState<Set<string> | null>(null)
   const [toolQuickFilter, setToolQuickFilter] = useState<ToolQuickFilter>('all')
   const [projectsCollapsed, setProjectsCollapsed] = useState(loadProjectsCollapsed)
 
@@ -261,12 +266,22 @@ function HomeContent() {
     }
   }
 
+  function togglePicked(id: string) {
+    setPicked(prev => {
+      const next = new Set(prev)
+      if (!next.delete(id)) next.add(id)
+      return next
+    })
+  }
+
   async function handleCreateBin(name: string, toolIds?: string[]) {
     const sourceToolId = toolIds?.[0]
     if (sourceToolId) setCreatingBin(sourceToolId)
     setNameModal(null)
     try {
-      const bin = await createBin({ name, tool_ids: toolIds, bin_config: getDefaultBinDefaults() })
+      // the server starts the bin from the saved defaults, so it needs the latest
+      await flushSettings()
+      const bin = await createBin({ name, tool_ids: toolIds })
       router.push(`/bins/${bin.id}`)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'failed to create bin')
@@ -382,9 +397,12 @@ function HomeContent() {
               {view === 'tools' && toolsList.length > 0 && (
                 <>
                   <SearchField label="Search tools" value={toolSearch} onChange={setToolSearch} />
-                  <button onClick={() => setToolSort(toolSort === 'name' ? 'date' : 'name')} className="btn-secondary h-9 flex-shrink-0 px-3 text-xs" title="Change the sort order">
+                  <button onClick={() => saveSettings({ toolSort: toolSort === 'name' ? 'date' : 'name' })} className="btn-secondary h-9 flex-shrink-0 px-3 text-xs" title="Change the sort order">
                     <ArrowUpDown className="h-3.5 w-3.5" />
                     {toolSort === 'name' ? 'A-Z' : 'Recent'}
+                  </button>
+                  <button onClick={() => setPicked(picked ? null : new Set())} aria-pressed={picked !== null} className="btn-secondary h-9 flex-shrink-0 px-3 text-xs">
+                    {picked ? 'Done' : 'Select'}
                   </button>
                 </>
               )}
@@ -419,11 +437,18 @@ function HomeContent() {
                       projectTitle={toolProjectTitle(tool.project_ids, projectNameById)}
                       inBin={projectBinToolIds.has(tool.id)}
                       creatingBin={creatingBin === tool.id}
+                      picked={picked ? picked.has(tool.id) : null}
+                      onPick={() => togglePicked(tool.id)}
                       onCreateBin={() => setNameModal({ toolIds: [tool.id] })}
                       onDelete={() => requestDelete({ type: 'tool', id: tool.id })}
                     />
                   ))}
                 </ul>
+              )}
+              {picked && picked.size > 0 && (
+                <SelectionBar count={picked.size} onClear={() => setPicked(new Set())}>
+                  <button onClick={() => setNameModal({ toolIds: [...picked] })} className="btn-primary h-10 px-4 text-sm">Create bin</button>
+                </SelectionBar>
               )}
             </>
           ))}

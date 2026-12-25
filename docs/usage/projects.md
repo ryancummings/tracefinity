@@ -50,7 +50,7 @@ The bin is created with the project's default configuration (if set) and opens i
 
 Expand the **Bin defaults** section to configure default settings for all new bins created from this project. This uses the same controls as the bin configurator (grid size, height, magnets, stacking lip, etc.).
 
-Click **Save defaults** to store. Click **Clear** to revert to global defaults.
+Click **Save defaults** to store the settings you changed. The rest keep following [your own defaults](bin-configuration.md#default-bin-settings). Click **Use my defaults** to drop the project's settings.
 
 ## Linking existing bins
 

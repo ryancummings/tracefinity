@@ -19,16 +19,15 @@ Set the corners and paper size, then click **Continue**. With several tracers, p
 
 ## 3. Choose and name the tools
 
-Each tool comes back as its own outline, listed as tool 1, tool 2 and so on. Nothing is selected at first.
+Each tool comes back as its own outline, listed as tool 1, tool 2 and so on. All of them start selected.
 
-1. Click an outline to select it. Its row in the list gets a tick, and the save button counts up, for example **Save 3 tools**.
-2. Click the pencil on a row to rename that tool, type the name and press Enter. Library search matches names, so name each tool now.
-3. Leave out anything you do not want, like a stray shadow.
-4. When every tool you want is ticked, click the save button.
+1. Click the pencil on a row to rename that tool, type the name and press Enter. Library search matches names, so name each tool now.
+2. Click the row of anything you do not want, like a stray shadow, to leave it out. The save button counts what is left, for example **Save 3 tools**.
+3. When only the tools you want are ticked, click the save button.
 
-![The tool list after a trace, with one row ticked and its name being typed in, and the Save 1 tool button.](images/trace-a-set-in-one-photo/name-the-tools@2x.png "Rename each tool here, and select every one you want before you save.")
+![The tool list after a trace, with one row ticked and its name being typed in, and the Save 1 tool button.](images/trace-a-set-in-one-photo/name-the-tools@2x.png "Rename each tool here, and leave out what you do not want before you save.")
 
-Saving takes you to your library, and the app has no list of earlier photos to come back to. Select everything first. If you miss one, press your browser's Back button: the page reopens with every outline, without tracing again.
+Saving takes you to your library, and the app has no list of earlier photos to come back to. Check the list first. If you miss one, press your browser's Back button: the page reopens with every outline, without tracing again.
 
 ## 4. Put them in bins
 

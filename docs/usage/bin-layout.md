@@ -99,11 +99,12 @@ The sidebar controls all bin parameters:
 | Bed Size | Print bed dimension. Bins exceeding this are split automatically. |
 | Partial Bins | Disable individual grid cells in the bin. |
 
-**Save as default** stores the current settings for all new bins. **Reset** restores factory defaults.
+Settings are in groups you can open and close; a closed group still shows its main values. **Save as defaults** stores the settings you changed for new bins, and **Reset this bin** puts this bin back to its defaults. See [Default bin settings](bin-configuration.md#default-bin-settings).
 
 ## Keyboard shortcuts
 
 | Key | Action |
 |-|-|
+| Ctrl+Z / Ctrl+Shift+Z | Undo / redo, also on the buttons in the top bar |
 | Escape | Deselect / cancel text input |
 | Enter | Confirm text input |

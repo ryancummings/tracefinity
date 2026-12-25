@@ -81,15 +81,15 @@ def test_project_requests_support_clearable_fields():
     )
 
     assert create_req.tool_ids == ["tool-1"]
-    assert create_req.default_bin_config.grid_x == 4
-    assert create_req.default_bin_config.magnet_diameter == 6.2
-    assert create_req.default_bin_config.bed_size == 220
+    assert create_req.default_bin_config["grid_x"] == 4
+    assert create_req.default_bin_config["magnet_diameter"] == 6.2
+    assert create_req.default_bin_config["bed_size"] == 220
     assert "description" in update_req.model_fields_set
     assert "notes" in update_req.model_fields_set
     assert tools_req.tool_ids == ["tool-1", "tool-2"]
     assert bins_req.import_tools is True
     assert bin_req.tool_ids == ["tool-1"]
-    assert bin_req.bin_config.magnet_diameter == 6.4
+    assert bin_req.bin_config["magnet_diameter"] == 6.4
 
 
 def test_project_store_round_trips(tmp_path):

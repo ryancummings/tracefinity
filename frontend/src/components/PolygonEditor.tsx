@@ -52,12 +52,12 @@ const VERTEX_MODES: EditMode[] = ['vertex', 'select', 'add-vertex', 'delete-vert
 const MODE_HINTS: Record<EditMode, string> = {
   select: '',
   vertex: '',
-  'add-vertex': 'Click on an edge to add a vertex',
-  'delete-vertex': 'Click a vertex to remove it',
+  'add-vertex': 'Tap an edge to add a point',
+  'delete-vertex': 'Tap a point to remove it',
   erase: 'Drag over points to erase them; the points either side join up. [ and ] change the brush',
   split: 'Drag a line across an outline to cut it in two. Hold Shift for a straight cut',
-  merge: 'Click the outlines to join, one after another',
-  draw: 'Click around the object. Click the first point or press Enter to finish; Shift snaps to 45°',
+  merge: 'Tap the outlines to join, one after another',
+  draw: 'Tap around the object, then tap the first point to finish. With a keyboard, Enter finishes and Shift snaps to 45°',
   box: 'Drag a box around a missed object to trace it',
 }
 
@@ -269,13 +269,9 @@ export function PolygonEditor({
     } else if (hasInclusion && onIncludedChange) {
       // toggle inclusion
       const next = new Set(included!)
-      if (next.has(id)) {
-        next.delete(id)
-        if (activeId === id) setActiveId(null)
-      } else {
-        next.add(id)
-        setActiveId(id)
-      }
+      if (!next.delete(id)) next.add(id)
+      // active either way, so an outline just left out can also be deleted
+      setActiveId(id)
       onIncludedChange(next)
     } else {
       // fallback single-select
@@ -838,11 +834,11 @@ export function PolygonEditor({
   if (editMode === 'select' || editMode === 'vertex') {
     modeHint = activeId
       ? 'Drag vertices to adjust the outline'
-      : showLabels ? 'Click outlines to select tools; click a name to rename it' : 'Click outlines to select tools'
+      : showLabels ? 'Tap an outline to keep or leave out a tool. Tap a name to rename it' : 'Tap an outline to keep or leave out a tool'
   } else if (busy && editMode === 'box') {
     modeHint = 'Tracing the boxed object...'
   } else if (gesture?.kind === 'merge') {
-    modeHint = 'Click another outline to join it to the highlighted one. Esc to stop'
+    modeHint = 'Tap another outline to join it to the highlighted one. Esc to stop'
   }
   const canvasMode = editable && CANVAS_MODES.includes(editMode)
 

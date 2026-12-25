@@ -205,6 +205,9 @@ export interface BinDefaults {
   bed_size: number
 }
 
+/** One layer of bin settings: only the values that layer sets. */
+export type BinOverrides = Partial<BinDefaults>
+
 export interface BinConfig extends BinDefaults {
   text_labels: TextLabel[]
 }
@@ -307,7 +310,7 @@ export interface BinProject {
   placed_tool_ids: string[]
   unplaced_tool_ids: string[]
   sketches: ProjectSketch[]
-  default_bin_config: BinDefaults | null
+  default_bin_config: BinOverrides | null
   notes: string | null
   created_at: string | null
   updated_at: string | null
@@ -394,6 +397,19 @@ export interface BinSummary {
   height_units: number
   half_grid_base: boolean
   preview_tools: BinPreviewTool[]
+}
+
+/** Settings kept on the server, shared by every browser. */
+export interface ServerSettings {
+  bin_defaults: BinOverrides
+  cutout_defaults: Partial<Record<CutoutShape, { radius: number; width?: number | null; height?: number | null }>>
+  text_size: number | null
+  paper_size: PaperSize | null
+  cutout_shape: CutoutShape | null
+  snap_enabled: boolean | null
+  snap_grid: number | null
+  tool_sort: 'date' | 'name' | null
+  updated_at: string | null
 }
 
 export interface AuthStatus {

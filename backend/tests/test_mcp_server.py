@@ -235,6 +235,18 @@ def test_finger_cutouts_are_cut_into_the_bin(photo):
     assert (pocket[:, 1].max() - pocket[:, 1].min()) == pytest.approx(50, abs=1)
 
 
+def test_a_bin_starts_from_the_saved_defaults(photo):
+    TestClient(main_mod.app).patch("/api/settings", json={"bin_defaults": {"height_units": 7, "wall_thickness": 2}})
+
+    async def run():
+        async with _connect() as client:
+            tool = await _saved_tool(client, photo)
+            made = await _call(client, "create_bin", tool_ids=[tool["tool_id"]], config={"wall_thickness": 3})
+            assert (made["settings"]["height_units"], made["settings"]["wall_thickness"]) == (7, 3)
+
+    asyncio.run(run())
+
+
 def test_a_refused_bin_is_not_left_behind(photo):
     async def run():
         async with _connect() as client:

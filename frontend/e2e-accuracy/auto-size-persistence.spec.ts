@@ -8,8 +8,7 @@ test('keeps manual grid sizing when a bin is reopened', async ({ page }) => {
   const bin = await response.json()
   const binPath = `/bins/${bin.id}`
   const gridWidth = page.locator('input[type="number"][step="0.5"]').first()
-  const autoSize = page.locator('span').filter({ hasText: /^Auto-size grid/ })
-    .locator('..').getByRole('button')
+  const autoSize = page.getByRole('switch', { name: 'Auto-size grid' })
 
   await page.goto(binPath)
   await expect(gridWidth).toBeDisabled()
@@ -60,8 +59,7 @@ test('preserves a saved manual width when reopening a bin with a tool', async ({
   })
   expect(seeded.ok()).toBeTruthy()
   const gridWidth = page.locator('input[type="number"][step="0.5"]').first()
-  const autoSize = page.locator('span').filter({ hasText: /^Auto-size grid/ })
-    .locator('..').getByRole('button')
+  const autoSize = page.getByRole('switch', { name: 'Auto-size grid' })
   await page.goto(binPath)
   await expect(gridWidth).toHaveValue('3')
   await expect(page.getByRole('button', { name: 'Export', exact: true })).toBeVisible()

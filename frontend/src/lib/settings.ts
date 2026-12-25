@@ -1,4 +1,4 @@
-import type { BinDefaults, CutoutShape, PaperSize } from '@/types'
+import type { BinOverrides, CutoutShape, PaperSize } from '@/types'
 
 export type CutoutDefaults = Record<CutoutShape, { radius: number; width?: number; height?: number }>
 
@@ -12,28 +12,48 @@ export const FACTORY_CUTOUT_DEFAULTS: CutoutDefaults = {
 }
 
 export interface UserSettings {
-  bedSize: number
-  binDefaults?: Partial<BinDefaults>
+  // only the values that differ from the built-in ones
+  binDefaults?: BinOverrides
   cutoutDefaults?: Partial<CutoutDefaults>
   textSize?: number
   // unset until chosen; the browser's region decides meanwhile
   paperSize?: PaperSize
+  cutoutShape?: CutoutShape
+  snapEnabled?: boolean
+  snapGrid?: number
+  toolSort?: 'date' | 'name'
 }
+
+export type SettingName = keyof UserSettings
 
 export const BED_SIZE_MIN_MM = 150
 export const BED_SIZE_MAX_MM = 500
+export const DEFAULT_TEXT_SIZE = 5
 
-const DEFAULTS: UserSettings = { bedSize: 256, textSize: 5 }
-const KEY = 'tracefinity-settings'
+const EMPTY: UserSettings = {}
+export const SETTINGS_KEY = 'tracefinity-settings'
 
+const listeners = new Set<() => void>()
+let onSaved: ((names: SettingName[]) => void) | null = null
+let cache: { raw: string; value: UserSettings } | null = null
+
+function parseSettings(raw: string): UserSettings {
+  const { bedSize, ...saved } = JSON.parse(raw) as UserSettings & { bedSize?: number }
+  // older versions kept the print bed beside the other bin defaults, and it won
+  if (bedSize !== undefined) saved.binDefaults = { ...saved.binDefaults, bed_size: bedSize }
+  return saved
+}
+
+/** The settings this browser holds. The same object until something changes. */
 export function getSettings(): UserSettings {
-  if (typeof window === 'undefined') return DEFAULTS
+  if (typeof window === 'undefined') return EMPTY
   try {
-    const raw = localStorage.getItem(KEY)
-    if (!raw) return DEFAULTS
-    return { ...DEFAULTS, ...JSON.parse(raw) }
+    const raw = localStorage.getItem(SETTINGS_KEY)
+    if (!raw) return EMPTY
+    if (cache?.raw !== raw) cache = { raw, value: parseSettings(raw) }
+    return cache.value
   } catch {
-    return DEFAULTS
+    return EMPTY
   }
 }
 
@@ -42,18 +62,31 @@ export function getCutoutDefaults(shape: CutoutShape) {
   return { ...FACTORY_CUTOUT_DEFAULTS[shape], ...saved }
 }
 
-export function saveSettings(partial: Partial<UserSettings>): void {
+/** Replaces this browser's copy without sending it to the server. */
+export function replaceLocalSettings(next: UserSettings): void {
   if (typeof window === 'undefined') return
   try {
-    const current = getSettings()
-    const next: Record<string, unknown> = { ...current, ...partial }
-    for (const key of Object.keys(next)) {
-      if (next[key] === undefined) delete next[key]
-    }
-    window.localStorage.setItem(KEY, JSON.stringify(next))
+    // JSON drops undefined, which is how a setting is cleared
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(next))
   } catch {
     // localStorage can be unavailable in private browsing or restricted contexts.
   }
+  listeners.forEach(listener => listener())
+}
+
+export function saveSettings(partial: Partial<UserSettings>): void {
+  replaceLocalSettings({ ...getSettings(), ...partial })
+  onSaved?.(Object.keys(partial) as SettingName[])
+}
+
+/** Called with the names of saved settings, so they can be sent to the server. */
+export function setSettingsSender(sender: ((names: SettingName[]) => void) | null): void {
+  onSaved = sender
+}
+
+export function subscribeSettings(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => { listeners.delete(listener) }
 }
 
 export const PAPER_SIZE_OPTIONS: { value: PaperSize; label: string }[] = [

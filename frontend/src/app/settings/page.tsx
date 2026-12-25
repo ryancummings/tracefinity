@@ -1,11 +1,17 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { Check, Loader2, TriangleAlert } from 'lucide-react'
 import type { CutoutShape, PaperSize } from '@/types'
 import { BinConfigurator } from '@/components/BinConfigurator'
 import { NumericInput } from '@/components/NumericInput'
-import { getDefaultBinConfig, resetDefaultBinConfig, saveDefaultBinConfig } from '@/lib/binDefaults'
-import { FACTORY_CUTOUT_DEFAULTS, PAPER_SIZE_OPTIONS, getDefaultPaperSize, getSettings, saveSettings, type CutoutDefaults } from '@/lib/settings'
+import { ConfirmModal } from '@/components/ConfirmModal'
+import { useSettings, useSettingsSyncStatus } from '@/hooks/useSettings'
+import { getAppVersion } from '@/lib/api'
+import { FACTORY_BIN_CONFIG, getDefaultBinConfig, resetDefaultBinConfig, saveDefaultBinConfig } from '@/lib/binDefaults'
+import { changedBinSettings } from '@/lib/binSettings'
+import { flushSettings } from '@/lib/settingsSync'
+import { DEFAULT_TEXT_SIZE, FACTORY_CUTOUT_DEFAULTS, PAPER_SIZE_OPTIONS, getDefaultPaperSize, saveSettings, type CutoutDefaults } from '@/lib/settings'
 
 const shapes: { key: CutoutShape; label: string }[] = [
   { key: 'scoop', label: 'Finger scoop' },
@@ -16,43 +22,91 @@ const shapes: { key: CutoutShape; label: string }[] = [
   { key: 'filleted_rectangle', label: 'Filleted rectangle' },
 ]
 
+const SECTIONS = [
+  { id: 'bins', label: 'Bins' },
+  { id: 'photos', label: 'Photos' },
+  { id: 'cutouts', label: 'Cutouts and labels' },
+]
+
+function SyncNote() {
+  const status = useSettingsSyncStatus()
+  if (status === 'off') return null
+  if (status === 'error') {
+    return (
+      <p role="alert" className="flex flex-wrap items-center gap-2 text-sm font-semibold text-danger">
+        <TriangleAlert className="h-4 w-4" />
+        Saved in this browser only. The server could not be reached.
+        <button onClick={() => { void flushSettings() }} className="btn-secondary h-8 px-3 text-xs">Try again</button>
+      </p>
+    )
+  }
+  return (
+    <p role="status" className="flex items-center gap-1.5 text-xs text-text-secondary">
+      {status === 'saving' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5 text-success" />}
+      {status === 'saving' ? 'Saving...' : 'Saved for all your devices'}
+    </p>
+  )
+}
+
 export default function SettingsPage() {
+  const saved = useSettings()
   const [config, setConfig] = useState(() => getDefaultBinConfig())
-  const [cutouts, setCutouts] = useState<CutoutDefaults>(FACTORY_CUTOUT_DEFAULTS)
-  const [textSize, setTextSize] = useState(5)
-  const [paperSize, setPaperSize] = useState<PaperSize | null>(null)
-  const [paperSizeChosen, setPaperSizeChosen] = useState(false)
+  const [confirmReset, setConfirmReset] = useState(false)
+  const [version, setVersion] = useState<string | null>(null)
+  const paperSizeChosen = saved.paperSize !== undefined
+  const paperSize = getDefaultPaperSize()
+  const textSize = saved.textSize ?? DEFAULT_TEXT_SIZE
+  const cutouts = Object.fromEntries(shapes.map(({ key }) => [key, {
+    ...FACTORY_CUTOUT_DEFAULTS[key], ...saved.cutoutDefaults?.[key],
+  }])) as CutoutDefaults
+  const changedCount = changedBinSettings(config, FACTORY_BIN_CONFIG).length
 
-  useEffect(() => {
-    const saved = getSettings()
+  // another device may have saved while this page was open
+  const [prevDefaults, setPrevDefaults] = useState(saved.binDefaults)
+  if (saved.binDefaults !== prevDefaults) {
+    setPrevDefaults(saved.binDefaults)
     setConfig(getDefaultBinConfig())
-    setCutouts(Object.fromEntries(shapes.map(({ key }) => [key, {
-      ...FACTORY_CUTOUT_DEFAULTS[key], ...saved.cutoutDefaults?.[key],
-    }])) as CutoutDefaults)
-    setTextSize(saved.textSize ?? 5)
-    setPaperSize(getDefaultPaperSize())
-    setPaperSizeChosen(saved.paperSize !== undefined)
-  }, [])
-
-  const choosePaperSize = (size: PaperSize) => {
-    setPaperSize(size)
-    setPaperSizeChosen(true)
-    saveSettings({ paperSize: size })
   }
 
+  useEffect(() => { getAppVersion().then(setVersion, () => {}) }, [])
+
+  const choosePaperSize = (size: PaperSize) => saveSettings({ paperSize: size })
+
   const updateCutout = (shape: CutoutShape, key: 'radius' | 'width' | 'height', value: number) => {
-    const next = { ...cutouts, [shape]: { ...cutouts[shape], [key]: value } }
-    setCutouts(next)
-    saveSettings({ cutoutDefaults: next })
+    saveSettings({ cutoutDefaults: { ...cutouts, [shape]: { ...cutouts[shape], [key]: value } } })
   }
 
   return (
     <div className="mx-auto max-w-2xl space-y-10 py-4">
       <div>
         <h1 className="text-2xl font-semibold">Settings</h1>
-        <p className="text-sm text-text-secondary mt-1">Defaults apply to new photos, bins, cutouts, and labels. Existing designs keep their saved values.</p>
+        <p className="mb-3 mt-1 text-sm text-text-secondary">These are starting values for new work. Bins and tools you already made keep theirs.</p>
+        <SyncNote />
+        <nav aria-label="Settings sections" className="mt-4 flex flex-wrap gap-1.5">
+          {SECTIONS.map(({ id, label }) => <a key={id} href={`#${id}`} className="chip">{label}</a>)}
+        </nav>
       </div>
-      <section className="border-t border-border pt-6">
+      <section id="bins" className="scroll-mt-20 border-t border-border pt-6">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-semibold">New bins</h2>
+            <p className="text-xs text-text-secondary">
+              {changedCount === 0 ? 'Using the built-in values.' : `${changedCount} changed from the built-in values.`} A project can set its own on top of these.
+            </p>
+          </div>
+          {changedCount > 0 && <button className="btn-secondary h-9 flex-shrink-0 px-3 text-xs" onClick={() => setConfirmReset(true)}>Reset bin defaults</button>}
+        </div>
+        <div className="max-w-md">
+          <BinConfigurator
+            config={config}
+            onChange={next => { setConfig(next); saveDefaultBinConfig(next) }}
+            base={FACTORY_BIN_CONFIG}
+            baseLabel="Built-in"
+            forDefaults
+          />
+        </div>
+      </section>
+      <section id="photos" className="border-t border-border pt-6 scroll-mt-20">
         <h2 className="text-lg font-semibold mb-1">Photos</h2>
         <p className="text-xs text-text-secondary mb-4">The paper size a new photo starts with. You can still change it for each photo.</p>
         <fieldset>
@@ -82,7 +136,7 @@ export default function SettingsPage() {
           <p className="text-xs text-text-secondary mt-2">Following your browser&apos;s region until you choose a size.</p>
         )}
       </section>
-      <section className="border-t border-border pt-6">
+      <section id="cutouts" className="border-t border-border pt-6 scroll-mt-20">
         <h2 className="text-lg font-semibold mb-1">Cutouts and labels</h2>
         <p className="text-xs text-text-secondary mb-5">Sizes are in millimetres. Finger scoops have straight sides and a bevel near the flat floor.</p>
         <div className="divide-y divide-border">
@@ -106,18 +160,21 @@ export default function SettingsPage() {
           <div role="group" aria-label="Text labels" className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
             <h3 className="text-sm font-medium">Text labels</h3>
             <label className="text-xs text-text-secondary flex items-center gap-2">Default text size
-              <NumericInput value={textSize} min={1} max={30} step={0.5} onChange={v => { setTextSize(v); saveSettings({ textSize: v }) }} className="field h-9 w-20 px-2 text-right text-text-primary" /> mm
+              <NumericInput value={textSize} min={1} max={30} step={0.5} onChange={v => { saveSettings({ textSize: v }) }} className="field h-9 w-20 px-2 text-right text-text-primary" /> mm
             </label>
           </div>
         </div>
       </section>
-      <section className="border-t border-border pt-6">
-        <div className="flex justify-between items-center mb-4">
-          <div><h2 className="text-lg font-semibold">New bin defaults</h2><p className="text-xs text-text-secondary">Grid size, depth, clearance, magnets, print bed and other bin options.</p></div>
-          <button className="btn-secondary h-9 flex-shrink-0 px-3 text-xs" onClick={() => setConfig(resetDefaultBinConfig())}>Reset bin defaults</button>
-        </div>
-        <BinConfigurator config={config} onChange={next => { setConfig(next); saveDefaultBinConfig(next) }} />
-      </section>
+      {version && <p className="border-t border-border pt-4 text-xs text-text-muted">Version {version}</p>}
+      <ConfirmModal
+        open={confirmReset}
+        title="Reset bin defaults?"
+        message="New bins go back to the built-in values. Your bins and projects do not change."
+        confirmText="Reset"
+        variant="danger"
+        onConfirm={() => { setConfig(resetDefaultBinConfig()); setConfirmReset(false) }}
+        onCancel={() => setConfirmReset(false)}
+      />
     </div>
   )
 }
