@@ -34,7 +34,7 @@ export function CutoutOverlay({ holes, zoom = 1, interactive, selectedId, editMo
 
         const fill = isSelected ? 'var(--canvas-cutout-active)' : 'var(--canvas-cutout)'
         const warning = warnings?.get(fh.id)
-        const stroke = warning ? 'var(--canvas-warning)' : isSelected ? 'var(--canvas-line)' : 'var(--canvas-pocket-edge)'
+        const stroke = warning ? 'var(--canvas-warning)' : isSelected ? '#ffffff' : 'var(--canvas-pocket-edge)'
         const strokeWidth = (isSelected ? 3 : warning ? 2 : 1) / zoom
         const requestedDepth = (fh.depth_override ?? defaultCutoutDepth ?? DEFAULT_CUTOUT_DEPTH) + insertAllowance
         const cutoutDepth = (maxCutoutDepth === undefined ? requestedDepth : Math.min(maxCutoutDepth, Math.max(5, requestedDepth))) * DISPLAY_SCALE
