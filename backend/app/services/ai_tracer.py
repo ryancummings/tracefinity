@@ -13,6 +13,7 @@ import numpy as np
 
 from app.config import settings
 from app.models.schemas import Point, Polygon
+from app.services.overhang import isolate_crossing_tools
 from app.services.tracer_registry import (
     GPU_REQUIRED_TRACERS,
     LOCAL_MODEL_LABELS,
@@ -307,6 +308,7 @@ class AITracer:
         before_mask_write: Callable[[], None] | None = None,
         sheet_mm: tuple[float, float] | None = None,
         mm_per_px: float | None = None,
+        sheet_rect: tuple[float, float, float, float] | None = None,
     ) -> tuple[list[Polygon], str | None]:
         """trace tools via local model or gemini mask generation.
 
@@ -317,7 +319,9 @@ class AITracer:
 
         sheet_mm and mm_per_px are the paper size and the corrected image's
         scale. with them the sheet and the tools are measured at their real
-        size, not as a share of the frame."""
+        size, not as a share of the frame. sheet_rect is where the sheet lies
+        in the corrected image (left, top, right, bottom); with it a tool
+        reaching past the sheet is followed onto the table."""
         import os
         if os.environ.get("E2E_TEST_MODE"):
             return self._mock_trace(mask_output_path, before_mask_write)
@@ -325,7 +329,7 @@ class AITracer:
         if self.uses_saliency:
             sheet_area_px = sheet_mm[0] * sheet_mm[1] / mm_per_px ** 2 if sheet_mm and mm_per_px else None
             mask_path = await self._generate_mask_saliency(
-                image_path, mask_output_path, before_mask_write, sheet_area_px
+                image_path, mask_output_path, before_mask_write, sheet_area_px, sheet_rect, mm_per_px
             )
         else:
             mask_path = await self._generate_mask_gemini(image_path, api_key, mask_output_path, before_mask_write)
@@ -471,6 +475,26 @@ class AITracer:
         full[y:y + rh, x:x + rw] = inside
         return full
 
+    async def _saliency_past_sheet(
+        self, img: np.ndarray, sheet_rect: tuple[float, float, float, float] | None, mm_per_px: float | None
+    ) -> np.ndarray | None:
+        """full-size foreground mask when a tool reaches past the sheet; None
+        when none does, or when following it did not work out."""
+        from PIL import Image
+
+        if sheet_rect is None or not mm_per_px:
+            return None
+        isolated = await asyncio.to_thread(isolate_crossing_tools, img, sheet_rect, mm_per_px)
+        if isolated is None:
+            return None
+        mask = isolated.to_photo(
+            await self._saliency_on_image(Image.fromarray(cv2.cvtColor(isolated.canvas, cv2.COLOR_BGR2RGB)))
+        )
+        if not isolated.believable(mask):
+            logging.info("the model lost the tool past the sheet; cropping to the sheet instead")
+            return None
+        return mask
+
     async def _saliency_on_image(self, pil_img):
         """run the configured saliency backend, return foreground mask (fg=255)."""
         kind, handle = self._saliency_backend
@@ -503,6 +527,8 @@ class AITracer:
         output_path: str | None = None,
         before_mask_write: Callable[[], None] | None = None,
         sheet_area_px: float | None = None,
+        sheet_rect: tuple[float, float, float, float] | None = None,
+        mm_per_px: float | None = None,
     ) -> str | None:
         """generate a foreground mask using a saliency model (local or remote).
 
@@ -516,12 +542,14 @@ class AITracer:
         pil_img = Image.open(image_path).convert("RGB")
         np_bgr = cv2.cvtColor(np.array(pil_img), cv2.COLOR_RGB2BGR)
 
-        rect = self._detect_paper_rect(np_bgr, sheet_area_px)
-        if rect is not None:
-            full = await self._saliency_within(pil_img, rect)
-        else:
-            logging.info("paper rect not detected; running saliency on full image")
-            full = await self._saliency_on_image(pil_img)
+        full = await self._saliency_past_sheet(np_bgr, sheet_rect, mm_per_px)
+        if full is None:
+            rect = self._detect_paper_rect(np_bgr, sheet_area_px)
+            if rect is not None:
+                full = await self._saliency_within(pil_img, rect)
+            else:
+                logging.info("paper rect not detected; running saliency on full image")
+                full = await self._saliency_on_image(pil_img)
 
         # tool=BLACK, bg=WHITE
         mask_out = cv2.bitwise_not(full)

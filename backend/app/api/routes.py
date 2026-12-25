@@ -101,7 +101,7 @@ from app.services.height_correction import (
     top_plane_transform,
 )
 from app.services.image_ingest import ImageTooLargeError, ingest_image
-from app.services.image_processor import ImageProcessor
+from app.services.image_processor import ImageProcessor, correction_geometry, sheet_rect_px
 from app.services.image_service import generate_tool_thumbnail
 from app.services.outline_ops import OutlineOpError, merge_polygons, split_polygon, trace_region
 from app.services.photo_checks import check_photo, extract_focal_length_35mm
@@ -1250,6 +1250,17 @@ async def get_available_keys(user_id: str = Depends(get_user_id)):
     }
 
 
+def _sheet_rect(session: Session) -> tuple[float, float, float, float] | None:
+    """where the paper lies in the session's corrected image."""
+    width, height = session.original_image_width, session.original_image_height
+    if not (session.corners and len(session.corners) == 4 and session.paper_size and session.scale_factor and width and height):
+        return None
+    geometry = correction_geometry(
+        [(p.x, p.y) for p in session.corners], width, height, PAPER_SIZES[session.paper_size]
+    )
+    return sheet_rect_px(geometry, session.scale_factor)
+
+
 @router.post("/sessions/{session_id}/trace", response_model=TraceResponse)
 async def trace_tools(
     request: Request,
@@ -1295,6 +1306,7 @@ async def trace_tools(
             before_mask_write=ensure_session_kept,
             sheet_mm=PAPER_SIZES[session.paper_size] if session.paper_size else None,
             mm_per_px=session.scale_factor,
+            sheet_rect=_sheet_rect(session),
         )
     except StoreClosedError:
         raise

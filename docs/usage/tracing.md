@@ -8,6 +8,16 @@ When only one tracer backend is configured, tracing starts automatically after c
 
 Paper detection uses a separate U2-Net Portable model that is always loaded alongside the configured tracer.
 
+## Tools longer than the paper
+
+A tool can reach past the edge of the paper, and the local and hosted saliency tracers follow it onto the table. This works best when:
+
+- the table's colour is clearly different from the tool's. A steel tool on a grey bench may be cut off at the edge of the paper.
+- all four edges of the paper can be seen, even if the tool covers a corner. Check the corner handles before you continue.
+- the whole tool is in the photo.
+
+Pale tools can pick up some of their own shadow, so check the outline along the shaded side. Only the paper sets the scale, and the part on the table is measured as if it lay level with the paper.
+
 ## Tracer backends
 
 The tracer model is configurable via the `TRACERS` environment variable. Multiple can be specified (comma-separated); the first is used by default. Each browser then remembers the last tracer picked or used and starts on that one while it is still offered.
