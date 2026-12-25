@@ -48,6 +48,7 @@ def delete_user_data(request: Request, user_id: str = Depends(get_user_id)):
     from app.api.routes import (
         _photo_station_store_cache,
         _project_store_cache,
+        _settings_store_cache,
         _store_cache,
         user_lock,
     )
@@ -74,12 +75,15 @@ def delete_user_data(request: Request, user_id: str = Depends(get_user_id)):
         stores = _store_cache.pop(user_id, None)
         project_store = _project_store_cache.pop(user_id, None)
         photo_station_store = _photo_station_store_cache.pop(user_id, None)
+        settings_store = _settings_store_cache.pop(user_id, None)
         for store in (stores or ()):
             store.close()
         if project_store is not None:
             project_store.close()
         if photo_station_store is not None:
             photo_station_store.close()
+        if settings_store is not None:
+            settings_store.close()
 
         user_path = settings.storage_path / user_id
         if user_path.exists():

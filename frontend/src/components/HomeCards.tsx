@@ -34,8 +34,11 @@ function thumbnailRotationStyle(transform: AffineMatrix | null): React.CSSProper
   }
 }
 
-export function ToolCard({ tool, projectId, projectLabel, projectTitle, inBin, creatingBin, onCreateBin, onDelete }: {
+export function ToolCard({ tool, projectId, projectLabel, projectTitle, inBin, creatingBin, picked, onPick, onCreateBin, onDelete }: {
   tool: ToolSummary
+  // null while cards open their tool
+  picked: boolean | null
+  onPick: () => void
   projectId?: string
   projectLabel: string | null
   projectTitle?: string
@@ -48,7 +51,21 @@ export function ToolCard({ tool, projectId, projectLabel, projectTitle, inBin, c
   const plainThumbnail = !tool.image_context && tool.thumbnail_url
 
   return (
-    <li className="card relative flex cursor-pointer flex-col overflow-hidden">
+    <li className={`card relative flex cursor-pointer flex-col overflow-hidden ${picked ? 'outline outline-[3px] outline-accent' : ''}`}>
+      {picked !== null && (
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={picked}
+          aria-label={`Select ${tool.name}`}
+          onClick={onPick}
+          className="absolute inset-0 z-20 cursor-pointer rounded-lg"
+        >
+          <span className={`absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded border-2 ${picked ? 'border-accent bg-accent text-on-accent' : 'border-text-muted bg-surface'}`}>
+            {picked && <Check className="h-4 w-4" strokeWidth={3} />}
+          </span>
+        </button>
+      )}
       <div className="foam relative aspect-square">
         {plainThumbnail ? (
           <img

@@ -11,6 +11,9 @@ import {
   insertMirroredVertex, deleteMirroredVertex, findHolePartner, isHoleOnAxis,
   type SymmetryAxis, type KeepSide,
 } from '@/lib/symmetry'
+import { ScrollRow } from '@/components/ScrollRow'
+import { useSettings } from '@/hooks/useSettings'
+import { saveSettings } from '@/lib/settings'
 import { DISPLAY_SCALE, SNAP_GRID, ZOOM_FACTOR, OUTLINE_SIZE_MIN, OUTLINE_SIZE_MAX } from '@/lib/constants'
 import { cutoutShapeLabel, isRectangularCutout, resizeRectCutout, resizeRoundCutout } from '@/lib/cutouts'
 import { useHistory } from '@/hooks/useHistory'
@@ -74,8 +77,9 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
   const [dragging, setDragging] = useState<DragState>(null)
   // off by default: outline vertices carry the traced size, a 5mm lattice
   // would quantise corrections by up to ~3.5mm
-  const [snapEnabled, setSnapEnabled] = useState(false)
-  const [snapGrid, setSnapGrid] = useState(SNAP_GRID)
+  const { snapEnabled = false, snapGrid = SNAP_GRID } = useSettings()
+  const setSnapEnabled = (enabled: boolean) => saveSettings({ snapEnabled: enabled })
+  const setSnapGrid = (grid: number) => saveSettings({ snapGrid: grid })
   const [mirrorMode, setMirrorMode] = useState(false)
   const [symmetryAxis, setSymmetryAxis] = useState<SymmetryAxis | null>(null)
   const [keepSide, setKeepSide] = useState<KeepSide>('low')
@@ -886,7 +890,8 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
     <div className="flex h-full w-full flex-col">
       {/* in the layout rather than over the canvas, so it can never cover the
           outline or the page's own controls. one scrolling row on a phone */}
-      <div className="no-scrollbar relative z-30 flex-shrink-0 overflow-x-auto border-b border-border bg-surface px-2 py-1 lg:overflow-visible">
+      <div className="relative z-30 flex-shrink-0 border-b border-border bg-surface px-2 py-1">
+        <ScrollRow className="lg:overflow-visible">
         <ToolEditorToolbar
           editMode={editMode}
           setEditMode={setEditMode}
@@ -935,6 +940,7 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
           eraserSize={eraser.size}
           setEraserSize={eraser.setSize}
         />
+        </ScrollRow>
       </div>
 
       <div className="relative min-h-0 flex-1">

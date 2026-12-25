@@ -38,7 +38,6 @@ async function createScannedBin(page: Page, { accurate = true } = {}) {
   await page.waitForURL(/\/trace\//)
   await page.getByRole('button', { name: 'Continue', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Select Tools', exact: true })).toBeVisible()
-  await page.locator('.space-y-3 .text-xs.space-y-0\\.5 > div').first().click()
   await page.getByRole('button', { name: 'Save 1 tool', exact: true }).click()
   await page.waitForURL('/')
 
@@ -103,8 +102,7 @@ test('export uses current clearance after a slow settings save', async ({ page }
   const exportButton = page.getByRole('button', { name: 'Export', exact: true })
   await expect(exportButton).toBeVisible({ timeout: 90_000 })
   // Keep grid size fixed so this tests save ordering independently of auto-fit.
-  await page.locator('span').filter({ hasText: /^Auto-size grid/ })
-    .locator('..').getByRole('button').click()
+  await page.getByRole('switch', { name: 'Auto-size grid' }).click()
   const clearance = clearanceInput(page)
   await expect(clearance).toHaveValue('1')
 

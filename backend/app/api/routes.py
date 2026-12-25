@@ -17,6 +17,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
 from PIL import Image
+from pydantic import ValidationError
 from starlette.requests import Request
 
 logger = logging.getLogger(__name__)
@@ -86,6 +87,10 @@ from app.models.schemas import (
     TraceRequest,
     TraceResponse,
     UploadResponse,
+    UserSettings,
+    UserSettingsResponse,
+    UserSettingsUpdate,
+    stack_bin_settings,
 )
 from app.services.ai_tracer import AITracer
 from app.services.bin_service import sync_placed_tools
@@ -124,6 +129,7 @@ from app.services.project_service import (
 )
 from app.services.project_store import ProjectStore
 from app.services.session_store import SessionStore
+from app.services.settings_store import SettingsStore
 from app.services.stl_generator_manifold import STL_GEOMETRY_VERSION, ManifoldSTLGenerator, bin_interior_inset
 from app.services.store_errors import StoreClosedError
 from app.services.tool_layout import bounds, footprint, grid_units, outline_box, pocket_spacing, spread_tools
@@ -143,6 +149,7 @@ validate_tracer_ids(settings.available_tracers)
 _store_cache: dict[str, tuple[SessionStore, ToolStore, BinStore]] = {}
 _project_store_cache: dict[str, ProjectStore] = {}
 _photo_station_store_cache: dict[str, PhotoStationStore] = {}
+_settings_store_cache: dict[str, SettingsStore] = {}
 
 # serialises store creation against user deletion so a store cannot be
 # built from files that are mid-rmtree (issue #160). locks are never
@@ -185,6 +192,15 @@ def get_photo_station_store(user_id: str) -> PhotoStationStore:
             ensure_user_dirs(user_path)
             _photo_station_store_cache[user_id] = PhotoStationStore(user_path)
         return _photo_station_store_cache[user_id]
+
+
+def get_settings_store(user_id: str) -> SettingsStore:
+    with user_lock(user_id):
+        if user_id not in _settings_store_cache:
+            user_path = settings.storage_path / user_id
+            ensure_user_dirs(user_path)
+            _settings_store_cache[user_id] = SettingsStore(user_path)
+        return _settings_store_cache[user_id]
 
 
 class _SessionDeleted(Exception):
@@ -626,6 +642,14 @@ def _move_placed_tool(tool: PlacedTool, dx: float, dy: float) -> None:
     tool.points = _translate_points(tool.points, dx, dy)
     tool.finger_holes = _translate_finger_holes(tool.finger_holes, dx, dy)
     tool.interior_rings = [_translate_points(ring, dx, dy) for ring in tool.interior_rings]
+
+
+def _new_bin_config(user_id: str, project: BinProject | None, requested: dict | None) -> BinDefaults:
+    layers = [get_settings_store(user_id).get().bin_defaults, project.default_bin_config if project else None, requested]
+    try:
+        return stack_bin_settings(*layers)
+    except ValidationError as e:
+        raise HTTPException(status_code=422, detail="; ".join(err["msg"] for err in e.errors())) from e
 
 
 def _build_bin_from_tools(
@@ -1963,6 +1987,29 @@ async def save_tools_from_session(request: Request, session_id: str, body: SaveT
     return SaveToolsResponse(tool_ids=tool_ids)
 
 
+# --- user settings ---
+
+def _settings_response(stored: UserSettings, user_id: str) -> UserSettingsResponse:
+    return UserSettingsResponse(**stored.model_dump(), account=user_id)
+
+
+@router.get("/settings", response_model=UserSettingsResponse)
+async def get_user_settings(request: Request, user_id: str = Depends(get_user_id)):
+    return _settings_response(get_settings_store(user_id).get(), user_id)
+
+
+@router.patch("/settings", response_model=UserSettingsResponse)
+async def update_user_settings(request: Request, req: UserSettingsUpdate, user_id: str = Depends(get_user_id)):
+    """replace the settings named in the request and leave the rest"""
+    if req.account is not None and req.account != user_id:
+        raise HTTPException(status_code=409, detail="these settings belong to another account")
+    stored = get_settings_store(user_id).update(
+        {name: getattr(req, name) for name in req.model_fields_set & UserSettings.model_fields.keys() - {"updated_at"}},
+        _now_iso(),
+    )
+    return _settings_response(stored, user_id)
+
+
 # --- bin projects ---
 
 @router.get("/bin-projects", response_model=BinProjectListResponse)
@@ -2319,7 +2366,7 @@ async def create_bin_from_project(
         project_id=project_id,
         tool_ids=tool_ids,
         user_tools=user_tools,
-        default_config=req.bin_config or project.default_bin_config,
+        default_config=_new_bin_config(user_id, project, req.bin_config),
     )
     user_bins.set(bin_id, bin_data)
     add_bin_to_project(project_store, project_id, bin_id)
@@ -2369,7 +2416,8 @@ async def get_bin(request: Request, bin_id: str, user_id: str = Depends(get_user
 async def create_bin(request: Request, req: CreateBinRequest, user_id: str = Depends(get_user_id)):
     _, user_tools, user_bins = get_stores(user_id)
     project_store = get_project_store(user_id)
-    if req.project_id and not project_store.get(req.project_id):
+    project = project_store.get(req.project_id) if req.project_id else None
+    if req.project_id and not project:
         raise HTTPException(status_code=404, detail=f"project {req.project_id} not found")
     bin_id = str(uuid.uuid4())
     bin_data = _build_bin_from_tools(
@@ -2378,7 +2426,7 @@ async def create_bin(request: Request, req: CreateBinRequest, user_id: str = Dep
         project_id=req.project_id,
         tool_ids=req.tool_ids,
         user_tools=user_tools,
-        default_config=req.bin_config,
+        default_config=_new_bin_config(user_id, project, req.bin_config),
     )
     user_bins.set(bin_id, bin_data)
     add_bin_to_project(project_store, req.project_id, bin_id)

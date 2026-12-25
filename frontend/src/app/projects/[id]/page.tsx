@@ -26,11 +26,14 @@ import { Alert } from '@/components/Alert'
 import { BinConfigurator } from '@/components/BinConfigurator'
 import { ConfirmModal } from '@/components/ConfirmModal'
 import { SearchField } from '@/components/SearchField'
+import { SelectionBar } from '@/components/SelectionBar'
 import { SectionHeader } from '@/components/SectionHeader'
 import { BinFoam } from '@/components/ToolPocket'
 import { ToolSummaryButton, ToolSummaryItem } from '@/components/ToolSummaryItem'
 import { useDeleteConfirmation } from '@/hooks/useDeleteConfirmation'
-import { binDefaultsFromConfig, buildBinConfig, getDefaultBinConfig, getDefaultBinDefaults } from '@/lib/binDefaults'
+import { flushSettings } from '@/lib/settingsSync'
+import { binOverrides, getDefaultBinConfig, stackBinSettings } from '@/lib/binDefaults'
+import { getSettings } from '@/lib/settings'
 import { projectScopedHref } from '@/lib/projectNavigation'
 import {
   binLabel,
@@ -94,17 +97,6 @@ function SelectMark({ selected, onClick, label }: { selected: boolean; onClick: 
   )
 }
 
-/** Stays in view at the bottom of a long list while something in it is selected. */
-function SelectionBar({ count, onClear, children }: { count: number; onClear: () => void; children: ReactNode }) {
-  return (
-    <div className="sticky bottom-3 z-20 mt-3 flex items-center gap-2 rounded-lg border border-border-subtle bg-surface p-2 pl-4 shadow-pop">
-      <span role="status" className="text-sm tabular-nums">{count} selected</span>
-      <button onClick={onClear} className="btn-secondary ml-auto h-10 px-3 text-sm">Clear</button>
-      {children}
-    </div>
-  )
-}
-
 function Empty({ children }: { children: ReactNode }) {
   return <p className="rounded-lg bg-elevated px-4 py-6 text-center text-sm text-text-secondary">{children}</p>
 }
@@ -162,7 +154,7 @@ export default function ProjectPage() {
         ])
         const savedAddToolsOpen = window.localStorage.getItem('tracefinity.project.addToolsOpen')
         setProject(p)
-        setProjectDefaultConfig(buildBinConfig(p.default_bin_config || getDefaultBinDefaults()))
+        setProjectDefaultConfig(stackBinSettings(getSettings().binDefaults, p.default_bin_config))
         setProjectDefaultsStatus(null)
         setProjects(allProjects)
         setTools(t)
@@ -277,9 +269,10 @@ export default function ProjectPage() {
     if (!project) return
     setSavingProjectDefaults(true)
     setError(null)
+    const overrides = binOverrides(projectDefaultConfig, getDefaultBinConfig())
     try {
       const updated = await updateProject(project.id, {
-        default_bin_config: binDefaultsFromConfig(projectDefaultConfig),
+        default_bin_config: Object.keys(overrides).length > 0 ? overrides : null,
       })
       setProject(updated)
       setProjectDefaultsStatus('Project defaults saved')
@@ -298,7 +291,7 @@ export default function ProjectPage() {
       const updated = await updateProject(project.id, { default_bin_config: null })
       setProject(updated)
       setProjectDefaultConfig(getDefaultBinConfig())
-      setProjectDefaultsStatus('Using global defaults')
+      setProjectDefaultsStatus('Using your defaults')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'failed to clear project defaults')
     } finally {
@@ -353,10 +346,11 @@ export default function ProjectPage() {
     setCreatingBin(true)
     setError(null)
     try {
+      // the server fills in what is not sent, so it needs the latest defaults first
+      await flushSettings()
       const bin = await createProjectBin(project.id, {
         name: `${project.name} bin ${projectBins.length + 1}`,
         tool_ids: Array.from(selectedBinToolIds),
-        ...(project.default_bin_config ? {} : { bin_config: getDefaultBinDefaults() }),
       })
       router.push(projectScopedHref(project.id, `/bins/${bin.id}`))
     } catch (err) {
@@ -904,12 +898,19 @@ export default function ProjectPage() {
           onToggleCollapsed={() => setSectionCollapsed('binDefaults', !collapsedSections.binDefaults)}
         >
           <span className="text-xs text-text-secondary">
-            {projectDefaultsStatus || (project.default_bin_config ? 'Project-specific defaults' : 'Using global defaults')}
+            {projectDefaultsStatus || (project.default_bin_config ? 'Project-specific defaults' : 'Using your defaults')}
           </span>
         </SectionHeader>
         {!collapsedSections.binDefaults && (
           <div className="max-w-md">
-            <BinConfigurator config={projectDefaultConfig} onChange={setProjectDefaultConfig} />
+            <p className="mb-2 text-xs text-text-secondary">Settings you change here win over your own defaults for new bins in this project.</p>
+            <BinConfigurator
+              config={projectDefaultConfig}
+              onChange={next => { setProjectDefaultConfig(next); setProjectDefaultsStatus('Not saved yet') }}
+              base={getDefaultBinConfig()}
+              baseLabel="Your default"
+              forDefaults
+            />
             <div className="mt-4 flex gap-2">
               <button
                 type="button"
@@ -926,7 +927,7 @@ export default function ProjectPage() {
                 disabled={savingProjectDefaults}
                 className="btn-secondary h-10 px-4 text-sm"
               >
-                Use global defaults
+                Use my defaults
               </button>
             </div>
           </div>

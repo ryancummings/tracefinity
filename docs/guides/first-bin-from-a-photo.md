@@ -23,7 +23,7 @@ Click **Continue**. What happens next depends on how many tracers your Tracefini
 
 ## 3. Keep the tool
 
-The outline appears over a squared-up copy of your photo, listed as tool 1. Click the outline, or its row in the list, to select it. To rename it, click the pencil on the row, type a name and press Enter. Leave anything you do not want unselected, then click **Save 1 tool**. Tracefinity saves it to your library and takes you there.
+The outline appears over a squared-up copy of your photo, listed as tool 1. It starts selected. To rename it, click the pencil on the row, type a name and press Enter. If the trace picked up something you do not want, click its row to leave it out, then click **Save 1 tool**. Tracefinity saves it to your library and takes you there.
 
 With one tracer, leave **Re-trace** alone: it cannot trace this photo again ([#273](https://github.com/tracefinity/tracefinity/issues/273)). If you click it, reload the page to get your outline back. With several, **Re-trace** goes back to the Trace step, where you can trace the photo again with any of them.
 

@@ -3,9 +3,9 @@ from __future__ import annotations
 import math
 import re
 import uuid
-from typing import Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, BeforeValidator, Field, field_validator, model_validator
 
 from app.constants import (
     MAX_BIN_GRID_CELLS,
@@ -307,6 +307,42 @@ class BinDefaults(BinParams):
     bed_size: float = 256.0  # mm, 0 = no splitting
 
 
+def _check_bin_overrides(value: Any) -> dict[str, Any]:
+    """Only the settings a layer sets, checked the way a full config is.
+
+    Unknown names are dropped, so a file written by a newer version still loads.
+    """
+    if isinstance(value, BaseModel):
+        value = value.model_dump()
+    if not isinstance(value, dict):
+        raise ValueError("bin settings must be an object")
+    given = {k: v for k, v in value.items() if k in BinDefaults.model_fields and v is not None}
+    checked = BinDefaults.model_validate(given).model_dump()
+    return {k: checked[k] for k in given}
+
+
+# a partial BinDefaults: one layer of settings, stacked by stack_bin_settings
+BinOverrides = Annotated[dict[str, Any], BeforeValidator(_check_bin_overrides)]
+
+
+def stack_bin_settings(*layers: dict[str, Any] | None) -> BinDefaults:
+    """Built-in values with each layer's settings applied in order; later layers win.
+
+    A width and a depth that are each fine in their own layer can be too large
+    together. The one set last stays and the other shrinks to what still fits.
+    """
+    merged: dict[str, Any] = {}
+    last_axis = "grid_x"
+    for layer in layers:
+        merged.update(layer or {})
+        last_axis = next((axis for axis in ("grid_x", "grid_y") if axis in (layer or {})), last_axis)
+    other_axis = "grid_y" if last_axis == "grid_x" else "grid_x"
+    room = MAX_BIN_GRID_CELLS // math.ceil(merged.get(last_axis, 1))
+    if merged.get(other_axis, 1) > room:
+        merged[other_axis] = float(room)
+    return BinDefaults.model_validate(merged)
+
+
 class GenerateRequest(BinDefaults):
     polygons: list[Polygon] | None = None  # optional: use these instead of session polygons
     text_labels: list[TextLabel] = []
@@ -380,6 +416,38 @@ class SessionUpdateRequest(BaseModel):
 
 class StatusResponse(BaseModel):
     status: str
+
+
+# --- user settings ---
+
+CutoutShape = Literal["circle", "cylinder", "scoop", "square", "rectangle", "filleted_rectangle"]
+
+
+class CutoutSize(BaseModel):
+    radius: float = Field(gt=0, le=200)
+    width: float | None = Field(default=None, gt=0, le=200)
+    height: float | None = Field(default=None, gt=0, le=200)
+
+
+class UserSettings(BaseModel):
+    bin_defaults: BinOverrides = {}
+    cutout_defaults: dict[CutoutShape, CutoutSize] = {}
+    text_size: float | None = Field(default=None, ge=1, le=50)
+    paper_size: PaperSize | None = None
+    cutout_shape: CutoutShape | None = None
+    snap_enabled: bool | None = None
+    snap_grid: float | None = Field(default=None, gt=0, le=100)
+    tool_sort: Literal["date", "name"] | None = None
+    # null until something is saved, so a browser with older local settings knows to send them
+    updated_at: str | None = None
+
+
+class UserSettingsResponse(UserSettings):
+    account: str  # whose settings these are, so a shared browser never mixes two accounts
+
+
+class UserSettingsUpdate(UserSettings):
+    account: str | None = None  # refused when the signed-in account is another one
 
 
 # --- photo stations ---
@@ -649,7 +717,7 @@ class BinProject(BaseModel):
     tool_ids: list[str] = []
     bin_ids: list[str] = []
     sketches: list[ProjectSketch] = []
-    default_bin_config: BinDefaults | None = None
+    default_bin_config: BinOverrides | None = None
     notes: str | None = None
     created_at: str | None = None
     updated_at: str | None = None
@@ -708,7 +776,7 @@ class BinProjectCreateRequest(BaseModel):
     name: str
     description: str | None = None
     status: ProjectStatus = "active"
-    default_bin_config: BinDefaults | None = None
+    default_bin_config: BinOverrides | None = None
     notes: str | None = None
     tool_ids: list[str] = []
 
@@ -717,7 +785,7 @@ class BinProjectUpdateRequest(BaseModel):
     name: str | None = None
     description: str | None = None
     status: ProjectStatus | None = None
-    default_bin_config: BinDefaults | None = None
+    default_bin_config: BinOverrides | None = None
     notes: str | None = None
 
 
@@ -751,7 +819,7 @@ class BinProjectToolsRequest(BaseModel):
 class BinProjectCreateBinRequest(BaseModel):
     name: str | None = None
     tool_ids: list[str] | None = None
-    bin_config: BinDefaults | None = None
+    bin_config: BinOverrides | None = None  # stacked on the saved defaults
 
 
 class BinProjectBinsRequest(BaseModel):
@@ -870,4 +938,4 @@ class CreateBinRequest(BaseModel):
     name: str | None = None
     project_id: str | None = None
     tool_ids: list[str] = []  # pre-place these tools
-    bin_config: BinDefaults | None = None
+    bin_config: BinOverrides | None = None  # stacked on the saved defaults

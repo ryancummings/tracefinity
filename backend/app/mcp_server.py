@@ -782,11 +782,13 @@ def build_server(app: FastAPI) -> MCPServer:
         config: BinSettings | None = None,
         project_id: Id | None = None,
     ) -> dict[str, Any]:
-        """Make a bin holding these tools, spread out and sized to fit."""
+        """Make a bin holding these tools, spread out and sized to fit. Settings left out come from the
+        project's and the user's saved defaults."""
         api = Api(app, ctx)
         changes = config.model_dump(exclude_none=True) if config else {}
-        body = {"name": name, "project_id": project_id, "tool_ids": tool_ids,
-                "bin_config": _checked_config(BinDefaults(), changes).model_dump()}
+        _checked_config(BinDefaults(), changes)
+        # only what was asked for, so the rest comes from the saved defaults
+        body = {"name": name, "project_id": project_id, "tool_ids": tool_ids, "bin_config": changes}
         bin_data = BinModel.model_validate(await api.send("POST", "/api/bins", body))
         if {"grid_x", "grid_y"} & changes.keys():
             try:

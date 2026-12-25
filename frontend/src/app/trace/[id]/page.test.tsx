@@ -199,7 +199,7 @@ describe('trace editor capture controls', () => {
     expect(screen.queryByText('Capture')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Save and New' })).toBeNull()
     expect(screen.getByText('Corners')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Select tools to save' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /^Save \d+ tools?$/ })).toBeTruthy()
   })
 
   it('shows the capture step and save-and-new loop when photo stations are on', async () => {

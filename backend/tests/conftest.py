@@ -75,6 +75,7 @@ def _reset_auth_runtime_state():
     routes_mod._store_cache.clear()
     routes_mod._project_store_cache.clear()
     routes_mod._photo_station_store_cache.clear()
+    routes_mod._settings_store_cache.clear()
 
 
 @pytest.fixture()

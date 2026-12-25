@@ -155,11 +155,13 @@ Reference for AI agents. Check here before suggesting new features or claiming s
 - Section collapse (remembered state)
 - Phone layouts for every screen, with one-finger dragging in the editors
 - Help tooltips with keyboard shortcut hints
-- Default bin settings (global via localStorage, per-project via API)
+- Settings stored on the server and shared by every browser
+- Default bin settings, with per-project overrides
+- Scale side view of a bin's height and pocket depth
 
 ## Keyboard Shortcuts
 
-- Ctrl+Z: undo
+- Ctrl+Z: undo (tool, trace and bin editors)
 - Ctrl+Shift+Z: redo
 - Escape: close modals/dropdowns
 - Enter: confirm text input

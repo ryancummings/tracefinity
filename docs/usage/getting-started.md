@@ -44,7 +44,7 @@ In-progress traces are saved automatically. If you close the browser or navigate
 
 ## Settings
 
-Click the gear icon in the top bar to open settings. Currently this lets you set your default printer bed size (150-500mm). Bins wider than this threshold are automatically split into printable pieces on export.
+Click the gear icon in the top bar to set what new work starts with: bin settings including your printer's bed size, the paper size for photos, and cutout and label sizes. Settings are stored on the server, so your phone and your computer share them.
 
 ## Finding your way around the library
 

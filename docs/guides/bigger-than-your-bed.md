@@ -4,9 +4,9 @@ When a bin is longer or wider than your printer's bed, Tracefinity can cut it in
 
 ## 1. Set your bed size
 
-Set **Bed Size** in the bin sidebar, above **Partial Bins**, to the shorter side of your printer's build plate in mm. It goes from 150 to 500 mm and starts at 256 mm. If you print with a brim, take the brim's width off both sides.
+Set **Bed Size** in the bin sidebar, under **Printing**, to the shorter side of your printer's build plate in mm. It goes from 150 to 500 mm and starts at 256 mm. If you print with a brim, take the brim's width off both sides.
 
-New bins take their bed size from **Default Bed Size** under **Settings** (the gear icon, top right), unless their project has its own **Bin defaults**. Default Bed Size is kept in your browser, so set it again in another browser or on another computer. Bins you already have keep their own Bed Size.
+New bins take their bed size from **Bed Size** under **Settings** (the gear icon, top right), unless their project sets its own in **Bin defaults**. It is stored on the server, so every browser and phone uses it. Bins you already have keep their own Bed Size.
 
 ## 2. Check where it splits
 
@@ -48,6 +48,6 @@ For a side longer than that, export the **Full STL** and cut it with your slicer
 ## Common mistakes
 
 - **Leaving Bed Size at 256 mm on a smaller printer.** Pieces can come out up to 252 mm long.
-- **Expecting old bins to follow Default Bed Size.** Change Bed Size in each bin.
+- **Expecting old bins to follow the bed size in Settings.** Change Bed Size in each bin.
 - **Printing the Full STL by mistake.** It is the whole bin. The pieces are in the ZIP.
 - **Expecting the contrast insert to split.** **Insert STL** is never split, so a long insert can still be too big for the bed.

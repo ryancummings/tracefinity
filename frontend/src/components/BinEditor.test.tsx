@@ -69,7 +69,7 @@ describe('bin cutouts', () => {
     const canvas = screen.getByTestId('bin-canvas')
     vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 742, height: 702 } as DOMRect)
     fireEvent.click(screen.getByTitle('Add cutout to a tool'))
-    expect(screen.getByText(/Click a tool to choose/)).toBeTruthy()
+    expect(screen.getByText(/Tap the tool that should own/)).toBeTruthy()
     const outline = canvas.querySelector('path')!
     fireEvent.mouseDown(outline, { clientX: 210, clientY: 210 })
     fireEvent.mouseUp(outline, { clientX: 210, clientY: 210 })

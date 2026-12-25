@@ -1,9 +1,13 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import SettingsPage from './page'
-import { getCutoutDefaults, getSettings } from '@/lib/settings'
+import { getCutoutDefaults, getSettings, saveSettings } from '@/lib/settings'
 
+const getAppVersion = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/api', () => ({ getAppVersion, getServerSettings: vi.fn(), updateServerSettings: vi.fn() }))
+
+beforeEach(() => { getAppVersion.mockReset().mockResolvedValue('0.6.0') })
 afterEach(() => { cleanup(); localStorage.clear() })
 
 describe('cutout settings', () => {
@@ -46,5 +50,31 @@ describe('paper size setting', () => {
     expect(getSettings().paperSize).toBe('a4')
     expect(screen.queryByText(/Following your browser's region/)).toBeNull()
     languages.mockRestore()
+  })
+})
+
+describe('bin defaults', () => {
+  it('asks before a reset throws saved defaults away', () => {
+    saveSettings({ binDefaults: { magnet_diameter: 6.2 } })
+    render(<SettingsPage />)
+    fireEvent.click(screen.getByRole('button', { name: 'Reset bin defaults' }))
+    expect(getSettings().binDefaults).toEqual({ magnet_diameter: 6.2 })
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }))
+    expect(getSettings().binDefaults).toBeUndefined()
+  })
+})
+
+describe('version', () => {
+  it('shows the running version', async () => {
+    render(<SettingsPage />)
+    expect(await screen.findByText('Version 0.6.0')).toBeTruthy()
+  })
+
+  it('leaves it out when the server does not report one', async () => {
+    // SHOW_APP_VERSION=false makes /api/version return 404
+    getAppVersion.mockRejectedValue(new Error('not found'))
+    render(<SettingsPage />)
+    await Promise.resolve()
+    expect(screen.queryByText(/^Version /)).toBeNull()
   })
 })

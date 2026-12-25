@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useQuery } from '@tanstack/react-query'
 import { LogOut, Settings2, User, Users } from 'lucide-react'
 import { getAuthStatus, getMe, logout, navigation } from '@/lib/api'
+import { forgetSettings } from '@/lib/settingsSync'
 import { IconButton } from '@/components/IconButton'
 
 // presentational only: app-wide setup and login routing lives in AuthGate
@@ -38,6 +39,8 @@ export function AccountMenu() {
   }, [open])
 
   async function handleLogout() {
+    // while the session can still save them
+    await forgetSettings()
     try {
       await logout()
     } catch {

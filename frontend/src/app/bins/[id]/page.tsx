@@ -3,21 +3,26 @@
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react'
 import { useRouter, useParams } from 'next/navigation'
 import { BinEditor } from '@/components/BinEditor'
+import { BinLayers } from '@/components/BinLayers'
 import { BinConfigurator, calcMaxCutoutDepth } from '@/components/BinConfigurator'
 import { BinPreview3D } from '@/components/BinPreview3D'
 import { ToolBrowser } from '@/components/ToolBrowser'
-import { getBin, updateBin, generateBinStl, getBinStlUrl, getBinZipUrl, getBinThreemfUrl, getBinInsertUrl, getBinFitTestUrl, getImageUrl, listTools, updateTool } from '@/lib/api'
-import { buildBinConfig, createPartialBinsValues, getDefaultBinConfig, resetDefaultBinConfig, saveDefaultBinConfig } from '@/lib/binDefaults'
+import { getBin, updateBin, generateBinStl, getBinStlUrl, getBinZipUrl, getBinThreemfUrl, getBinInsertUrl, getBinFitTestUrl, getImageUrl, getProject, listTools, updateProject, updateTool } from '@/lib/api'
+import { buildBinConfig, createPartialBinsValues, FACTORY_BIN_CONFIG, getDefaultBinConfig, stackBinSettings } from '@/lib/binDefaults'
+import { saveSettings } from '@/lib/settings'
+import { defaultsLikeBin } from '@/lib/binSettings'
 import { binExportLabels } from '@/lib/binExports'
 import { downloadExport } from '@/lib/download'
-import type { BinConfig, BinData, PlacedTool, TextLabel } from '@/types'
-import { Box, Download, LayoutGrid, Loader2, Package, Plus, ChevronDown, SlidersHorizontal, TriangleAlert } from 'lucide-react'
+import type { BinConfig, BinData, BinOverrides, BinProject, PlacedTool, TextLabel } from '@/types'
+import { Box, Download, LayoutGrid, Loader2, Package, Plus, Redo2, ChevronDown, SlidersHorizontal, TriangleAlert, Undo2 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Breadcrumb } from '@/components/Breadcrumb'
 import { EditorNavigation } from '@/components/EditorNavigation'
 import { Alert } from '@/components/Alert'
 import { useDebouncedSave } from '@/hooks/useDebouncedSave'
+import { useSettledHistory } from '@/hooks/useSettledHistory'
 import { useProjectSource } from '@/hooks/useProjectSource'
+import { useSettings } from '@/hooks/useSettings'
 import {
   binFitMargin,
   getGridSizeError,
@@ -90,8 +95,14 @@ export default function BinPage() {
   const oversizedToolIds = useMemo(() => toolsOutsidePrintableArea(placedTools, config), [placedTools, config])
   const cutoutWarnings = useMemo(() => cutoutWallWarnings(placedTools, config), [placedTools, config])
   const wallCutoutCount = [...cutoutWarnings.values()].reduce((sum, reasons) => sum + reasons.size, 0)
-  const [defaultsStatus, setDefaultsStatus] = useState<string | null>(null)
-  const defaultsStatusTimeoutRef = useRef<NodeJS.Timeout | null>(null)
+  const { binDefaults } = useSettings()
+  const [project, setProject] = useState<BinProject | null>(null)
+  // until a bin's project is here, its defaults are not known
+  const layersKnown = binData !== null && (!binData.project_id || project !== null)
+  const projectHasDefaults = Object.keys(project?.default_bin_config ?? {}).length > 0
+  const base = useMemo(() => stackBinSettings(binDefaults, project?.default_bin_config), [binDefaults, project])
+  const [settingsNote, setSettingsNote] = useState<string | null>(null)
+  const settingsNoteTimerRef = useRef<NodeJS.Timeout | null>(null)
   const exportRef = useRef<HTMLDivElement>(null)
   const fitMargin = binFitMargin(config)
 
@@ -141,6 +152,9 @@ export default function BinPage() {
       try {
         const [data, tools] = await Promise.all([getBin(binId), listTools()])
         setBinData(data)
+        // an empty bin has nothing to lay out yet
+        if (data.placed_tools.length === 0) setPane('tools')
+        if (data.project_id) getProject(data.project_id).then(setProject, () => {})
         // the server has already synced placed tools with their library versions
         setPlacedTools(data.placed_tools)
         setTextLabels(data.text_labels)
@@ -158,6 +172,27 @@ export default function BinPage() {
     }
     load()
   }, [binId])
+
+  const editable = useMemo(() => ({ config, placedTools, textLabels, autoSize }), [config, placedTools, textLabels, autoSize])
+  const restoreStep = useCallback((step: typeof editable) => {
+    setConfig(step.config)
+    setPlacedTools(step.placedTools)
+    setTextLabels(step.textLabels)
+    setAutoSize(step.autoSize)
+    setNoRoomFor(null)
+  }, [])
+  const { undo, redo, canUndo, canRedo } = useSettledHistory(editable, restoreStep, { enabled: binData !== null && !isDragging })
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z') return
+      if (e.target instanceof HTMLElement && e.target.closest('input:not([type=range]), textarea, select, [role=dialog]')) return
+      e.preventDefault()
+      if (e.shiftKey) redo()
+      else undo()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [undo, redo])
 
   const { pending, saving, saved, error: saveError, flush: flushSave } = useDebouncedSave(
     async () => {
@@ -262,7 +297,7 @@ export default function BinPage() {
   useEffect(() => {
     return () => {
       abortRef.current?.abort()
-      if (defaultsStatusTimeoutRef.current) clearTimeout(defaultsStatusTimeoutRef.current)
+      if (settingsNoteTimerRef.current) clearTimeout(settingsNoteTimerRef.current)
     }
   }, [])
 
@@ -388,23 +423,27 @@ export default function BinPage() {
     handleExport(getBinFitTestUrl(binId))
   }
 
-  function showDefaultsStatus(message: string) {
-    if (defaultsStatusTimeoutRef.current) clearTimeout(defaultsStatusTimeoutRef.current)
-    setDefaultsStatus(message)
-    defaultsStatusTimeoutRef.current = setTimeout(() => {
-      setDefaultsStatus(null)
-      defaultsStatusTimeoutRef.current = null
-    }, 2500)
+  function showSettingsNote(message: string) {
+    if (settingsNoteTimerRef.current) clearTimeout(settingsNoteTimerRef.current)
+    setSettingsNote(message)
+    settingsNoteTimerRef.current = setTimeout(() => setSettingsNote(null), 4000)
   }
 
-  function handleSaveDefaults() {
-    saveDefaultBinConfig(config)
-    showDefaultsStatus('Defaults saved')
-  }
-
-  function handleResetDefaults() {
-    setConfig(resetDefaultBinConfig())
-    showDefaultsStatus('Defaults reset')
+  async function handleSaveDefaults() {
+    if (!project) {
+      saveSettings({ binDefaults: defaultsLikeBin(config, FACTORY_BIN_CONFIG, binDefaults, autoSize) })
+      showSettingsNote('Saved. New bins start with these settings.')
+      return
+    }
+    const overrides = defaultsLikeBin(config, stackBinSettings(binDefaults), project.default_bin_config, autoSize)
+    try {
+      setProject(await updateProject(project.id, {
+        default_bin_config: Object.keys(overrides).length > 0 ? overrides : null,
+      }))
+      showSettingsNote(`Saved. New bins in ${project.name} start with these settings.`)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'failed to save project defaults')
+    }
   }
 
   if (loading) {
@@ -455,6 +494,14 @@ export default function BinPage() {
             { label: name || 'Untitled', editable: true, onEdit: (v) => setName(v) },
           ]} />
         </EditorNavigation>
+        <div className="flex flex-shrink-0">
+          <button onClick={undo} disabled={!canUndo} title="Undo (Ctrl+Z)" aria-label="Undo" className="btn-icon disabled:opacity-40">
+            <Undo2 className="h-4 w-4" />
+          </button>
+          <button onClick={redo} disabled={!canRedo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo" className="btn-icon disabled:opacity-40">
+            <Redo2 className="h-4 w-4" />
+          </button>
+        </div>
         <div className="relative flex-shrink-0" ref={exportRef}>
           {hasExports ? (
             <button onClick={() => setExportOpen(p => !p)} aria-expanded={exportOpen} className="btn-primary h-9 px-3.5 text-xs">
@@ -506,19 +553,27 @@ export default function BinPage() {
       )}
 
       <div className="relative flex min-h-0 flex-1">
-        <aside aria-label="Bin settings" className={`${paneClass('settings')} flex flex-shrink-0 flex-col overflow-y-auto border-border bg-surface px-4 py-3 scrollbar-thin lg:w-72 lg:border-r`}>
-          <BinConfigurator config={config} onChange={setConfig} autoSize={autoSize} onAutoSizeChange={setAutoSize} />
-          <div className="mt-auto border-t border-border pt-3">
-            <div className="flex gap-2">
-              <button type="button" onClick={handleSaveDefaults} className="btn-secondary h-9 flex-1 px-2 text-xs">
-                Save as default
-              </button>
-              <button type="button" onClick={handleResetDefaults} className="btn-secondary h-9 px-3 text-xs" title="Reset this bin and saved defaults">
-                Reset
-              </button>
-            </div>
-            <p role="status" className="mt-1 min-h-4 text-2xs text-text-muted">{defaultsStatus}</p>
-          </div>
+        <aside aria-label="Bin settings" className={`${paneClass('settings')} flex flex-shrink-0 flex-col overflow-y-auto border-border bg-surface px-4 py-3 scrollbar-thin lg:w-80 lg:border-r`}>
+          {layersKnown && (
+            <BinLayers
+              config={config}
+              base={base}
+              autoSize={autoSize}
+              project={project}
+              fromProject={projectHasDefaults}
+              onChange={setConfig}
+              onSaveDefaults={handleSaveDefaults}
+            />
+          )}
+          <p role="status" className={settingsNote ? 'mb-2 rounded bg-success-soft px-2.5 py-1.5 text-xs text-success' : 'sr-only'}>{settingsNote}</p>
+          <BinConfigurator
+            config={config}
+            onChange={setConfig}
+            autoSize={autoSize}
+            onAutoSizeChange={setAutoSize}
+            base={layersKnown ? base : undefined}
+            baseLabel={projectHasDefaults ? 'Project default' : 'Your default'}
+          />
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col max-lg:contents">
