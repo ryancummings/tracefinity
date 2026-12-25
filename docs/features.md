@@ -5,6 +5,9 @@ Reference for AI agents. Check here before suggesting new features or claiming s
 ## Tracing and Image Processing
 
 - Image upload (drag-drop or file picker, JPG/PNG/WebP/HEIC)
+- Camera capture in the browser with an optional capture area (`PHOTO_STATIONS`, off by default)
+- Photo stations: save a setup's corners, paper size and capture area, reuse them on matching photos, redetect corners, rename, edit and delete from the dashboard (`PHOTO_STATIONS`)
+- Save and New back to the camera, and Skip to Save from a station capture straight to Save (`PHOTO_STATIONS`)
 - Paper corner detection with draggable handles
 - Paper size presets (A4, Letter, A3, Tabloid), with a default paper size in Settings (until chosen, it follows the browser's region: Letter where Letter is the everyday sheet, such as the US, Canada, Mexico and the Philippines, and A4 elsewhere)
 - Photo quality warnings before tracing (camera too close via EXIF focal length, paper cut off at the frame edge, extreme perspective)
@@ -82,14 +85,14 @@ Reference for AI agents. Check here before suggesting new features or claiming s
 - Label editing (text, font size, emboss depth)
 - Per-tool cutout depth override
 - Tool and cutout settings pane on the right collapses to a small tab; the choice is remembered across selections and visits
-- Auto-centre tools in expanded grids
+- Auto-centre placed tools as a group while auto-size is on
 - Centre view (fit all to viewport)
 
 ## Export
 
 - STL download (single or multi-part)
 - 3MF export (for slicers supporting it)
-- ZIP export (split parts as separate STLs)
+- ZIP export for split bins and contrast inserts (the parts as separate STLs, or the whole bin, plus the insert STL)
 - Insert STL (separate contrast insert model)
 - SVG export (from tool editor)
 - Split preview when bin exceeds bed size
