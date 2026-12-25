@@ -165,7 +165,16 @@ export function PolygonEditor({
     }
     updateSize()
     window.addEventListener('resize', updateSize)
-    return () => window.removeEventListener('resize', updateSize)
+    // the toolbar appearing or wrapping onto another row changes the space
+    // left for the photo without resizing the window
+    const observer = typeof ResizeObserver !== 'undefined' && wrapperRef.current
+      ? new ResizeObserver(updateSize)
+      : null
+    if (observer && wrapperRef.current) observer.observe(wrapperRef.current)
+    return () => {
+      window.removeEventListener('resize', updateSize)
+      observer?.disconnect()
+    }
   }, [imageSize])
 
   // container is aspect-fitted to the image, so client fractions map straight into the viewBox

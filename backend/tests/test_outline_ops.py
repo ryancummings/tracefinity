@@ -102,6 +102,38 @@ def test_merge_bridges_a_small_gap():
     assert {h.id for h in merged.finger_holes} == {"h1", "h2"}
 
 
+def test_merge_keeps_a_slot_narrower_than_the_gap():
+    # 6px slot in the far edge, 8px gap to close on the near one
+    slotted = Polygon(id="a", label="a", points=_pts(
+        (0, 0), (200, 0), (200, 40), (100, 40), (100, 12), (94, 12), (94, 40), (0, 40)))
+    merged = to_shapely(merge_polygons([slotted, _rect("b", 208, 0, 300, 40)]))
+    slot = to_shapely(_rect("slot", 94, 12, 100, 40))
+    assert merged.intersection(slot).area == pytest.approx(0, abs=1)
+    assert merged.area == pytest.approx(300 * 40 - slot.area, abs=2)
+
+
+def test_merge_keeps_a_slot_opening_onto_the_gap():
+    slotted = Polygon(id="a", label="a", points=_pts(
+        (0, 0), (200, 0), (200, 17), (100, 17), (100, 23), (200, 23), (200, 40), (0, 40)))
+    merged = to_shapely(merge_polygons([slotted, _rect("b", 208, 0, 300, 40)]))
+    slot = to_shapely(_rect("slot", 100, 17, 200, 23))
+    assert merged.intersection(slot).area == pytest.approx(0, abs=1)
+
+
+def test_merge_keeps_a_small_hole():
+    ring = _pts((20, 17), (26, 17), (26, 23), (20, 23))
+    merged = merge_polygons([_rect("a", 0, 0, 200, 40, interior_rings=[ring]), _rect("b", 208, 0, 300, 40)])
+    assert len(merged.interior_rings) == 1
+
+
+def test_merge_joins_a_part_sitting_in_the_others_recess():
+    recessed = Polygon(id="a", label="a", points=_pts(
+        (0, 0), (100, 0), (100, 20), (40, 20), (40, 40), (100, 40), (100, 60), (0, 60)))
+    inner = _rect("b", 44, 24, 150, 36)
+    shape = to_shapely(merge_polygons([recessed, inner]))
+    assert shape.contains(to_shapely(inner).buffer(-0.5))
+
+
 def test_merge_refuses_outlines_far_apart():
     with pytest.raises(OutlineOpError, match="too far apart"):
         merge_polygons([_rect("a", 0, 0, 20, 20), _rect("b", 200, 0, 220, 20)])
