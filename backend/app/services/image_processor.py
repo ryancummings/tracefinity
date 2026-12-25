@@ -23,6 +23,20 @@ TOOL_MASK_MAX_FRACTION = 0.4
 SHEET_MASK_MAX_COVERAGE = 0.5
 # grey levels from just inside a sheet edge to just outside it
 EDGE_STEP_MIN = 20
+# a tool longer than the sheet can cut it in two, and one piece then passes
+# for the sheet. pieces are rejoined when they are as bright as each other
+SPLIT_PIECE_MIN_FRACTION = 0.03
+SPLIT_PIECE_MAX_TONE_DIFF = 25
+# and only believed when the whole has a sheet's proportions and edges, and
+# is clearly bigger than the piece it replaces
+SPLIT_SHEET_MIN_GROWTH = 1.15
+SPLIT_SHEET_MIN_SUPPORT = 0.6
+SPLIT_SHEET_MIN_FILL = 0.35
+# or when its edges are this much better supported than the ones found, which
+# can also take in the tool or a strip of table
+SHEET_MIN_SUPPORT_GAIN = 0.2
+SHEET_MIN_OVERLAP = 0.6
+SHEET_ASPECT_RANGE = (0.55, 0.85)
 
 
 def _quad_aspect_ratio(
@@ -163,6 +177,13 @@ def correction_geometry(
     )
 
 
+def sheet_rect_px(geometry: CorrectionGeometry, mm_per_px: float) -> tuple[float, float, float, float]:
+    """the sheet in the corrected image, as (left, top, right, bottom)."""
+    left, top = (v / mm_per_px for v in geometry.origin_mm)
+    width, height = (v / mm_per_px for v in geometry.paper_mm)
+    return left, top, left + width, top + height
+
+
 class ImageProcessor:
     def __init__(self):
         from app.services.onnx_check import is_onnx_available
@@ -197,7 +218,10 @@ class ImageProcessor:
         img = cv2.imread(image_path)
         if img is None:
             return None
+        corners = self._detect_around_tools(img, image_path)
+        return self._rejoin_split_sheet(img, corners) or corners
 
+    def _detect_around_tools(self, img: np.ndarray, image_path: str) -> list[tuple[float, float]] | None:
         if self._tool_mask_session is not None:
             tool_mask = self._get_tool_mask(image_path)
             fraction = np.count_nonzero(tool_mask) / tool_mask.size
@@ -217,6 +241,118 @@ class ImageProcessor:
                 logger.info("paper not found with tools masked; retrying unmasked")
 
         return self._detect_paper(img)
+
+    def _rejoin_split_sheet(
+        self, img: np.ndarray, found: list[tuple[float, float]] | None
+    ) -> list[tuple[float, float]] | None:
+        """the whole sheet when a tool lying across its edge cut it into pieces
+        or was taken for part of it; None when the corners found should stay."""
+        h, w = img.shape[:2]
+        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+        blur = cv2.GaussianBlur(gray, (5, 5), 0)
+        saturation = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)[:, :, 1]
+        found_quad = np.asarray(found, dtype=np.float32) if found else None
+        found_area = cv2.contourArea(found_quad) if found else 0.0
+        found_support = self._edge_support(blur, found) if found else 0.0
+        low, high = SHEET_ASPECT_RANGE
+
+        best, best_support = None, SPLIT_SHEET_MIN_SUPPORT
+        for level in (200, 190, 180, 170):
+            paper = cv2.inRange(gray, level, 255) & cv2.inRange(saturation, 0, 60)
+            paper = cv2.morphologyEx(paper, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
+            contours, _ = cv2.findContours(paper, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+            pieces = self._sheet_pieces(gray, contours)
+            if not pieces:
+                continue
+            quad = self._quad_around(np.vstack(pieces))
+            if quad is None or np.any(quad < 0) or np.any(quad[:, 0] >= w) or np.any(quad[:, 1] >= h):
+                continue
+            area = cv2.contourArea(quad)
+            if area < 0.05 * h * w:
+                continue
+            if sum(cv2.contourArea(p) for p in pieces) < SPLIT_SHEET_MIN_FILL * area:
+                continue
+            corners = [(float(x), float(y)) for x, y in self._order_corners(quad)]
+            aspect = _quad_aspect_ratio(corners, (w / 2, h / 2))
+            if aspect is None:
+                aspect = math.dist(corners[0], corners[1]) / math.dist(corners[0], corners[3])
+            if not low <= min(aspect, 1 / aspect) <= high:
+                continue
+            support = self._edge_support(blur, corners)
+            if found_quad is not None:
+                shared = cv2.intersectConvexConvex(quad, found_quad)[0]
+                # one piece was found, and it is part of what replaces it
+                grown = (
+                    len(pieces) > 1
+                    and area >= SPLIT_SHEET_MIN_GROWTH * found_area
+                    and shared >= 0.9 * found_area
+                )
+                clearer = (
+                    support >= found_support + SHEET_MIN_SUPPORT_GAIN
+                    and shared >= SHEET_MIN_OVERLAP * max(area, found_area)
+                )
+                if not grown and not clearer:
+                    continue
+            if support > best_support:
+                best, best_support = corners, support
+        if best:
+            logger.info("refitted the sheet round a tool, edge support %.2f", best_support)
+        return best
+
+    def _sheet_pieces(self, gray: np.ndarray, contours) -> list[np.ndarray]:
+        """the largest bright region and the ones as bright as it."""
+        ranked = sorted(contours, key=cv2.contourArea, reverse=True)[:6]
+        if not ranked:
+            return []
+        smallest = SPLIT_PIECE_MIN_FRACTION * cv2.contourArea(ranked[0])
+
+        def tone(contour) -> float:
+            x, y, cw, ch = cv2.boundingRect(contour)
+            local = np.zeros((ch, cw), np.uint8)
+            cv2.drawContours(local, [contour - (x, y)], -1, 255, -1)
+            return cv2.mean(gray[y:y + ch, x:x + cw], local)[0]
+
+        sheet_tone = tone(ranked[0])
+        return [
+            c for c in ranked
+            if cv2.contourArea(c) >= max(smallest, 1.0) and abs(tone(c) - sheet_tone) <= SPLIT_PIECE_MAX_TONE_DIFF
+        ]
+
+    def _quad_around(self, points: np.ndarray) -> np.ndarray | None:
+        """the four-sided shape round some points. its sides are fitted to
+        the hull's four longest edges, so a corner hidden under a tool is
+        found where its two sides meet."""
+        hull = cv2.convexHull(points)
+        outline = cv2.approxPolyDP(hull, 0.01 * cv2.arcLength(hull, True), True).reshape(-1, 2).astype(np.float64)
+        if not 4 <= len(outline) <= 8:
+            return None
+        ends = np.roll(outline, -1, axis=0)
+        longest = np.sort(np.argsort(-np.linalg.norm(ends - outline, axis=1))[:4])
+        points = points.reshape(-1, 2).astype(np.float64)
+
+        lines = []
+        for i in longest:
+            start, along = outline[i], ends[i] - outline[i]
+            length = np.linalg.norm(along)
+            along /= length
+            rel = points - start
+            position, off = rel @ along, np.abs(rel @ np.array([-along[1], along[0]]))
+            near = points[(off < 0.01 * length + 2) & (position > 0.05 * length) & (position < 0.95 * length)]
+            if len(near) < 10:
+                return None
+            vx, vy, x0, y0 = cv2.fitLine(near.astype(np.float32), cv2.DIST_HUBER, 0, 0.01, 0.01).ravel()
+            lines.append(np.cross((x0, y0, 1.0), (x0 + vx, y0 + vy, 1.0)))
+
+        corners = []
+        for i in range(4):
+            meet = np.cross(lines[i - 1], lines[i])
+            if abs(meet[2]) < 1e-6:
+                return None
+            corners.append(meet[:2] / meet[2])
+        quad = np.array(corners, dtype=np.float32)
+        if not cv2.isContourConvex(quad) or not self._is_roughly_rectangular(quad):
+            return None
+        return quad
 
     def _mask_fills(self, tool_mask: np.ndarray, corners: list[tuple[float, float]]) -> bool:
         """true when the tool mask covers most of the quad the corners enclose."""

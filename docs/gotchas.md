@@ -136,13 +136,17 @@ mode intentionally rounds corners, so its test checks dimensions and whether
 the whole physical tool fits. `test_measure_pocket.py` checks that matching the
 bounding dimensions alone cannot pass the fit test.
 
-Difficult cases: hands in the frame, sticks/rods crossing the paper, very heavy tool overflow with minimal visible paper. These may need manual corner adjustment.
+A tool longer than the sheet can cut it into two bright pieces, and detection then returns one piece, or a box round the sheet and the tool. `_rejoin_split_sheet` checks every result: it gathers bright pieces of the same tone, fits a quadrilateral to the four longest edges of their hull, and replaces the corners only when that shape has a sheet's proportions and is either clearly larger than the piece found or has much clearer edges. A paper corner hidden under the tool is placed where its two edges meet.
+
+Difficult cases: hands in the frame, very heavy tool overflow with minimal visible paper. These may need manual corner adjustment.
 
 On a bright sheet against a dark background U2-Net returns the sheet, not the tool. A mask over `TOOL_MASK_MAX_FRACTION` of the frame is ignored, and a masked miss retries unmasked; before that the upload came back with no corners at all (#213). A sheet that is small in the frame gives a mask under that share. Corners enclosing an area the mask mostly fills (`SHEET_MASK_MAX_COVERAGE`) follow the mask, not the paper, so detection reruns unmasked and keeps them only if that finds nothing (#254).
 
 ## Saliency crop
 
 Local and remote saliency tracers run on the paper rect from `_detect_paper_rect`, not the full corrected image, because on the full image the bright sheet is the salient object. Two traps follow. A tool crossing the sheet splits the bright region, so fragments that line up with the sheet across a tool-sized gap are merged before cropping. A tool overhanging the sheet is outside the crop, so the crop grows on any side the mask touches and runs again; without that the mask is cut flat at the paper edge (#212). The sheet and the smallest traced region are sized from the paper size and scale factor, not as a share of the frame: a sheet photographed from further away covers a few percent of the corrected image, and a frame-share floor discards it (#253). Gemini does not crop.
+
+Growing the crop brings the table and the sheet's edge back into view, and the model then often cuts the tool short or loses it. So a tool that crosses the sheet's edge takes another route first (`overhang.py`). It is found by its colour against the paper, followed onto the table with GrabCut, and the model is shown a canvas with only the paper and the tool on it. The crop above is used when nothing crosses the edge, when the table is too close to the tool's colour to follow it, or when the model's mask loses most of the tool.
 
 ## Gemini mask quirks
 

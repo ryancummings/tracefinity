@@ -8,7 +8,7 @@ Reference for AI agents. Check here before suggesting new features or claiming s
 - Camera capture in the browser with an optional capture area (`PHOTO_STATIONS`, off by default)
 - Photo stations: save a setup's corners, paper size and capture area, reuse them on matching photos, redetect corners, rename, edit and delete from the dashboard (`PHOTO_STATIONS`)
 - Save and New back to the camera, and Skip to Save from a station capture straight to Save (`PHOTO_STATIONS`)
-- Paper corner detection with draggable handles
+- Paper corner detection with draggable handles, including a sheet that a long tool cuts in two
 - Paper size presets (A4, Letter, A3, Tabloid), with a default paper size in Settings (until chosen, it follows the browser's region: Letter where Letter is the everyday sheet, such as the US, Canada, Mexico and the Philippines, and A4 elsewhere)
 - Photo quality warnings before tracing (camera too close via EXIF focal length, paper cut off at the frame edge, extreme perspective)
 - AI tracing (multiple tracer backends: IS-Net, BiRefNet, InSPyReNet)
