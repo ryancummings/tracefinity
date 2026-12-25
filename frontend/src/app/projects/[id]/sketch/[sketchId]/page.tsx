@@ -459,6 +459,7 @@ export default function ProjectSketchPage() {
           {hasDrawer && selectedStack && selectedBin && (
             <StackPanel
               key={selectedStack.id}
+              projectId={project.id}
               stack={selectedStack}
               measure={measures.get(selectedStack.id)!}
               limitMm={heightLimit}
