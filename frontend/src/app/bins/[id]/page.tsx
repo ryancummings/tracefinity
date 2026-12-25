@@ -29,6 +29,7 @@ import {
 import { useTheme } from '@/hooks/useTheme'
 import { cn } from '@/lib/utils'
 import { cutoutWallWarnings, toolsOutsidePrintableArea } from '@/lib/binSizing'
+import { findToolSpot } from '@/lib/toolPlacement'
 
 function InfoBanner({ children }: { children: React.ReactNode }) {
   const { theme } = useTheme()
@@ -72,6 +73,10 @@ export default function BinPage() {
   const smoothLevelTimerRef = useRef<NodeJS.Timeout | null>(null)
 
   const [autoSize, setAutoSize] = useState(true)
+  // name of a tool added to a fixed-size bin with no free space left
+  const [noRoomFor, setNoRoomFor] = useState<string | null>(null)
+  const placedToolsRef = useRef(placedTools)
+  useLayoutEffect(() => { placedToolsRef.current = placedTools }, [placedTools])
   const [isDragging, setIsDragging] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
   const oversizedToolIds = useMemo(() => toolsOutsidePrintableArea(placedTools, config), [placedTools, config])
@@ -266,6 +271,7 @@ export default function BinPage() {
 
   const handlePlacedToolsChange = useCallback((updated: PlacedTool[]) => {
     setPlacedTools(updated)
+    setNoRoomFor(null)
   }, [])
 
   // auto-size: fit grid to bounding box of all placed tools and keep it centred
@@ -321,48 +327,24 @@ export default function BinPage() {
     }, 300)
   }, [])
 
+  // auto-size then grows and recentres the bin around the result
   const handleAddTool = useCallback((tool: PlacedTool) => {
-    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
-    for (const p of tool.points) {
-      minX = Math.min(minX, p.x)
-      minY = Math.min(minY, p.y)
-      maxX = Math.max(maxX, p.x)
-      maxY = Math.max(maxY, p.y)
-    }
-    const toolW = maxX - minX
-    const toolH = maxY - minY
-
-    const needX = Math.max(config.grid_x, requiredGridUnits(toolW, fitMargin, config.half_grid_base));
-    const needY = Math.max(config.grid_y, requiredGridUnits(toolH, fitMargin, config.half_grid_base));
-    const candidateIsValid = getGridSizeError(needX, needY) === null
-
-    if (autoSize && candidateIsValid && (needX !== config.grid_x || needY !== config.grid_y)) {
-        setConfig((prev) => ({
-            ...prev,
-            grid_x: needX,
-            grid_y: needY,
-            partial_bins_values: createPartialBinsValues(needX, needY),
-        }));
-    }
-
-    // always centre the tool in the bin
-    const binW = (autoSize && candidateIsValid ? needX : config.grid_x) * GRID_UNIT
-    const binH = (autoSize && candidateIsValid ? needY : config.grid_y) * GRID_UNIT
-    const toolCx = (minX + maxX) / 2
-    const toolCy = (minY + maxY) / 2
-    const dx = binW / 2 - toolCx
-    const dy = binH / 2 - toolCy
-    const placed = {
+    const current = placedToolsRef.current
+    const spot = findToolSpot(tool, current, config, autoSize)
+    const { dx, dy } = spot ?? findToolSpot(tool, [], config, autoSize)!
+    const next = [...current, {
       ...tool,
       points: tool.points.map(p => ({ x: p.x + dx, y: p.y + dy })),
       finger_holes: tool.finger_holes.map(fh => ({ ...fh, x: fh.x + dx, y: fh.y + dy })),
       interior_rings: (tool.interior_rings ?? []).map(ring =>
         ring.map(p => ({ x: p.x + dx, y: p.y + dy }))
       ),
-    }
-
-    setPlacedTools(prev => [...prev, placed])
-  }, [autoSize, config.grid_x, config.grid_y, fitMargin, config.half_grid_base])
+    }]
+    // a second tool can arrive before this one renders
+    placedToolsRef.current = next
+    setPlacedTools(next)
+    setNoRoomFor(spot ? null : tool.name || 'the tool')
+  }, [autoSize, config])
 
   // the retention sweep purges exports, so a stale tab's file may be gone;
   // downloadExport regenerates from saved state and retries before failing
@@ -635,6 +617,12 @@ export default function BinPage() {
                   <span className="inline-flex items-center gap-1 text-amber-400" role="status">
                     <TriangleAlert className="w-3 h-3" />
                     {wallCutoutCount} cutout{wallCutoutCount !== 1 ? 's cut' : ' cuts'} into the bin wall (amber outline)
+                  </span>
+                )}
+                {noRoomFor && (
+                  <span className="inline-flex items-center gap-1 text-amber-400" role="status">
+                    <TriangleAlert className="w-3 h-3" />
+                    No free space for {noRoomFor}, so it overlaps other tools
                   </span>
                 )}
               </div>
