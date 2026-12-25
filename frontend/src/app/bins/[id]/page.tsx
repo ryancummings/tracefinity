@@ -6,7 +6,7 @@ import { BinEditor } from '@/components/BinEditor'
 import { BinConfigurator, calcMaxCutoutDepth } from '@/components/BinConfigurator'
 import { BinPreview3D } from '@/components/BinPreview3D'
 import { ToolBrowser } from '@/components/ToolBrowser'
-import { getBin, updateBin, generateBinStl, getBinStlUrl, getBinZipUrl, getBinThreemfUrl, getBinInsertUrl, getImageUrl, listTools, updateTool } from '@/lib/api'
+import { getBin, updateBin, generateBinStl, getBinStlUrl, getBinZipUrl, getBinThreemfUrl, getBinInsertUrl, getBinFitTestUrl, getImageUrl, listTools, updateTool } from '@/lib/api'
 import { buildBinConfig, createPartialBinsValues, getDefaultBinConfig, resetDefaultBinConfig, saveDefaultBinConfig } from '@/lib/binDefaults'
 import { binExportLabels } from '@/lib/binExports'
 import { downloadExport } from '@/lib/download'
@@ -27,7 +27,7 @@ import {
   MAX_GRID_UNITS,
   requiredGridUnits,
 } from '@/lib/constants'
-import { toolsOutsidePrintableArea } from '@/lib/binSizing'
+import { cutoutWallWarnings, toolsOutsidePrintableArea } from '@/lib/binSizing'
 import { findToolSpot } from '@/lib/toolPlacement'
 
 type Pane = 'layout' | 'preview' | 'settings' | 'tools'
@@ -88,6 +88,8 @@ export default function BinPage() {
   const [exportOpen, setExportOpen] = useState(false)
   const [pane, setPane] = useState<Pane>('layout')
   const oversizedToolIds = useMemo(() => toolsOutsidePrintableArea(placedTools, config), [placedTools, config])
+  const cutoutWarnings = useMemo(() => cutoutWallWarnings(placedTools, config), [placedTools, config])
+  const wallCutoutCount = [...cutoutWarnings.values()].reduce((sum, reasons) => sum + reasons.size, 0)
   const [defaultsStatus, setDefaultsStatus] = useState<string | null>(null)
   const defaultsStatusTimeoutRef = useRef<NodeJS.Timeout | null>(null)
   const exportRef = useRef<HTMLDivElement>(null)
@@ -382,6 +384,10 @@ export default function BinPage() {
     handleExport(getBinInsertUrl(binId))
   }
 
+  function handleDownloadFitTest() {
+    handleExport(getBinFitTestUrl(binId))
+  }
+
   function showDefaultsStatus(message: string) {
     if (defaultsStatusTimeoutRef.current) clearTimeout(defaultsStatusTimeoutRef.current)
     setDefaultsStatus(message)
@@ -474,6 +480,17 @@ export default function BinPage() {
                   {label}
                 </button>
               ))}
+              <button
+                onClick={() => { handleDownloadFitTest(); setExportOpen(false) }}
+                aria-describedby="fit-test-hint"
+                className="mt-1 flex min-h-10 w-full cursor-pointer items-center gap-2 whitespace-nowrap border-t border-border px-3 text-left text-sm transition-colors hover:bg-hover"
+              >
+                <Package className="h-4 w-4 text-text-muted" />
+                Fit test STL
+              </button>
+              <p id="fit-test-hint" className="w-56 px-3 pb-2 text-2xs text-text-secondary">
+                A 2 mm frame around each pocket. Print it to check the fit before the whole bin.
+              </p>
             </div>
           )}
         </div>
@@ -521,6 +538,7 @@ export default function BinPage() {
                 <BinEditor
                   placedTools={placedTools}
                   oversizedToolIds={oversizedToolIds}
+                  cutoutWarnings={cutoutWarnings}
                   onPlacedToolsChange={handlePlacedToolsChange}
                   textLabels={textLabels}
                   onTextLabelsChange={setTextLabels}
@@ -547,6 +565,12 @@ export default function BinPage() {
                   <p role="status" className="flex items-center gap-1.5 rounded border border-warning-line bg-warning-soft px-2.5 py-1 text-xs text-warning">
                     <TriangleAlert className="h-3.5 w-3.5 flex-shrink-0" />
                     {oversizedToolIds.size} tool{oversizedToolIds.size !== 1 ? 's' : ''} may be clipped (amber outline)
+                  </p>
+                )}
+                {wallCutoutCount > 0 && (
+                  <p role="status" className="flex items-center gap-1.5 rounded border border-warning-line bg-warning-soft px-2.5 py-1 text-xs text-warning">
+                    <TriangleAlert className="h-3.5 w-3.5 flex-shrink-0" />
+                    {wallCutoutCount} cutout{wallCutoutCount !== 1 ? 's cut' : ' cuts'} into the bin wall (amber outline)
                   </p>
                 )}
                 <p className="rounded border border-border bg-surface px-2.5 py-1 text-xs tabular-nums text-text-secondary">

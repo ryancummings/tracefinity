@@ -166,6 +166,6 @@ describe('bin page load', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Export' }))
     const menu = screen.getByRole('button', { name: 'Insert STL' }).parentElement!
     expect(within(menu).getAllByRole('button').map(item => item.textContent))
-      .toEqual(['STL', 'ZIP (bin + insert)', 'Insert STL'])
+      .toEqual(['STL', 'ZIP (bin + insert)', 'Insert STL', 'Fit test STL'])
   })
 })

@@ -112,3 +112,16 @@ describe('depth shortcuts', () => {
     expect(screen.getByRole('button', { name: 'Matches Pliers pocket (9.00 mm)' }).hasAttribute('disabled')).toBe(true)
   })
 })
+
+describe('bin wall warning', () => {
+  it('says why the selected cutout needs attention', () => {
+    const props = {
+      hole: { id: 'h', x: 1, y: 1, radius: 2, shape: 'scoop' as const }, tool: selectedTool, placedTools: [], binDepth: 20, maxDepth: 21.25,
+      onUpdate: vi.fn(), onDepthChange: vi.fn(), onRemove: vi.fn(),
+    }
+    const { rerender } = render(<BinCutoutInspector {...props} wallWarning="This cutout breaks through the bin wall." />)
+    expect(screen.getByRole('status').textContent).toBe('This cutout breaks through the bin wall.')
+    rerender(<BinCutoutInspector {...props} />)
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+})

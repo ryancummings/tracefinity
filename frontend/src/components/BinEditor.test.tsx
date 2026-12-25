@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useState } from 'react'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import type { PlacedTool } from '@/types'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { BinEditor } from './BinEditor'
 import { SNAP_GRID } from '@/lib/constants'
 
@@ -125,5 +126,41 @@ describe('bin cutouts', () => {
     fireEvent.change(diameter, { target: { value: '18' } })
     fireEvent.blur(diameter)
     expect(updated).toHaveBeenCalledWith([expect.objectContaining({ finger_holes: [expect.objectContaining({ radius: 9, bin_override: true })] })])
+  })
+})
+
+describe('two depths in one pocket', () => {
+  afterEach(cleanup)
+
+  it('adds a divider, drags it and removes it again', async () => {
+    const updated = vi.fn()
+    function Harness() {
+      const [tools, setTools] = useState<PlacedTool[]>([{
+        id: 'placed', tool_id: 'source', name: 'Hammer', rotation: 0,
+        points: [{ x: 10, y: 30 }, { x: 70, y: 30 }, { x: 70, y: 50 }, { x: 10, y: 50 }],
+        finger_holes: [], interior_rings: [],
+      }])
+      return <BinEditor {...baseProps} placedTools={tools} onPlacedToolsChange={next => { updated(next); setTools(next) }} />
+    }
+    render(<Harness />)
+    const canvas = screen.getByTestId('bin-canvas')
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 742, height: 702 } as DOMRect)
+    fireEvent.mouseDown(canvas.querySelector('path')!, { clientX: 330, clientY: 330 })
+    fireEvent.mouseUp(window)
+    expect(screen.queryByTestId('second-depth')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add a second depth' }))
+    expect(updated.mock.lastCall![0][0].depth_split).toEqual({ angle: 0, position: 0.5, depth: 5 })
+    expect(screen.getByTestId('second-depth')).toBeTruthy()
+
+    fireEvent.mouseDown(screen.getByLabelText('Move depth divider'), { clientX: 330, clientY: 330 })
+    // 8 px per mm after a 10 px margin: x = 25 mm is a quarter of the way along
+    fireEvent.mouseMove(window, { clientX: 210, clientY: 330 })
+    await waitFor(() => expect(updated.mock.lastCall![0][0].depth_split.position).toBeCloseTo(0.25))
+    fireEvent.mouseUp(window)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Use one depth' }))
+    expect(updated.mock.lastCall![0][0].depth_split).toBeNull()
+    expect(screen.queryByTestId('second-depth')).toBeNull()
   })
 })

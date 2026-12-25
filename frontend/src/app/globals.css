@@ -119,6 +119,8 @@
   --canvas-cutout: #1a7f5c;
   --canvas-cutout-active: #1e9a6f;
   --canvas-warning: #f5b32e;
+  /* the second depth of a pocket; blue, as the inspector's help calls it */
+  --canvas-depth: #3f86d8;
   --app-header-height: 3.25rem;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
