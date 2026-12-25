@@ -146,7 +146,9 @@ jobs:
       contents: read
       security-events: write
     env:
-      IMAGE: ghcr.io/${{ github.repository }}:latest
+      # this fork publishes no releases, so :latest never exists; docker-dev.yml
+      # pushes :dev on every merge to main
+      IMAGE: ghcr.io/${{ github.repository }}:dev
       TRIVY_PLATFORM: linux/amd64
 
     steps:
@@ -193,7 +195,7 @@ jobs:
       - name: Add table to job summary
         run: |
           {
-            echo "## Released image ($IMAGE, $TRIVY_PLATFORM): HIGH and CRITICAL vulnerabilities"
+            echo "## Published image ($IMAGE, $TRIVY_PLATFORM): HIGH and CRITICAL vulnerabilities"
             if [ -s trivy-released-image.txt ]; then
               echo '```text'
               cat trivy-released-image.txt
