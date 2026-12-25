@@ -39,7 +39,7 @@ export function BinInspectorPanel({ label, title, children }: Props) {
 
   if (collapsed) {
     return (
-      <aside aria-label={label} className="absolute right-3 top-16 z-20 max-w-60 rounded-xl border border-border bg-surface shadow-xl text-text-primary">
+      <aside aria-label={label} className="absolute right-3 top-16 z-30 max-w-60 rounded-xl border border-border bg-surface shadow-pop text-text-primary">
         <button
           type="button"
           onClick={() => toggle(false)}
@@ -55,7 +55,7 @@ export function BinInspectorPanel({ label, title, children }: Props) {
   }
 
   return (
-    <aside aria-label={label} className="absolute right-3 top-16 z-20 w-60 max-h-[calc(100%-8.5rem)] overflow-y-auto rounded-xl border border-border bg-surface p-3 shadow-xl text-text-primary">
+    <aside aria-label={label} className="absolute right-3 top-16 z-30 w-60 max-h-[calc(100%-7.5rem)] max-lg:inset-x-3 max-lg:bottom-3 max-lg:top-auto max-lg:max-h-[50%] max-lg:w-auto overflow-y-auto rounded-xl border border-border bg-surface p-3 shadow-pop text-text-primary">
       <div className="flex items-start justify-between gap-2 mb-1">
         <h3 className="text-sm font-semibold min-w-0 break-words">{title}</h3>
         <button

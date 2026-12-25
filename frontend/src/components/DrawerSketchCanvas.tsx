@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { BinSummary, ProjectBinPlacement } from '@/types'
 import { GRID_UNIT } from '@/lib/constants'
+import { useTouchDrag } from '@/hooks/useTouchDrag'
 import { polygonPathData } from '@/lib/svg'
 import {
   DEFAULT_BIN_COLOR,
@@ -55,7 +56,7 @@ function binColors(selected: boolean, overlap: boolean, outside: boolean, color:
   // conflicts also get a dashed outline: the palette holds reds and oranges of
   // its own, so colour alone must not be what marks a warning
   if (overlap) {
-    return { stroke: '#ef4444', fill: selected ? 'rgba(239, 68, 68, 0.26)' : 'rgba(239, 68, 68, 0.14)', dashed: true }
+    return { stroke: '#ef4444', fill: selected ? 'rgb(var(--canvas-erase-rgb) / 0.26)' : 'rgb(var(--canvas-erase-rgb) / 0.14)', dashed: true }
   }
   if (outside) {
     return { stroke: '#f59e0b', fill: selected ? 'rgba(245, 158, 11, 0.26)' : 'rgba(245, 158, 11, 0.14)', dashed: true }
@@ -116,6 +117,7 @@ export function DrawerSketchCanvas({
   onDropBin,
 }: Props) {
   const svgRef = useRef<SVGSVGElement>(null)
+  useTouchDrag(svgRef)
   const [drag, setDrag] = useState<DragState | null>(null)
   const [dropHint, setDropHint] = useState<{ x: number; y: number; w: number; h: number } | null>(null)
 
@@ -222,8 +224,8 @@ export function DrawerSketchCanvas({
         <rect
           x={0} y={0}
           width={drawerWidthMm} height={drawerHeightMm}
-          fill="var(--color-inset)"
-          stroke="var(--color-border-subtle)"
+          fill="var(--color-foam)"
+          stroke="var(--color-foam-edge)"
           strokeWidth={1.5}
           rx={2}
         />
@@ -233,7 +235,7 @@ export function DrawerSketchCanvas({
             key={`v${unit}`}
             x1={unit * GRID_UNIT} y1={0}
             x2={unit * GRID_UNIT} y2={drawerHeightMm}
-            stroke="var(--color-bin-preview-grid)" strokeWidth={0.6}
+            stroke="var(--color-foam-grid)" strokeWidth={0.6}
           />
         ))}
         {gridLines(drawerY).map(unit => (
@@ -241,7 +243,7 @@ export function DrawerSketchCanvas({
             key={`h${unit}`}
             x1={0} y1={unit * GRID_UNIT}
             x2={drawerWidthMm} y2={unit * GRID_UNIT}
-            stroke="var(--color-bin-preview-grid)" strokeWidth={0.6}
+            stroke="var(--color-foam-grid)" strokeWidth={0.6}
           />
         ))}
 
@@ -290,9 +292,7 @@ export function DrawerSketchCanvas({
                     tool.interior_rings.map(ring => ring.map(p => binPointToDrawerMm(p, placement, bin))),
                   )}
                   fillRule="evenodd"
-                  fill="var(--color-tool-fill)"
-                  stroke="var(--color-tool-stroke)"
-                  strokeWidth={0.8}
+                  fill="var(--canvas-pocket)"
                   className="pointer-events-none"
                 />
               ))}
@@ -302,8 +302,8 @@ export function DrawerSketchCanvas({
                 y={top + 8}
                 fontSize={LABEL_FONT_SIZE}
                 fontWeight={600}
-                fill="var(--color-text-primary)"
-                stroke="var(--color-inset)"
+                fill="#ffffff"
+                stroke="#14201c"
                 strokeWidth={1.6}
                 strokeLinejoin="round"
                 paintOrder="stroke"
@@ -315,8 +315,8 @@ export function DrawerSketchCanvas({
                 x={left + 3}
                 y={bottom - 3}
                 fontSize={5.5}
-                fill="var(--color-text-muted)"
-                stroke="var(--color-inset)"
+                fill="#d5dfda"
+                stroke="#14201c"
                 strokeWidth={1.4}
                 strokeLinejoin="round"
                 paintOrder="stroke"

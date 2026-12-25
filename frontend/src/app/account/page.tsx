@@ -15,8 +15,7 @@ import {
 } from '@/lib/api'
 import type { TwoFactorEnrolment } from '@/types'
 
-const inputClass =
-  'w-full px-3 py-2 text-sm rounded-[7px] bg-surface border border-border text-text-primary focus:outline-none'
+const inputClass = 'field mt-1 h-11 w-full px-3 text-sm font-normal'
 
 function errorText(err: unknown): string {
   return err instanceof ApiError ? err.message : 'request failed'
@@ -43,33 +42,36 @@ function PasswordSection() {
   }
 
   return (
-    <div className="glass-card p-5">
-      <h2 className="text-sm font-semibold text-text-primary mb-3">Change password</h2>
+    <div className="panel rounded-lg p-5">
+      <h2 className="mb-3 text-lg font-semibold">Change password</h2>
       {error && <div className="mb-3"><Alert variant="error">{error}</Alert></div>}
       {saved && <div className="mb-3"><Alert variant="success">Password changed. Other devices were logged out.</Alert></div>}
-      <form onSubmit={handleSubmit} className="space-y-3">
-        <input
-          className={inputClass}
-          type="password"
-          value={current}
-          onChange={(e) => setCurrent(e.target.value)}
-          placeholder="Current password"
-          autoComplete="current-password"
-          required
-          aria-label="Current password"
-        />
-        <input
-          className={inputClass}
-          type="password"
-          value={next}
-          onChange={(e) => setNext(e.target.value)}
-          placeholder="New password (at least 8 characters)"
-          autoComplete="new-password"
-          minLength={8}
-          required
-          aria-label="New password"
-        />
-        <button type="submit" className="btn-primary px-4 py-2 text-sm">Change password</button>
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <label className="block text-xs font-medium">
+          Current password
+          <input
+            className={inputClass}
+            type="password"
+            value={current}
+            onChange={(e) => setCurrent(e.target.value)}
+            autoComplete="current-password"
+            required
+          />
+        </label>
+        <label className="block text-xs font-medium">
+          New password
+          <input
+            className={inputClass}
+            type="password"
+            value={next}
+            onChange={(e) => setNext(e.target.value)}
+            placeholder="At least 8 characters"
+            autoComplete="new-password"
+            minLength={8}
+            required
+          />
+        </label>
+        <button type="submit" className="btn-primary h-10 px-4 text-sm">Change password</button>
       </form>
     </div>
   )
@@ -148,9 +150,9 @@ function TwoFactorSection({ enabled, onChanged }: { enabled: boolean; onChanged:
   }
 
   return (
-    <div className="glass-card p-5">
-      <h2 className="text-sm font-semibold text-text-primary mb-1">Two-factor authentication</h2>
-      <p className="text-xs text-text-muted mb-3">
+    <div className="panel rounded-lg p-5">
+      <h2 className="mb-1 text-lg font-semibold">Two-factor authentication</h2>
+      <p className="text-xs text-text-secondary mb-3">
         {enabled
           ? 'Enabled. Logging in requires a code from your authenticator app.'
           : 'Add a second step to login using an authenticator app.'}
@@ -158,57 +160,60 @@ function TwoFactorSection({ enabled, onChanged }: { enabled: boolean; onChanged:
       {error && <div className="mb-3"><Alert variant="error">{error}</Alert></div>}
 
       {!enabled && !enrolment && (
-        <button onClick={handleEnroll} className="btn-primary px-4 py-2 text-sm">
+        <button onClick={handleEnroll} className="btn-primary h-10 px-4 text-sm">
           Enable two-factor
         </button>
       )}
 
       {!enabled && enrolment && (
-        <form onSubmit={handleConfirm} className="space-y-3">
-          <div className="bg-white p-3 rounded-[7px] w-fit">
+        <form onSubmit={handleConfirm} className="space-y-4">
+          <div className="bg-white p-3 rounded w-fit">
             <QRCodeSVG value={enrolment.otpauth_uri} size={160} />
           </div>
-          <p className="text-xs text-text-muted">
+          <p className="text-xs text-text-secondary">
             Scan with your authenticator app, or enter the secret manually:{' '}
             <span className="font-mono break-all text-text-primary">{enrolment.secret}</span>
           </p>
-          <input
-            className={inputClass}
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-            placeholder="Code from the app"
-            autoComplete="one-time-code"
-            required
-            aria-label="Confirmation code"
-          />
-          <button type="submit" className="btn-primary px-4 py-2 text-sm">Confirm and enable</button>
+          <label className="block text-xs font-medium">
+            Confirmation code
+            <input
+              className={inputClass}
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              autoComplete="one-time-code"
+              required
+            />
+          </label>
+          <button type="submit" className="btn-primary h-10 px-4 text-sm">Confirm and enable</button>
         </form>
       )}
 
       {enabled && (
-        <form className="space-y-3">
-          <input
-            className={inputClass}
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="Password"
-            autoComplete="current-password"
-            aria-label="Password"
-          />
-          <input
-            className={inputClass}
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-            placeholder="Current code or backup code"
-            autoComplete="one-time-code"
-            aria-label="Two-factor code"
-          />
+        <form className="space-y-4">
+          <label className="block text-xs font-medium">
+            Password
+            <input
+              className={inputClass}
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="current-password"
+            />
+          </label>
+          <label className="block text-xs font-medium">
+            Two-factor code
+            <input
+              className={inputClass}
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              autoComplete="one-time-code"
+            />
+          </label>
           <div className="flex gap-2">
-            <button onClick={handleRegenerate} className="btn-secondary px-4 py-2 text-sm">
+            <button onClick={handleRegenerate} className="btn-secondary h-10 px-4 text-sm">
               New backup codes
             </button>
-            <button onClick={handleDisable} className="btn-secondary px-4 py-2 text-sm">
+            <button onClick={handleDisable} className="btn-secondary h-10 px-4 text-sm">
               Disable two-factor
             </button>
           </div>
@@ -229,8 +234,8 @@ export default function AccountPage() {
   return (
     <div className="max-w-lg mx-auto mt-8 space-y-4">
       <div>
-        <h1 className="text-base font-semibold text-text-primary">Account</h1>
-        <p className="text-xs text-text-muted">{account.email}</p>
+        <h1 className="text-2xl font-semibold">Account</h1>
+        <p className="text-xs text-text-secondary">{account.email}</p>
       </div>
       <PasswordSection />
       <TwoFactorSection

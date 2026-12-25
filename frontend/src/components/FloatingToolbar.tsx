@@ -18,7 +18,7 @@ const positionClasses = {
 export function FloatingToolbar({ children, className = '', position = 'top-center' }: Props) {
   return (
     <div className={`absolute z-20 ${positionClasses[position]} ${className}`}>
-      <div className="glass-toolbar flex items-center gap-0.5 px-1.5 py-1">
+      <div className="toolbar flex items-center gap-0.5 px-1.5 py-1">
         {children}
       </div>
     </div>

@@ -6,9 +6,8 @@ import { NumericInput } from '@/components/NumericInput'
 import { createPartialBinsValues } from '@/lib/binDefaults'
 import { maxGridUnitsForOtherAxis } from '@/lib/constants'
 import { BED_SIZE_MAX_MM, BED_SIZE_MIN_MM } from '@/lib/settings'
-import { cn } from '@/lib/utils'
+import { cn, sliderFill } from '@/lib/utils'
 import { ClassValue } from 'clsx'
-import { useTheme } from '@/hooks/useTheme'
 
 const GF_HEIGHT_UNIT = 7.0
 const GF_BASE_HEIGHT = 4.75
@@ -26,9 +25,9 @@ interface Props {
 
 function HelpTip({ text }: { text: string }) {
   return (
-    <span className="group ml-1">
-      <Info className="w-3 h-3 text-text-muted cursor-help inline-block" />
-      <span className="absolute left-0 right-0 bottom-full mb-1.5 px-2 py-1.5 text-[11px] leading-tight text-text-primary bg-elevated border border-border-subtle rounded whitespace-normal opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity z-30 shadow-lg">
+    <span tabIndex={0} role="note" aria-label={text} className="group/tip ml-1 inline-flex cursor-help rounded-full align-[-2px] outline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">
+      <Info className="h-3.5 w-3.5 text-text-muted" />
+      <span className="pointer-events-none absolute left-0 right-0 top-9 z-30 rounded border border-border-subtle bg-elevated px-2.5 py-2 text-2xs font-normal text-text-primary opacity-0 shadow-pop transition-opacity group-hover/tip:opacity-100 group-focus/tip:opacity-100">
         {text}
       </span>
     </span>
@@ -37,30 +36,25 @@ function HelpTip({ text }: { text: string }) {
 
 function Toggle({ checked, onChange, label, help, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; help?: string; disabled?: boolean }) {
   return (
-    <div className={`relative flex items-center justify-between py-2 ${disabled ? 'opacity-40 pointer-events-none' : ''}`}>
-      <span className="text-xs text-text-primary tracking-[0.3px]">
+    <div className={`relative flex min-h-9 items-center justify-between gap-3 ${disabled ? 'text-text-muted' : ''}`}>
+      <span className="text-xs">
         {label}
         {help && <HelpTip text={help} />}
       </span>
       <button
         type="button"
+        aria-label={label}
+        aria-pressed={checked}
         disabled={disabled}
         onClick={() => onChange(!checked)}
-        className={`relative inline-flex h-5 w-9 items-center rounded transition-colors ${
-          checked ? 'bg-accent' : 'bg-elevated'
+        className={`relative inline-flex h-6 w-10 flex-shrink-0 cursor-pointer items-center rounded-full border transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+          checked ? 'border-accent bg-accent' : 'border-text-muted bg-elevated'
         }`}
       >
         <span
-          className={`inline-block h-3.5 w-3.5 rounded-sm transition-transform ${
-            checked ? 'translate-x-[18px]' : 'translate-x-[3px]'
+          className={`inline-block h-4 w-4 rounded-full transition-transform duration-150 ${
+            checked ? 'translate-x-[19px] bg-on-accent' : 'translate-x-[3px] bg-text-muted'
           }`}
-          style={{
-            borderWidth: '1px',
-            borderStyle: 'solid',
-            borderColor: checked ? '#3096bc' : '#334155',
-            backgroundColor: checked ? '#fff' : 'rgba(235,236,236,0.3)',
-            boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
-          }}
         />
       </button>
     </div>
@@ -88,43 +82,49 @@ function SliderRow({
   onChange: (v: number) => void
   disabled?: boolean
 }) {
-  const pct = max > min ? ((value - min) / (max - min)) * 100 : 0
-
   return (
-    <div className={`relative space-y-1.5 py-2 ${disabled ? 'opacity-40 pointer-events-none' : ''}`}>
-      <span className="text-xs text-text-primary tracking-[0.3px]">
+    <div className={`relative flex flex-wrap items-center gap-x-2 py-1 ${disabled ? 'text-text-muted' : ''}`}>
+      <span className="min-w-0 flex-1 text-xs">
         {label}
         {help && <HelpTip text={help} />}
       </span>
-      <div className="flex items-center gap-2">
-        <input
-          type="range"
+      <input
+        type="range"
+        aria-label={label}
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        disabled={disabled}
+        onChange={(e) => {
+          const v = step >= 1 ? parseInt(e.target.value) : parseFloat(e.target.value)
+          onChange(v)
+        }}
+        className="order-last w-full min-w-0 disabled:cursor-not-allowed disabled:opacity-40"
+        style={sliderFill(value, min, max)}
+      />
+      <div className="flex items-center gap-1.5">
+        <NumericInput
           min={min}
           max={max}
           step={step}
           value={value}
           disabled={disabled}
-          onChange={(e) => {
-            const v = step >= 1 ? parseInt(e.target.value) : parseFloat(e.target.value)
-            onChange(v)
-          }}
-          className="flex-1 min-w-0"
-          style={{ '--slider-pct': `${pct}%` } as React.CSSProperties}
+          onChange={onChange}
+          className="field h-8 w-16 px-2 text-right text-xs font-semibold tabular-nums disabled:border-transparent disabled:bg-elevated disabled:text-text-muted"
         />
-        <div className="flex items-center gap-1">
-          <NumericInput
-            min={min}
-            max={max}
-            step={step}
-            value={value}
-            disabled={disabled}
-            onChange={onChange}
-            className="w-14 h-7 bg-elevated text-right text-xs font-semibold text-text-primary rounded pr-2 focus:outline-none"
-          />
-          {unit && <span className="text-[10px] text-text-muted w-5">{unit}</span>}
-        </div>
+        {unit && <span className="w-5 text-2xs text-text-muted">{unit}</span>}
       </div>
     </div>
+  )
+}
+
+function Group({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="border-t border-border py-3 first:border-t-0 first:pt-0">
+      <h3 className="mb-1 text-sm font-semibold">{title}</h3>
+      {children}
+    </section>
   )
 }
 
@@ -139,11 +139,13 @@ function RadioMatrix({ sizeX, sizeY, values, onChange }: { sizeX: number; sizeY:
           {values.map((value, index) => (
               <button
                   key={index}
+                  aria-label={`Cell ${(index % sizeX) + 1}, ${Math.floor(index / sizeX) + 1}`}
+                  aria-pressed={value}
                   onClick={() => {
                       if (value && values.filter(Boolean).length <= 1) return;
                       onChange(values.map((v, i) => (i === index ? !v : v)));
                   }}
-                  className={cn("w-full border-2 aspect-square border-muted min-w-3", value ? "bg-accent border-accent" : "bg-elevated border-muted", sizeX > 4 ? "rounded-[2px]" : "rounded-sm")}
+                  className={cn("w-full border-2 aspect-square min-w-3 cursor-pointer", value ? "bg-accent border-accent" : "bg-elevated border-border-subtle", sizeX > 4 ? "rounded-sm" : "rounded-sm")}
               ></button>
           ))}
       </div>
@@ -151,9 +153,8 @@ function RadioMatrix({ sizeX, sizeY, values, onChange }: { sizeX: number; sizeY:
 }
 
 function HintBanner({ children }: { children: React.ReactNode }) {
-  const { theme } = useTheme()
   return (
-    <div className={cn("text-[11px] mt-1 leading-tight", theme === 'dark' ? 'text-amber-400' : 'text-amber-600')}>
+    <div className="text-2xs mt-1 leading-tight text-warning">
       {children}
     </div>
   )
@@ -171,7 +172,8 @@ export function BinConfigurator({ config, onChange, autoSize, onAutoSizeChange }
   const exportsSeparateParts = config.partial_bins && !config.partial_bins_connect && config.partial_bins_values.some((enabled) => !enabled);
 
   return (
-    <div className="space-y-0">
+    <div>
+      <Group title="Size">
       {onAutoSizeChange && (
         <Toggle
           label="Auto-size grid"
@@ -228,6 +230,9 @@ export function BinConfigurator({ config, onChange, autoSize, onAutoSizeChange }
         }}
       />
 
+      </Group>
+
+      <Group title="Pockets">
       <SliderRow
         label="Cutout Depth"
         help={`How deep the tool pocket is cut into the bin. Max ${maxCutoutDepth.toFixed(2)}mm at ${config.height_units}u height.`}
@@ -265,7 +270,9 @@ export function BinConfigurator({ config, onChange, autoSize, onAutoSizeChange }
         onChange={(v) => update({ cutout_chamfer: v })}
       />
 
-      <div className="border-t border-border mt-2 pt-1">
+      </Group>
+
+      <Group title="Base and lip">
         <Toggle
           checked={config.half_grid_base}
           onChange={(v) => update({ half_grid_base: v, ...(v ? { magnets: false } : {}) })}
@@ -280,12 +287,12 @@ export function BinConfigurator({ config, onChange, autoSize, onAutoSizeChange }
           disabled={config.half_grid_base}
         />
         {config.half_grid_base && (
-          <p className="text-[11px] text-text-muted mt-0.5 leading-tight pl-0.5">
+          <p className="text-2xs text-text-muted mt-0.5 leading-tight pl-0.5">
             Magnet holes are not compatible with half-grid base cells
           </p>
         )}
         {config.magnets && !config.half_grid_base && (
-          <div className="pl-3 border-l border-border-subtle ml-1 space-y-0">
+          <div className="pl-4">
             <SliderRow
               label="Diameter"
               value={config.magnet_diameter}
@@ -326,7 +333,7 @@ export function BinConfigurator({ config, onChange, autoSize, onAutoSizeChange }
           help="Raised rim at the top so bins can stack securely on top of each other."
         />
         {config.stacking_lip && (
-          <div className="pl-3 border-l border-border-subtle ml-1 space-y-0">
+          <div className="pl-4">
             <SliderRow
               label="Raise Lip"
               help="Extends the wall and lip this many units (7mm each) above the floor face, leaving the interior open. Lets a tool protrude above the floor while a stacked bin still clears it. 0 = standard."
@@ -338,6 +345,9 @@ export function BinConfigurator({ config, onChange, autoSize, onAutoSizeChange }
             />
           </div>
         )}
+      </Group>
+
+      <Group title="Contrast insert">
         <Toggle
           checked={config.insert_enabled}
           onChange={(v) => update({ insert_enabled: v })}
@@ -368,9 +378,9 @@ export function BinConfigurator({ config, onChange, autoSize, onAutoSizeChange }
             />
           </>
         )}
-      </div>
+      </Group>
 
-      <div className="border-t border-border mt-2 pt-1">
+      <Group title="Printing">
         <SliderRow
           label="Bed Size"
           help="Print bed size. Bins wider than this are automatically split into pieces."
@@ -389,9 +399,7 @@ export function BinConfigurator({ config, onChange, autoSize, onAutoSizeChange }
             {' \u2014 will be split'}
           </HintBanner>
         )}
-      </div>
 
-      <div className="border-t border-border mt-2 pt-1">
           <Toggle
               checked={config.partial_bins}
               onChange={(v) =>
@@ -404,7 +412,7 @@ export function BinConfigurator({ config, onChange, autoSize, onAutoSizeChange }
               help="Print only parts of the bin that are needed to hold the tools."
           />
           {config.partial_bins && (
-              <div className="pl-3 border-l border-border-subtle ml-1 space-y-0">
+              <div className="pl-4">
                   <RadioMatrix sizeX={Math.ceil(config.grid_x)} sizeY={Math.ceil(config.grid_y)} values={config.partial_bins_values} onChange={(v) => update({ partial_bins_values: v })} />
                   <Toggle
                       checked={config.partial_bins_connect}
@@ -428,7 +436,7 @@ export function BinConfigurator({ config, onChange, autoSize, onAutoSizeChange }
                   {exportsSeparateParts && <HintBanner>Disconnected pieces {"\u2014"} export includes a ZIP with one STL per part</HintBanner>}
               </div>
           )}
-      </div>
+      </Group>
     </div>
   )
 }

@@ -5,8 +5,7 @@ import { useRouter } from 'next/navigation'
 import { Alert } from '@/components/Alert'
 import { ApiError, getAuthStatus, login, loginTwoFactor, navigation } from '@/lib/api'
 
-const inputClass =
-  'w-full px-3 py-2 text-sm rounded-[7px] bg-surface border border-border text-text-primary focus:outline-none'
+const inputClass = 'field mt-1 h-11 w-full px-3 text-sm font-normal'
 
 export default function LoginForm({ returnTo = '/' }: { returnTo?: string }) {
   const router = useRouter()
@@ -64,9 +63,9 @@ export default function LoginForm({ returnTo = '/' }: { returnTo?: string }) {
 
   return (
     <div className="max-w-sm mx-auto mt-16">
-      <div className="glass-card p-6">
-        <h1 className="text-base font-semibold text-text-primary mb-1">Log in</h1>
-        <p className="text-xs text-text-muted mb-4">
+      <div className="panel rounded-lg p-6">
+        <h1 className="mb-1 text-xl font-semibold">Log in</h1>
+        <p className="text-xs text-text-secondary mb-4">
           {pendingToken
             ? 'Enter a code from your authenticator app, or a backup code.'
             : 'Sign in to your Tracefinity account.'}
@@ -76,42 +75,46 @@ export default function LoginForm({ returnTo = '/' }: { returnTo?: string }) {
             <Alert variant="error">{error}</Alert>
           </div>
         )}
-        <form onSubmit={handleSubmit} className="space-y-3">
+        <form onSubmit={handleSubmit} className="space-y-4">
           {pendingToken ? (
-            <input
-              className={inputClass}
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              placeholder="123456"
-              autoComplete="one-time-code"
-              autoFocus
-              aria-label="Two-factor code"
-            />
+            <label className="block text-xs font-medium">
+              Two-factor code
+              <input
+                className={inputClass}
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                placeholder="123456"
+                autoComplete="one-time-code"
+                autoFocus
+              />
+            </label>
           ) : (
             <>
-              <input
-                className={inputClass}
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="Email"
-                autoComplete="username"
-                required
-                aria-label="Email"
-              />
-              <input
-                className={inputClass}
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Password"
-                autoComplete="current-password"
-                required
-                aria-label="Password"
-              />
+              <label className="block text-xs font-medium">
+                Email
+                <input
+                  className={inputClass}
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  autoComplete="username"
+                  required
+                />
+              </label>
+              <label className="block text-xs font-medium">
+                Password
+                <input
+                  className={inputClass}
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  autoComplete="current-password"
+                  required
+                />
+              </label>
             </>
           )}
-          <button type="submit" disabled={busy} className="btn-primary w-full py-2 text-sm">
+          <button type="submit" disabled={busy} className="btn-primary h-11 w-full text-sm">
             {pendingToken ? 'Verify' : 'Log in'}
           </button>
         </form>

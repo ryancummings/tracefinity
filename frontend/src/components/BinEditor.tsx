@@ -7,6 +7,7 @@ import { snapToGrid as snapToGridUtil } from '@/lib/svg'
 import { GRID_UNIT, DISPLAY_SCALE, SNAP_GRID } from '@/lib/constants'
 import { BinEditorToolbar } from '@/components/BinEditorToolbar'
 import { BinEditorCanvas } from '@/components/BinEditorCanvas'
+import { useTouchDrag } from '@/hooks/useTouchDrag'
 import { useDeleteShortcut } from '@/hooks/useDeleteShortcut'
 import { getCutoutDefaults, getSettings } from '@/lib/settings'
 import { BinCutoutInspector } from '@/components/BinCutoutInspector'
@@ -87,6 +88,7 @@ export function BinEditor({
   onDraggingChange,
 }: Props) {
   const svgRef = useRef<SVGSVGElement>(null)
+  useTouchDrag(svgRef)
   const [selection, setSelection] = useState<Selection>(null)
   const [activeTool, setActiveTool] = useState<Tool>('select')
   const [cutoutShape, setCutoutShape] = useState<CutoutShape>('scoop')
@@ -639,7 +641,8 @@ export function BinEditor({
   return (
     <div className="h-full w-full relative">
       {/* floating toolbar */}
-      <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 glass-toolbar px-1.5 py-1 flex items-center gap-0.5">
+      <div className="pointer-events-none absolute inset-x-3 top-3 z-20 flex justify-center">
+        <div className="toolbar no-scrollbar pointer-events-auto flex max-w-full items-center gap-0.5 overflow-x-auto px-1.5 py-1">
         <BinEditorToolbar
           activeTool={activeTool}
           setActiveTool={changeActiveTool}
@@ -655,9 +658,10 @@ export function BinEditor({
           cutoutShape={cutoutShape}
           onCutoutShapeChange={setCutoutShape}
         />
+        </div>
       </div>
       {(activeTool === 'choose-cutout-tool' || activeTool === 'cutout') && (
-        <div role="status" className="absolute top-16 left-1/2 -translate-x-1/2 z-20 glass rounded-lg px-3 py-2 text-xs text-text-primary shadow-lg">
+        <div role="status" className="absolute top-16 inset-x-3 mx-auto w-fit z-20 panel rounded-lg px-3 py-2 text-xs text-text-primary shadow-pop">
           {cutoutTool ? <>Placing {cutoutShapeLabel(cutoutShape)} for <strong>{cutoutTool.name}</strong>. Click anywhere in the bin, including beside its outline. Press Select to cancel.</> : 'Click a tool to choose which tool owns the cutout.'}
         </div>
       )}

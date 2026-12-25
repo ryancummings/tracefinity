@@ -1,65 +1,56 @@
 'use client'
 
-import { Wrench } from 'lucide-react'
-import { getImageUrl } from '@/lib/api'
-import type { ToolSummary } from '@/types'
 import type { ReactNode } from 'react'
+import { ToolPocket } from '@/components/ToolPocket'
+import { getImageUrl } from '@/lib/api'
+import { toolSizeLabel } from '@/lib/geometry'
+import type { ToolSummary } from '@/types'
 
-type ThumbnailSize = 'xs' | 'sm' | 'md'
+type ThumbnailSize = 'sm' | 'md'
 
 const thumbnailClasses: Record<ThumbnailSize, string> = {
-  xs: 'w-7 h-7 rounded-[8px]',
-  sm: 'w-8 h-8 rounded-[8px]',
-  md: 'w-14 h-14 rounded-[8px]',
+  sm: 'h-9 w-9 rounded',
+  md: 'h-16 w-16 rounded-md',
 }
 
-const iconClasses: Record<ThumbnailSize, string> = {
-  xs: 'w-3.5 h-3.5',
-  sm: 'w-4 h-4',
-  md: 'w-5 h-5',
-}
-
-export function ToolSummaryItem({ tool, size = 'md', showPoints = true, className = '', children }: {
+export function ToolSummaryItem({ tool, size = 'md', className = '', children }: {
   tool: ToolSummary
   size?: ThumbnailSize
-  showPoints?: boolean
   className?: string
   children?: ReactNode
 }) {
+  const plainThumbnail = !tool.image_context && tool.thumbnail_url
+
   return (
-    <span className={`min-w-0 flex items-center gap-2 ${className}`}>
-      <span className={`${thumbnailClasses[size]} bg-inset flex items-center justify-center overflow-hidden flex-shrink-0`}>
-        {tool.thumbnail_url ? (
-          <img src={getImageUrl(tool.thumbnail_url)} alt="" className="w-full h-full object-contain p-0.5" />
+    <span className={`flex min-w-0 items-center gap-3 ${className}`}>
+      <span className={`foam relative flex-shrink-0 overflow-hidden ${thumbnailClasses[size]}`}>
+        {plainThumbnail ? (
+          <img src={getImageUrl(plainThumbnail)} alt="" className="absolute inset-0 h-full w-full object-contain p-1" />
         ) : (
-          <Wrench className={`${iconClasses[size]} text-text-muted`} />
+          <ToolPocket points={tool.points} interiorRings={tool.interior_rings} image={tool.image_context} className="absolute inset-0 h-full w-full p-1" />
         )}
       </span>
-      <span className="min-w-0">
-        <span className={`${size === 'xs' ? 'text-[10px] text-text-secondary' : size === 'sm' ? 'text-[11px]' : 'text-xs'} block text-text-primary truncate`}>
+      <span className="min-w-0 flex-1">
+        <span className={`block truncate text-text-primary ${size === 'sm' ? 'text-xs' : 'text-sm font-semibold'}`} title={tool.name}>
           {tool.name}
         </span>
-        {showPoints && size !== 'xs' && (
-          <span className="block text-[10px] text-text-muted">{tool.point_count} points</span>
-        )}
+        <span className="block text-2xs tabular-nums text-text-secondary">{toolSizeLabel(tool.points)}</span>
         {children}
       </span>
     </span>
   )
 }
 
-export function ToolSummaryButton({ tool, onClick, size = 'sm', className = '' }: {
+export function ToolSummaryButton({ tool, onClick }: {
   tool: ToolSummary
   onClick: () => void
-  size?: ThumbnailSize
-  className?: string
 }) {
   return (
     <button
       onClick={onClick}
-      className={`w-full flex items-center gap-2 text-left rounded-[7px] hover:bg-glass-hover transition-colors cursor-pointer ${size === 'sm' ? 'h-9' : 'h-8'} ${className}`}
+      className="flex w-full cursor-pointer items-center rounded p-1 text-left transition-colors hover:bg-hover"
     >
-      <ToolSummaryItem tool={tool} size={size} showPoints={size !== 'xs'} />
+      <ToolSummaryItem tool={tool} size="sm" />
     </button>
   )
 }

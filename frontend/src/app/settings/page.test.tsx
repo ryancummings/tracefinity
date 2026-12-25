@@ -9,7 +9,7 @@ afterEach(() => { cleanup(); localStorage.clear() })
 describe('cutout settings', () => {
   it('saves a scoop diameter and text size for later creation', () => {
     render(<SettingsPage />)
-    const scoop = screen.getByText('Finger scoop').closest('.rounded-lg') as HTMLElement
+    const scoop = screen.getByRole('group', { name: 'Finger scoop' })
     const diameter = within(scoop).getByLabelText(/Diameter/i)
     fireEvent.change(diameter, { target: { value: '24' } })
     fireEvent.blur(diameter)

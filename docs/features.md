@@ -151,7 +151,9 @@ Reference for AI agents. Check here before suggesting new features or claiming s
 
 - Dark/light mode toggle
 - Guided tour / onboarding
+- Library tabs for tools and bins, with search, sort and filters
 - Section collapse (remembered state)
+- Phone layouts for every screen, with one-finger dragging in the editors
 - Help tooltips with keyboard shortcut hints
 - Default bin settings (global via localStorage, per-project via API)
 

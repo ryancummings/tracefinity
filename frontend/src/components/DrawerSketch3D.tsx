@@ -359,7 +359,7 @@ export function DrawerSketch3D({
           <button
             key={view}
             onClick={() => dispatchView(view)}
-            className="p-1.5 rounded bg-surface/80 hover:bg-elevated text-text-secondary hover:text-text-primary transition-colors"
+            className="p-1.5 rounded bg-surface hover:bg-elevated text-text-secondary hover:text-text-primary transition-colors"
             title={label}
           >
             <Icon className="w-4 h-4" />
@@ -371,7 +371,7 @@ export function DrawerSketch3D({
           className={`p-1.5 rounded transition-colors ${
             renderMode === 'edges'
               ? 'bg-accent-muted text-accent'
-              : 'bg-surface/80 hover:bg-elevated text-text-secondary hover:text-text-primary'
+              : 'bg-surface hover:bg-elevated text-text-secondary hover:text-text-primary'
           }`}
           title="Toggle edges"
         >
