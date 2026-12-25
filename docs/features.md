@@ -79,6 +79,7 @@ Reference for AI agents. Check here before suggesting new features or claiming s
 ## Bin Layout and Placement
 
 - Drag-and-drop tools from library into bin
+- New tools start in free space beside the ones already placed, with a wall between pockets; a fixed-size bin with no room says so
 - Click to select placed tools
 - Drag to reposition (with/without snap)
 - Text labels with emboss/recess options
