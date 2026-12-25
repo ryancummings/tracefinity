@@ -186,6 +186,11 @@ app.include_router(user_router, prefix="/api")
 app.include_router(auth_router, prefix="/api")
 app.include_router(admin_router, prefix="/api")
 
+if settings.mcp_enabled:
+    from app.mcp_server import install_mcp
+
+    install_mcp(app)
+
 
 @app.get("/health")
 async def health():

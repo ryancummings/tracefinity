@@ -75,6 +75,7 @@ By default, Tracefinity uses [IS-Net](https://github.com/xuebinqin/DIS) for loca
 | `GEMINI_IMAGE_MODEL` | `gemini-3.1-flash-image-preview` | Gemini model for mask generation (see below) |
 | `TOOL_LABEL_PROVIDER` | `none` | Optional automatic tool naming: `ollama` (local vision model) or `openrouter` (any OpenAI-compatible endpoint via `OPENROUTER_URL`). See [Tool naming](docs/tool-naming.md) |
 | `PHOTO_STATIONS` | `false` | Set `true` for camera capture and reusable photo stations. See [Camera capture and photo stations](docs/usage/photo-stations.md) |
+| `MCP_ENABLED` | `false` | Set `true` to let AI agents use this server over MCP at `/api/mcp`. See [Agent access](docs/usage/agents.md) |
 | `SHOW_APP_VERSION` | `true` | Show the running version in the settings popover. Set to `false` to hide it |
 | `AUTH_MODE` | `native` | Authentication mode: `native` (cookie login), `proxy` (trusted reverse proxy, deprecated), or `open` (no authentication, trusted networks only). See [Authentication](docs/auth.md) |
 | `AUTH_SECRET` | auto-generated | Encrypts 2FA secrets at rest. Auto-generated into the storage volume when unset |
@@ -247,6 +248,7 @@ No API key and prefer not to use the local model? Upload a mask manually:
 - **Gridfinity compatible** -- Proper base profile, magnet holes, stacking lip
 - **Live 3D preview** -- See your bin in three.js before printing
 - **STL and 3MF export** -- 3MF supports multi-colour printing for embossed text
+- **Agent access** -- Optional MCP server so an AI agent can take a photo through to a printable bin
 - **SVG export** -- Individual tool outlines as SVG, with smoothing applied
 - **Bed splitting** -- Large bins auto-split into printable pieces with diagonal fit detection
 - **Landscape and portrait** -- Paper orientation auto-detected from corner positions
@@ -266,6 +268,7 @@ Step-by-step usage guides covering each part of the workflow:
 - [Bin configuration](docs/usage/bin-configuration.md)
 - [Bin layout](docs/usage/bin-layout.md)
 - [Projects](docs/usage/projects.md)
+- [Agent access](docs/usage/agents.md)
 - [Exporting](docs/usage/exporting.md)
 - [Automatic tool naming](docs/tool-naming.md)
 - [Keyboard shortcuts](docs/usage/keyboard-shortcuts.md)
