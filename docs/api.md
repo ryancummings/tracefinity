@@ -139,6 +139,9 @@ Response fields:
 - `tracers` (array): `{id, label}` entries. Remote tracers include `{"id":"replicate","label":"Replicate"}` and `{"id":"fal","label":"fal.ai"}` when the respective tokens are configured.
 - `photo_stations` (bool): true when `PHOTO_STATIONS` is on.
 
+## MCP
+- `POST /api/mcp` - MCP over streamable HTTP, stateless, JSON replies. `404` unless `MCP_ENABLED` is on. Its tools call the routes on this page as the caller. See [Agent access](usage/agents.md).
+
 ## Meta
 - `GET /api/version` - running app version. Release images report the release tag (e.g. `0.6.0`), dev images `dev-<sha>`, local runs `dev`. Returns 404 when `SHOW_APP_VERSION=false`.
 

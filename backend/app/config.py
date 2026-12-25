@@ -62,6 +62,8 @@ class Settings(BaseSettings):
     tool_label_timeout_seconds: float = 30.0
     tool_label_max_crop_px: int = 512
     photo_stations: bool = False
+    # serve MCP at /api/mcp, for agents
+    mcp_enabled: bool = False
 
     model_config = {
         "env_file": ".env",
