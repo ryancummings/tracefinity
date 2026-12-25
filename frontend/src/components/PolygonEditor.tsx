@@ -19,6 +19,8 @@ interface Props {
   editable?: boolean
   included?: Set<string>
   onIncludedChange?: (ids: Set<string>) => void
+  // outlines as they will be saved, drawn dashed inside the traced ones
+  corrected?: Polygon[]
   hovered?: string | null
   onHoveredChange?: (id: string | null) => void
   // shows each tool's name on the canvas, renamable in place
@@ -79,6 +81,7 @@ export function PolygonEditor({
   editable = true,
   included,
   onIncludedChange,
+  corrected,
   hovered,
   onHoveredChange,
   showLabels = false,
@@ -1122,6 +1125,15 @@ export function PolygonEditor({
                     </g>
                   ))}
 
+              </g>
+            )
+          })}
+          {corrected?.map((poly) => {
+            const d = polygonPathData(poly.points, poly.interior_rings)
+            return (
+              <g key={`corrected-${poly.id}`} className="pointer-events-none" data-testid="corrected-outline">
+                <path d={d} fill="none" stroke={HALO_STROKE} strokeWidth={uiScale * 3.5} />
+                <path d={d} fill="none" stroke="rgb(250, 204, 21)" strokeWidth={uiScale * 1.5} strokeDasharray={`${uiScale * 6} ${uiScale * 4}`} />
               </g>
             )
           })}

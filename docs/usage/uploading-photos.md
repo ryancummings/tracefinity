@@ -29,9 +29,11 @@ To get the size right:
 
 1. Lay the object on its flattest side, so the traced edge is as low as it can be.
 2. Shoot from as far as is practical and zoom in until the page fills about half the frame.
-3. Measure one dimension of the object, open the tool in the [tool editor](tool-editor.md#transforms) and type that measurement into the matching Size field and press Enter. The whole outline scales to fit.
+3. Type the height of the object under **Tool Height** after tracing. See [Tool height](tracing.md#tool-height).
 
-One scale suits an object whose outline forms at a single height. Where parts of the outline sit at different heights, set the size from the main body and adjust the rest by moving vertices.
+If the parts of the outline sit at different heights, or the camera distance is unknown, measure one dimension of the object instead, open the tool in the [tool editor](tool-editor.md#transforms) and type that measurement into the matching Size field and press Enter. The whole outline scales to fit.
+
+One scale suits an object whose outline forms at a single height, seen from straight above. Where parts of the outline sit at different heights, set the size from the main body and adjust the rest by moving vertices.
 
 ## Photo warnings
 
@@ -57,4 +59,4 @@ After uploading, select A4, Letter, A3, or Tabloid. Pick whichever you actually 
 
 ## Troubleshooting
 
-- **Cutout comes out larger than the tool**: the tool's outline sits above the paper, nearer the camera, so it traces oversized. Measure the tool and type that dimension into the Size fields in the [tool editor](tool-editor.md#transforms). See [Tall or thick objects](#tall-or-thick-objects).
+- **Cutout comes out larger than the tool**: the tool's outline sits above the paper, nearer the camera, so it traces oversized. Enter its height under [Tool Height](tracing.md#tool-height) before saving, or measure the tool and type that dimension into the Size fields in the [tool editor](tool-editor.md#transforms). See [Tall or thick objects](#tall-or-thick-objects).

@@ -71,6 +71,13 @@ describe('keepCurrentLabels', () => {
       { id: 'b', label: 'tool 2' },
     ])
   })
+
+  it('keeps a height set or cleared since the snapshot', () => {
+    type Tall = { id: string; label: string; height_mm?: number | null }
+    const restored: Tall[] = [{ id: 'a', label: 'a' }, { id: 'b', label: 'b', height_mm: 20 }]
+    const current: Tall[] = [{ id: 'a', label: 'a', height_mm: 40 }, { id: 'b', label: 'b', height_mm: null }]
+    expect(keepCurrentLabels(restored, current).map(p => p.height_mm)).toEqual([40, null])
+  })
 })
 
 function outline(id: string, label = id): Polygon {
@@ -78,6 +85,15 @@ function outline(id: string, label = id): Polygon {
 }
 
 describe('applying async outline results', () => {
+  it('gives split and merged outlines the height typed meanwhile', () => {
+    const a = outline('a'), b = outline('b')
+    const now = { ...a, height_mm: 40 }
+    const split = applySplitResults([now], [a], new Map([['a', [outline('a'), outline('c')]]]))
+    expect(split.polygons.map(p => p.height_mm)).toEqual([40, 40])
+    expect(applyMergeResult([now, b], a, b, outline('a'))![0].height_mm).toBe(40)
+    expect(applyMergeResult([b, now], b, a, outline('b'))![0].height_mm).toBe(40)
+  })
+
   it('splits an unchanged outline and keeps a name given meanwhile', () => {
     const a = outline('a'), b = outline('b')
     const renamed = { ...a, label: 'pliers' }

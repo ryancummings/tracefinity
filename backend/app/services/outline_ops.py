@@ -56,17 +56,27 @@ def _parts(geom) -> list[ShapelyPolygon]:
     return []
 
 
-def _ring_points(coords) -> list[Point]:
+def ring_points(coords) -> list[Point]:
     return [Point(x=float(x), y=float(y)) for x, y in list(coords)[:-1]]
 
 
-def _from_shapely(shape: ShapelyPolygon, id: str, label: str, finger_holes: list[FingerHole]) -> Polygon:
+def largest_part(geom) -> ShapelyPolygon:
+    parts = _parts(geom)
+    if not parts:
+        raise OutlineOpError("nothing is left of the outline")
+    return max(parts, key=lambda p: p.area)
+
+
+def _from_shapely(
+    shape: ShapelyPolygon, id: str, label: str, finger_holes: list[FingerHole], height_mm: float | None = None
+) -> Polygon:
     return Polygon(
         id=id,
-        points=_ring_points(shape.exterior.coords),
+        points=ring_points(shape.exterior.coords),
         label=label,
         finger_holes=finger_holes,
-        interior_rings=[_ring_points(ring.coords) for ring in shape.interiors if len(ring.coords) >= 4],
+        interior_rings=[ring_points(ring.coords) for ring in shape.interiors if len(ring.coords) >= 4],
+        height_mm=height_mm,
     )
 
 
@@ -97,9 +107,9 @@ def split_polygon(poly: Polygon, cut: list[Point], new_label: Callable[[int], st
         idx = min(range(len(pieces)), key=lambda i: pieces[i].distance(centre))
         holes_by_piece[idx].append(hole)
 
-    result = [_from_shapely(pieces[0], poly.id, poly.label, holes_by_piece[0])]
+    result = [_from_shapely(pieces[0], poly.id, poly.label, holes_by_piece[0], poly.height_mm)]
     for n, piece in enumerate(pieces[1:]):
-        result.append(_from_shapely(piece, str(uuid.uuid4()), new_label(n), holes_by_piece[n + 1]))
+        result.append(_from_shapely(piece, str(uuid.uuid4()), new_label(n), holes_by_piece[n + 1], poly.height_mm))
     return result
 
 
@@ -170,7 +180,8 @@ def merge_polygons(polys: list[Polygon]) -> Polygon:
         raise OutlineOpError("those outlines are too far apart to merge")
     first = polys[0]
     holes = [h for p in polys for h in p.finger_holes]
-    return _from_shapely(parts[0], first.id, first.label, holes)
+    height_mm = next((p.height_mm for p in polys if p.height_mm), None)
+    return _from_shapely(parts[0], first.id, first.label, holes, height_mm)
 
 
 def _clamp_rect(rect: tuple[float, float, float, float], w: int, h: int) -> tuple[int, int, int, int]:

@@ -14,6 +14,8 @@ import { cn } from '@/lib/utils'
 import { getPreferredTracerId, rememberTracerId } from '@/lib/tracerPreference'
 import { useTheme } from '@/hooks/useTheme'
 import { CornersHint, TraceHint, EditHint } from '@/components/OnboardingIllustrations'
+import { ToolHeightPanel } from '@/components/ToolHeightPanel'
+import { useHeightPreview } from '@/hooks/useHeightPreview'
 import { PhotoWarningsBanner } from '@/components/PhotoWarningsBanner'
 import { StepBar } from '@/components/StepBar'
 import { createTraceGeneration } from '@/lib/outlineEdit'
@@ -641,6 +643,15 @@ export default function TracePage() {
     )))
   }, [markPolygonsDirty])
 
+  const handleHeightChange = useCallback((polygonId: string, heightMm: number | null) => {
+    markPolygonsDirty()
+    setPolygons(current => current.map(poly => (
+      poly.id === polygonId ? { ...poly, height_mm: heightMm } : poly
+    )))
+  }, [markPolygonsDirty])
+
+  const heights = useHeightPreview(sessionId, polygons, step === 'edit', `${imageVersion}`)
+
   const handleSplit = useCallback(
     (polygon: Polygon, cut: Point[], labelStart: number) =>
       traceGeneration.guard(() => splitPolygon(sessionId, polygon, cut, labelStart)),
@@ -686,6 +697,7 @@ export default function TracePage() {
       setPolygons(normalized)
       await updatePolygons(sessionId, normalized)
       polygonsDirtyRef.current = false
+      await heights.distanceSaved()
       await saveToolsFromSession(sessionId, Array.from(includedPolygons))
       router.push(nextPath)
     } catch (err) {
@@ -1137,6 +1149,16 @@ export default function TracePage() {
           )}
           </div>
 
+          {step === 'edit' && polygons.length > 0 && (
+            <ToolHeightPanel
+              polygons={polygons}
+              preview={heights.preview}
+              error={heights.error}
+              onHeightChange={handleHeightChange}
+              onDistanceChange={heights.setDistance}
+            />
+          )}
+
           {step === 'edit' && maskUrl && (
             <div className="glass rounded-[10px] px-3 py-3">
               <h3 className="text-[10px] font-semibold text-text-muted uppercase tracking-widest mb-2">Mask</h3>
@@ -1250,6 +1272,7 @@ export default function TracePage() {
             polygons={polygons}
             onPolygonsChange={handlePolygonsChange}
             editable={step === 'edit'}
+            corrected={step === 'edit' ? heights.preview?.polygons : undefined}
             included={step === 'edit' ? includedPolygons : undefined}
             onIncludedChange={step === 'edit' ? setIncludedPolygons : undefined}
             hovered={step === 'edit' ? hoveredPolygon : undefined}
