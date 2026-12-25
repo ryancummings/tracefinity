@@ -162,12 +162,12 @@ export function applyMergeResult(current: Polygon[], source: Polygon, target: Po
     .map(p => (p.id === source.id ? { ...merged, label: nowSource.label } : p))
 }
 
-export const STALE_TRACE_MESSAGE = 'The photo was re-traced meanwhile; box the object again'
+export const STALE_TRACE_MESSAGE = 'The photo was re-traced meanwhile; try again'
 
 /**
- * Counts whole-photo traces. A box trace that finishes after a newer
- * whole-photo trace would add an outline to a set it never belonged to,
- * so guard() rejects it instead.
+ * Counts whole-photo traces. A split, merge or box trace that finishes after
+ * a newer whole-photo trace belongs to the outlines that trace replaced, so
+ * guard() rejects it instead.
  */
 export function createTraceGeneration() {
   let generation = 0
