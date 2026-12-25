@@ -6,6 +6,8 @@ A tool thicker than its pocket sticks out of the top of the bin. Stack another b
 
 ![Cross-section of a bin with a tool standing 10 mm above its top face. The walls rise 14 mm higher, and the bin stacked on top rests on them with 13.65 mm of clear space underneath.](images/stack-over-tall-tools/raise-lip-section.svg "Each unit of Raise Lip adds 7 mm of wall. The bin on top settles 0.35 mm into it.")
 
+Tracefinity can work this out for you. Select the tool in the bin and type its **Thickness**, from the table to its highest point. Under **Raise Lip**, the settings then say whether another bin can stand on top, with a button that sets the lip to fit. To check a whole stack against the height of a drawer, [stack the bins in a drawer plan](plan-a-drawer.md#5-stack-bins). The steps below show the sums.
+
 ## 1. Work out how far it sticks out
 
 The top face is the flat surface the pockets are cut into. It sits 7 mm up for each unit of **Height**, so 28 mm up in a 4u bin.
@@ -31,7 +33,14 @@ Raise Lip leaves the pockets alone. They are still cut down from the top face, a
 
 ## 3. Check the height
 
-The **Dimensions** panel below the settings shows the bin's full height, including the raised lip. That is 7 mm for each unit of **Height** and **Raise Lip**, plus 4.4 mm of stacking lip. A 4u bin with 2u of Raise Lip is 46.4 mm tall. Check the stack still fits your drawer, with your baseplate under it.
+The **Dimensions** panel below the settings shows the bin's full height, including the raised lip. That is 7 mm for each unit of **Height** and **Raise Lip**, plus 4.4 mm of stacking lip. A 4u bin with 2u of Raise Lip is 46.4 mm tall. In a stack only the top bin's lip adds to the height:
+
+| Part | Adds |
+|-|-|
+| Each bin with another on it | 7 mm per unit of Height and Raise Lip, less 0.35 mm if the lip is raised |
+| The top bin | 7 mm per unit of Height and Raise Lip, plus 4.4 mm for its lip |
+
+Two plain 4u bins are 60.4 mm high, not 64.8 mm.
 
 ![The bin settings sidebar with Height at 4u, Cutout Depth at 20 mm, Stacking lip on and Raise Lip at 2u, above the Dimensions panel showing a height of 46.4 mm.](images/stack-over-tall-tools/raise-lip-settings@2x.png "Raise Lip appears under Stacking lip. Dimensions shows the height it adds.")
 

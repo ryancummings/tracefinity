@@ -540,6 +540,9 @@ class Tool(BaseModel):
     interior_rings: list[list[Point]] = []  # mm, centered at (0,0)
     smoothed: bool = True
     smooth_level: float = 0.5
+    # full thickness lying as traced, from the table to the highest point. not the
+    # outline's height_mm, which is only how high its widest edge stands
+    height_mm: float | None = Field(default=None, gt=0, le=MAX_TOOL_HEIGHT_MM)
     source_session_id: str | None = None
     source_polygon_id: str | None = None
     source_image_path: str | None = None
@@ -569,6 +572,7 @@ class ToolSummary(BaseModel):
     interior_rings: list[list[Point]] = []
     smoothed: bool = False
     smooth_level: float = 0.5
+    height_mm: float | None = None
     thumbnail_url: str | None = None
     image_transform: list[float] | None = None
     image_context: dict | None = None
@@ -587,6 +591,7 @@ class ToolUpdateRequest(BaseModel):
     interior_rings: list[list[Point]] | None = None
     smoothed: bool | None = None
     smooth_level: float | None = None
+    height_mm: float | None = Field(default=None, gt=0, le=MAX_TOOL_HEIGHT_MM)  # null clears it
     source_image_transform: list[float] | None = None
     category: str | None = None
     drawer: str | None = None
@@ -652,6 +657,7 @@ class ProjectBinPlacement(BaseModel):
     y: float = 0
     rotation: int = 0  # 90 and 270 swap the bin footprint
     color: str | None = None  # #rrggbb highlight; None uses the default bin colour
+    on: str | None = None  # placement this bin is stacked on; None stands on the drawer floor
 
     @field_validator("color")
     @classmethod
@@ -692,6 +698,11 @@ def legacy_sketch_id(project_id: str | None) -> str:
     return str(uuid.uuid5(_SKETCH_NAMESPACE, f"legacy-sketch:{project_id}"))
 
 
+# inside height a drawer has for bins, and how much of it the baseplate takes, in mm
+DrawerHeight = Annotated[float | None, Field(ge=10, le=1000)]
+BaseHeight = Annotated[float, Field(ge=0, le=100)]
+
+
 class ProjectSketch(BaseModel):
     """One drawer plan: a grid plus the bins placed on it. A project may hold several."""
 
@@ -699,6 +710,8 @@ class ProjectSketch(BaseModel):
     name: str = DEFAULT_SKETCH_NAME
     target_grid_x: float | None = None
     target_grid_y: float | None = None
+    target_height_mm: DrawerHeight = None
+    base_height_mm: BaseHeight = 0
     bin_layout: list[ProjectBinPlacement] = []
     created_at: str | None = None
     updated_at: str | None = None
@@ -793,6 +806,8 @@ class ProjectSketchCreateRequest(BaseModel):
     name: str | None = None
     target_grid_x: float | None = None
     target_grid_y: float | None = None
+    target_height_mm: DrawerHeight = None
+    base_height_mm: BaseHeight = 0
 
     @field_validator("target_grid_x", "target_grid_y")
     @classmethod
@@ -804,6 +819,8 @@ class ProjectSketchUpdateRequest(BaseModel):
     name: str | None = None
     target_grid_x: float | None = None
     target_grid_y: float | None = None
+    target_height_mm: DrawerHeight = None
+    base_height_mm: BaseHeight | None = None
     bin_layout: list[ProjectBinPlacement] | None = None
 
     @field_validator("target_grid_x", "target_grid_y")
@@ -906,6 +923,14 @@ class BinPreviewTool(BaseModel):
     points: list[Point]
     interior_rings: list[list[Point]] = []
 
+
+class BinStickOut(BaseModel):
+    """What stands highest above a bin's top face; negative when it all sits below."""
+    name: str
+    mm: float
+    is_label: bool = False
+
+
 class BinSummary(BaseModel):
     id: str
     name: str | None
@@ -917,7 +942,11 @@ class BinSummary(BaseModel):
     grid_x: float = 2
     grid_y: float = 2
     height_units: int = 4
+    stacking_lip: bool = True
+    rim_units: int = 0
     half_grid_base: bool = False
+    stick_out: BinStickOut | None = None
+    tools_without_height: list[str] = []
     preview_tools: list[BinPreviewTool] = []
 
 

@@ -2,8 +2,10 @@
 
 import type { DepthSplit, PlacedTool } from '@/types'
 import { NumericInput } from '@/components/NumericInput'
+import { OptionalNumber } from '@/components/OptionalNumber'
 import { BinInspectorPanel } from '@/components/BinInspectorPanel'
 import { sliderFill } from '@/lib/utils'
+import { formatMm, TOOL_THICKNESS_MAX } from '@/lib/stacking'
 import { defaultDepthSplit, normaliseAngle, swapSplitSides } from '@/lib/depthSplit'
 
 const inputClass = 'field h-8 w-16 px-2 text-right text-xs coarse:h-11'
@@ -15,6 +17,10 @@ interface Props {
   maxDepth: number
   smoothed: boolean
   smoothLevel: number
+  // full thickness of the library tool, table to highest point
+  thickness?: number | null
+  onThicknessChange?: (toolId: string, mm: number | null) => void
+  insertHeight?: number
   onToggleSmoothed?: (toolId: string, smoothed: boolean) => void
   onSmoothLevelChange?: (toolId: string, level: number) => void
   onDepthChange: (depth: number | null) => void
@@ -23,11 +29,13 @@ interface Props {
   onRemove: () => void
 }
 
-export function BinToolInspector({ tool, binDepth, maxDepth, smoothed, smoothLevel, onToggleSmoothed, onSmoothLevelChange, onDepthChange, onDepthSplitChange, onEdit, onRemove }: Props) {
+export function BinToolInspector({ tool, binDepth, maxDepth, smoothed, smoothLevel, thickness = null, onThicknessChange, insertHeight = 0, onToggleSmoothed, onSmoothLevelChange, onDepthChange, onDepthSplitChange, onEdit, onRemove }: Props) {
   const clampDepth = (value: number) => Math.min(maxDepth, Math.max(Math.min(5, maxDepth), value))
   const defaultDepth = clampDepth(binDepth)
   const effectiveDepth = clampDepth(tool.depth_override ?? binDepth)
   const split = tool.depth_split
+  const restDepth = Math.max(...[tool.depth_override ?? binDepth, ...(split ? [split.depth] : [])].map(depth => clampDepth(depth + insertHeight))) - insertHeight
+  const stickOut = thickness === null ? null : thickness - restDepth
   const addSplit = () => {
     // half as deep suits a thin handle; a pocket already at the minimum can only go deeper
     const half = clampDepth(Math.round(effectiveDepth / 2 * 4) / 4)
@@ -76,6 +84,19 @@ export function BinToolInspector({ tool, binDepth, maxDepth, smoothed, smoothLev
       ) : maxDepth > 5 && (
         <button className={`mt-1 block ${linkClass}`} onClick={addSplit}>Add a second depth</button>
       ))}
+      {onThicknessChange && (
+        <div className="mt-4">
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span>Thickness (mm) <span className="text-text-secondary">(in every bin with this tool)</span></span>
+            <OptionalNumber label="Tool thickness in mm" value={thickness} placeholder="?" min={0.1} max={TOOL_THICKNESS_MAX} onCommit={mm => onThicknessChange(tool.tool_id, mm)} />
+          </div>
+          <p className="mt-1 text-2xs text-text-secondary">
+            {stickOut === null
+              ? 'From the table to its highest point, lying as in the photo. Shows whether another bin fits on top.'
+              : stickOut > 0 ? `Stands ${formatMm(stickOut)} out of the bin's top face.` : 'Sits below the top face.'}
+          </p>
+        </div>
+      )}
       {onToggleSmoothed && (
         <div className="mt-4">
           <span className="text-xs">Outline <span className="text-text-secondary">(in every bin with this tool)</span></span>

@@ -67,6 +67,7 @@ const libraryTool: ToolSummary = {
   points: libraryPoints,
   interior_rings: [libraryHole],
   smoothed: false,
+  height_mm: null,
   smooth_level: 0.5,
   thumbnail_url: null,
   image_transform: null,

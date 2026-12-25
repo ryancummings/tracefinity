@@ -38,6 +38,8 @@ interface Props {
   onToggleSmoothed?: (toolId: string, smoothed: boolean) => void
   smoothLevels?: Map<string, number>
   onSmoothLevelChange?: (toolId: string, level: number) => void
+  toolThickness?: Map<string, number>
+  onThicknessChange?: (toolId: string, mm: number | null) => void
   onDraggingChange?: (dragging: boolean) => void
 }
 
@@ -87,6 +89,8 @@ export function BinEditor({
   onToggleSmoothed,
   smoothLevels,
   onSmoothLevelChange,
+  toolThickness,
+  onThicknessChange,
   onDraggingChange,
 }: Props) {
   const svgRef = useRef<SVGSVGElement>(null)
@@ -682,6 +686,7 @@ export function BinEditor({
           key={selectedTool.id} tool={selectedTool} binDepth={defaultCutoutDepth} maxDepth={maxCutoutDepth}
           smoothed={smoothedToolIds?.has(selectedTool.tool_id) ?? false} smoothLevel={smoothLevels?.get(selectedTool.tool_id) ?? 0.5}
           onToggleSmoothed={onToggleSmoothed} onSmoothLevelChange={onSmoothLevelChange}
+          thickness={toolThickness?.get(selectedTool.tool_id) ?? null} onThicknessChange={onThicknessChange} insertHeight={insertAllowance}
           onDepthChange={d => setCutoutDepthOverride(selectedTool.id, d)} onDepthSplitChange={split => setDepthSplit(selectedTool.id, split)} onEdit={onEditTool} onRemove={handleDeleteTool}
         />
       )}

@@ -8,16 +8,21 @@ import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js'
 import { ArrowRight, ArrowUp, Box, CircleDot, RotateCcw, Triangle } from 'lucide-react'
 import type { BinSummary, ProjectBinPlacement } from '@/types'
 import { GRID_UNIT } from '@/lib/constants'
-import { DEFAULT_BIN_COLOR, binFootprint, binHeightMm, gridLines, placementRect, rotationOffsetMm } from '@/lib/drawerLayout'
+import { DEFAULT_BIN_COLOR, binFootprint, gridLines, placementRect, rotationOffsetMm } from '@/lib/drawerLayout'
+import { outerHeight, type Stack, type StackMeasure } from '@/lib/stacking'
 
 interface Props {
   bins: Map<string, BinSummary>
-  placements: ProjectBinPlacement[]
+  stacks: Stack[]
+  measures: Map<string, StackMeasure>
+  /** Inside height of the drawer, or null for no limit. */
+  limitMm: number | null
   drawerX: number
   drawerY: number
   selectedPlacementId: string | null
   overlapping: Set<string>
-  outOfBounds: Set<string>
+  /** Stacks outside the drawer, or with a height problem. */
+  warned: Set<string>
   /** STL url per bin id; bins without one fall back to a plain block. */
   stlUrls: Map<string, string>
   onSelect: (placementId: string | null) => void
@@ -73,6 +78,25 @@ function DrawerFloor({ drawerX, drawerY }: { drawerX: number; drawerY: number })
         <lineBasicMaterial color="#3f3f46" />
       </lineSegments>
     </group>
+  )
+}
+
+/** The drawer's inside height, as an open box. */
+function HeightLimit({ widthMm, depthMm, heightMm }: { widthMm: number; depthMm: number; heightMm: number }) {
+  const positions = useMemo(() => {
+    const corners = [[0, 0], [widthMm, 0], [widthMm, depthMm], [0, depthMm]]
+    return new Float32Array(corners.flatMap(([x, z], i) => {
+      const [nx, nz] = corners[(i + 1) % 4]
+      return [x, 0, z, x, heightMm, z, x, heightMm, z, nx, heightMm, nz]
+    }))
+  }, [widthMm, depthMm, heightMm])
+  return (
+    <lineSegments>
+      <bufferGeometry>
+        <bufferAttribute attach="attributes-position" args={[positions, 3]} />
+      </bufferGeometry>
+      <lineBasicMaterial color="#8a8a94" />
+    </lineSegments>
   )
 }
 
@@ -166,6 +190,7 @@ function BinBlock({ widthMm, depthMm, heightMm, color }: {
 function PlacedBin({
   bin,
   placement,
+  z,
   color,
   stlUrl,
   renderMode,
@@ -173,6 +198,8 @@ function PlacedBin({
 }: {
   bin: BinSummary
   placement: ProjectBinPlacement
+  /** Height of the feet above the drawer floor. */
+  z: number
   color: string
   stlUrl?: string
   renderMode: RenderMode
@@ -185,7 +212,7 @@ function PlacedBin({
     <BinBlock
       widthMm={bin.grid_x * GRID_UNIT}
       depthMm={bin.grid_y * GRID_UNIT}
-      heightMm={binHeightMm(bin.height_units)}
+      heightMm={outerHeight(bin)}
       color={color}
     />
   )
@@ -203,7 +230,7 @@ function PlacedBin({
 
   return (
     <group
-      position={[rect.x * GRID_UNIT, 0, rect.y * GRID_UNIT]}
+      position={[rect.x * GRID_UNIT, z, rect.y * GRID_UNIT]}
       onClick={event => { event.stopPropagation(); onSelect(placement.id) }}
     >
       {/* rotate the model about the drawer's vertical axis, then shift it back into its footprint */}
@@ -282,12 +309,14 @@ const viewButtons: { view: CameraView; icon: typeof Box; label: string }[] = [
 
 export function DrawerSketch3D({
   bins,
-  placements,
+  stacks,
+  measures,
+  limitMm,
   drawerX,
   drawerY,
   selectedPlacementId,
   overlapping,
-  outOfBounds,
+  warned,
   stlUrls,
   onSelect,
 }: Props) {
@@ -314,28 +343,28 @@ export function DrawerSketch3D({
           <Bounds clip margin={1.15}>
             <group position={[-widthMm / 2, 0, -depthMm / 2]}>
               <DrawerFloor drawerX={drawerX} drawerY={drawerY} />
-              {placements.map(placement => {
-                const bin = bins.get(placement.bin_id)
-                if (!bin) return null
-                const base = overlapping.has(placement.id)
+              {limitMm !== null && <HeightLimit widthMm={widthMm} depthMm={depthMm} heightMm={limitMm} />}
+              {stacks.flatMap(({ id }) => (measures.get(id)?.levels ?? []).map(({ placement, bin, z }) => {
+                const base = overlapping.has(id)
                   ? BIN_OVERLAP_COLOR
-                  : outOfBounds.has(placement.id)
+                  : warned.has(id)
                     ? BIN_OUT_OF_BOUNDS_COLOR
                     : placement.color || DEFAULT_BIN_COLOR
                 // selection lightens the bin's own colour instead of replacing it
-                const color = selectedPlacementId === placement.id ? selectedColor(base) : base
+                const color = selectedPlacementId === id ? selectedColor(base) : base
                 return (
                   <PlacedBin
                     key={placement.id}
                     bin={bin}
                     placement={placement}
+                    z={z}
                     color={color}
                     stlUrl={stlUrls.get(bin.id)}
                     renderMode={renderMode}
                     onSelect={onSelect}
                   />
                 )
-              })}
+              }))}
             </group>
             <CameraController />
           </Bounds>

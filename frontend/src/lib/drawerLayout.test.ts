@@ -33,13 +33,17 @@ function bin(id: string, gridX: number, gridY: number, name = id, halfGridBase =
     grid_x: gridX,
     grid_y: gridY,
     height_units: 4,
+    stacking_lip: true,
+    rim_units: 0,
     half_grid_base: halfGridBase,
+    stick_out: null,
+    tools_without_height: [],
     preview_tools: [],
   }
 }
 
 function placement(binId: string, x: number, y: number, rotation = 0, id = `${binId}-${x}-${y}`): ProjectBinPlacement {
-  return { id, bin_id: binId, x, y, rotation, color: null }
+  return { id, bin_id: binId, x, y, rotation, color: null, on: null }
 }
 
 describe('snapping and clamping', () => {

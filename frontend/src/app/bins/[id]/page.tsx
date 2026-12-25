@@ -10,10 +10,11 @@ import { ToolBrowser } from '@/components/ToolBrowser'
 import { getBin, updateBin, generateBinStl, getBinStlUrl, getBinZipUrl, getBinThreemfUrl, getBinInsertUrl, getBinFitTestUrl, getImageUrl, getProject, listTools, updateProject, updateTool } from '@/lib/api'
 import { buildBinConfig, createPartialBinsValues, FACTORY_BIN_CONFIG, getDefaultBinConfig, stackBinSettings } from '@/lib/binDefaults'
 import { saveSettings } from '@/lib/settings'
+import { binContents, outerHeight } from '@/lib/stacking'
 import { defaultsLikeBin } from '@/lib/binSettings'
 import { binExportLabels } from '@/lib/binExports'
 import { downloadExport } from '@/lib/download'
-import type { BinConfig, BinData, BinOverrides, BinProject, PlacedTool, TextLabel } from '@/types'
+import type { BinConfig, BinData, BinProject, PlacedTool, TextLabel } from '@/types'
 import { Box, Download, LayoutGrid, Loader2, Package, Plus, Redo2, ChevronDown, SlidersHorizontal, TriangleAlert, Undo2 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Breadcrumb } from '@/components/Breadcrumb'
@@ -82,6 +83,8 @@ export default function BinPage() {
   const doGenerateRef = useRef<() => void>(() => {})
   const [smoothedToolIds, setSmoothedToolIds] = useState<Set<string>>(new Set())
   const [smoothLevels, setSmoothLevels] = useState<Map<string, number>>(new Map())
+  // thickness by tool id, for tools that have one
+  const [toolThickness, setToolThickness] = useState<Map<string, number>>(new Map())
   const smoothLevelTimerRef = useRef<NodeJS.Timeout | null>(null)
 
   const [autoSize, setAutoSize] = useState(true)
@@ -105,6 +108,7 @@ export default function BinPage() {
   const settingsNoteTimerRef = useRef<NodeJS.Timeout | null>(null)
   const exportRef = useRef<HTMLDivElement>(null)
   const fitMargin = binFitMargin(config)
+  const contents = useMemo(() => binContents(placedTools, textLabels, config, toolThickness), [placedTools, textLabels, config, toolThickness])
 
   const requiredGridSize = useMemo(() => {
     if (!autoSize || placedTools.length === 0) return null
@@ -163,6 +167,7 @@ export default function BinPage() {
         setAutoSize(data.auto_size)
         setSmoothedToolIds(new Set(tools.filter(t => t.smoothed).map(t => t.id)))
         setSmoothLevels(new Map(tools.map(t => [t.id, t.smooth_level])))
+        setToolThickness(new Map(tools.flatMap(t => (t.height_mm === null ? [] : [[t.id, t.height_mm]]))))
       } catch {
         setError('Bin not found')
       } finally {
@@ -370,6 +375,20 @@ export default function BinPage() {
     }, 300)
   }, [])
 
+  const handleThicknessChange = useCallback(async (toolId: string, mm: number | null) => {
+    try {
+      await updateTool(toolId, { height_mm: mm })
+      setToolThickness(prev => {
+        const next = new Map(prev)
+        if (mm === null) next.delete(toolId)
+        else next.set(toolId, mm)
+        return next
+      })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'failed to save the thickness')
+    }
+  }, [])
+
   // auto-size then grows and recentres the bin around the result
   const handleAddTool = useCallback((tool: PlacedTool) => {
     const current = placedToolsRef.current
@@ -468,8 +487,7 @@ export default function BinPage() {
   const insertUrlWithVersion = insertStlUrl && !gridLimitError ? `${insertStlUrl}?v=${stlVersion}` : null
   const binW = config.grid_x * GRID_UNIT
   const binH = config.grid_y * GRID_UNIT
-  const effectiveRimUnits = config.stacking_lip ? config.rim_units : 0
-  const binHeightMm = config.height_units * 7 + effectiveRimUnits * 7 + (config.stacking_lip ? 4.4 : 0)
+  const binHeightMm = outerHeight(config)
   const hasExports = !gridLimitError && !saving && !generating
     && generationKey === generatedKey
     && (stlUrl || zipUrl || threemfUrl || insertStlUrl)
@@ -571,6 +589,7 @@ export default function BinPage() {
             onChange={setConfig}
             autoSize={autoSize}
             onAutoSizeChange={setAutoSize}
+            contents={contents}
             base={layersKnown ? base : undefined}
             baseLabel={projectHasDefaults ? 'Project default' : 'Your default'}
           />
@@ -611,6 +630,8 @@ export default function BinPage() {
                   onToggleSmoothed={handleToggleSmoothed}
                   smoothLevels={smoothLevels}
                   onSmoothLevelChange={handleSmoothLevelChange}
+                  toolThickness={toolThickness}
+                  onThicknessChange={handleThicknessChange}
                   onDraggingChange={setIsDragging}
                 />
               </div>
