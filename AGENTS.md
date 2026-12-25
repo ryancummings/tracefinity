@@ -28,8 +28,9 @@ A maintainer's pull request to `ryancummings/tracefinity` merges with
 tests), then an independent review, and merges when the `gate` and `agent-review`
 commit statuses pass on the head commit. Never record either status by hand.
 
-- `scripts/gate --no-status` runs the same checks without recording a result. Use
-  a clean worktree. The Lint, Tests and E2E workflows run only by hand here.
+- `scripts/gate --no-status` runs the same checks without recording a result.
+  Commit first: it tests the commit in a worktree of its own. The Lint, Tests and
+  E2E workflows run only by hand here.
 - Image Scan still runs on GitHub when image or dependency files change, and a
   merge waits for it. It is the only check that builds the image.
 - Merge an upstream sync with a merge commit, not a squash.

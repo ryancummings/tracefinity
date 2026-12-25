@@ -9,7 +9,8 @@
 # Checks: a gitleaks scan of origin/main..HEAD; then together ruff, the frontend lint
 # and types, the workflow script tests, pytest and vitest; then the browser workflow
 # tests; then the physical dimensions check through browser and STL export. Each has
-# its own log. It installs its own dependencies, so it works in a fresh worktree.
+# its own log. They run in a throwaway worktree of the commit, with its own dependencies
+# and storage, so a later change to this checkout cannot reach them.
 #
 # The gate refuses, exits 1 and records nothing when it cannot judge the commit: a
 # dirty working tree, a missing tool, a busy port, a failed download, or (when
@@ -27,7 +28,8 @@ export PATH
 export LANG="${LANG:-en_US.UTF-8}" NEXT_TELEMETRY_DISABLED=1
 
 cd "$(dirname "$0")/.." || exit 1
-root=$PWD
+# Like GitHub's runners: test tools then refuse focused tests and never reuse a running server.
+export CI=true
 # Run from a Git hook, these would point the git calls below at the wrong repository.
 while read -r v; do unset "$v"; done < <(env | sed -n 's/^\(GIT_[A-Za-z_]*\)=.*/\1/p')
 
@@ -68,11 +70,19 @@ cache="${XDG_CACHE_HOME:-$HOME/.cache}/tracefinity-gate"
 mkdir -p "$cache" || refuse "cannot write to $cache"
 work=$(mktemp -d "${TMPDIR:-/tmp}/tracefinity-gate.XXXXXX") || refuse "cannot make a temporary folder"
 lock="$cache/lock"
+tree="$cache/worktree"
+storage="$work/storage"
+checkout=$PWD
 locked=false
 pids=()
 cleanup() {
-  [[ ${#pids[@]} -eq 0 ]] || kill "${pids[@]}" 2> /dev/null
-  $locked && rm -rf "$lock"
+  local pid
+  for pid in ${pids[@]+"${pids[@]}"}; do kill -- "-$pid" 2> /dev/null; done
+  if $locked; then
+    cd "$checkout" || return
+    git worktree remove --force "$tree" 2> /dev/null
+    rm -rf "$storage" "$lock"
+  fi
 }
 trap cleanup EXIT
 trap 'exit 130' INT
@@ -101,6 +111,16 @@ done
 
 start=$SECONDS
 
+# The commit named above, whatever this checkout holds by now. A run that was killed can
+# leave its worktree behind.
+git worktree remove --force "$tree" 2> /dev/null
+rm -rf "$tree"
+git worktree prune
+git worktree add --quiet --detach "$tree" "$sha" || refuse "could not make a worktree of ${sha:0:7}"
+cd "$tree" || refuse "could not enter $tree"
+mkdir -p "$storage"
+export STORAGE_PATH="$storage"   # never the maintainer's own library
+
 # --- dependencies ------------------------------------------------------------------------------
 
 # The backend packages are large, so runs share one environment. It is rebuilt when the
@@ -119,27 +139,25 @@ if [[ ! -e $cache/$key/.complete ]]; then
   find "$cache" -maxdepth 1 -name 'venv-*' ! -name "$key" -mtime +40 -exec rm -rf {} +
 fi
 # The browser tests start the backend from backend/venv.
-if [[ -e backend/venv && ! -L backend/venv/lib ]]; then
-  refuse "backend/venv is your own environment; run the gate in a clean worktree (git worktree add --detach)"
-fi
-rm -rf backend/venv
 mkdir backend/venv
 for part in "$cache/$key"/*; do ln -s "$part" backend/venv/; done
 
 echo "== frontend packages (log: $work/frontend-install.log)"
-(cd frontend && CI=1 pnpm install --frozen-lockfile && pnpm exec playwright install chromium) > "$work/frontend-install.log" 2>&1 ||
+(cd frontend && pnpm install --frozen-lockfile && pnpm exec playwright install chromium) > "$work/frontend-install.log" 2>&1 ||
   { tail -20 "$work/frontend-install.log"; refuse "the frontend packages did not install"; }
 
 # --- checks ------------------------------------------------------------------------------------
 
-export PATH="$root/backend/venv/bin:$PATH"
+export PATH="$tree/backend/venv/bin:$PATH"
 failed=()
 names=()
 
 begin() {   # begin NAME COMMAND: run a check in the background
   echo "== $1 (log: $work/$1.log)"
-  bash -c "$2" > "$work/$1.log" 2>&1 &
+  set -m   # its own process group, so that stopping the gate stops the servers it started
+  bash -c "$2" > "$work/$1.log" 2>&1 < /dev/null &
   pids+=($!)
+  set +m
   names+=("$1")
 }
 finish() {   # wait for every check that has begun
@@ -167,11 +185,10 @@ begin backend-tests 'cd backend && python -m pytest -q'
 begin frontend-tests 'cd frontend && pnpm test'
 finish
 
-# CI=1 makes Playwright start its own servers instead of using ones that already run.
 if [[ ${#failed[@]} -eq 0 ]]; then
-  begin e2e 'cd frontend && CI=1 E2E_TEST_MODE=1 GOOGLE_API_KEY=mock pnpm exec playwright test --reporter=list'
+  begin e2e 'cd frontend && E2E_TEST_MODE=1 GOOGLE_API_KEY=mock pnpm exec playwright test --reporter=list --forbid-only'
   finish
-  begin accuracy 'cd frontend && CI=1 pnpm exec playwright test --config=playwright.accuracy.config.ts --reporter=list'
+  begin accuracy 'cd frontend && pnpm exec playwright test --config=playwright.accuracy.config.ts --reporter=list --forbid-only'
   finish
 fi
 
