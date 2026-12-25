@@ -383,10 +383,12 @@ class AITracer:
                 )
             from rembg import new_session
 
-            from app.services.ort_runtime import get_onnx_providers
+            from app.services.ort_runtime import get_onnx_providers, get_onnx_session_options
             providers = get_onnx_providers(require_gpu=name in GPU_REQUIRED_TRACERS)
             logging.info("loading %s via rembg with providers: %s", label, providers)
-            session = new_session(REMBG_MODELS[name], providers=providers)
+            session = new_session(
+                REMBG_MODELS[name], sess_opts=get_onnx_session_options(), providers=providers
+            )
             logging.info("%s actual ONNX providers: %s", label, session.inner_session.get_providers())
             self._saliency_backend = ("rembg", session)
         elif name == "inspyrenet":
