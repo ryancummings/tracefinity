@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ServerSettings } from '@/types'
 import { getServerSettings, updateServerSettings } from './api'
 import { getSettings, saveSettings } from './settings'
-import { flushSettings, forgetSettings, getSyncStatus, startSettingsSync } from './settingsSync'
+import { flushSettings, forgetSettings, getSyncStatus, pullSettings, startSettingsSync } from './settingsSync'
 
 vi.mock('./api', () => ({ getServerSettings: vi.fn(), updateServerSettings: vi.fn() }))
 
@@ -112,5 +112,44 @@ describe('settings sync', () => {
     expect(getSettings().textSize).toBeUndefined()
     expect(localStorage.getItem('tracefinity-settings-unsent')).toBeNull()
     expect(localStorage.getItem('tracefinity-settings-account')).toBeNull()
+  })
+
+  it('reads again when a change was sent while the copy was on its way', async () => {
+    await start()
+    saveSettings({ textSize: 5 })
+    await flushSettings()
+    let answer = (_: ServerSettings) => {}
+    const stale = server
+    vi.mocked(getServerSettings).mockImplementationOnce(() => new Promise(resolve => { answer = resolve }))
+    const pull = pullSettings()
+    // another tab's edit, already waiting in this browser, goes out meanwhile
+    localStorage.setItem('tracefinity-settings', JSON.stringify({ textSize: 7 }))
+    localStorage.setItem('tracefinity-settings-unsent', JSON.stringify(['textSize']))
+    await flushSettings()
+    answer(stale)
+    await pull
+    expect(getSettings().textSize).toBe(7)
+  })
+
+  it('waits for a change on its way before reading', async () => {
+    await start()
+    saveSettings({ textSize: 7 })
+    void flushSettings()
+    await pullSettings()
+    expect(getSettings().textSize).toBe(7)
+    expect(server.text_size).toBe(7)
+  })
+
+  it('clears the error once another tab has sent the change', async () => {
+    await start()
+    for (const settle of [flushSettings, pullSettings]) {
+      vi.mocked(updateServerSettings).mockRejectedValueOnce(new Error('offline'))
+      saveSettings({ textSize: 7 })
+      await flushSettings()
+      expect(getSyncStatus()).toBe('error')
+      localStorage.setItem('tracefinity-settings-unsent', '[]')
+      await settle()
+      expect(getSyncStatus()).toBe('saved')
+    }
   })
 })

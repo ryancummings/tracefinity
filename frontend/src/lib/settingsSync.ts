@@ -40,6 +40,7 @@ let status: SyncStatus = 'off'
 let sending: Promise<void> | null = null
 let timer: ReturnType<typeof setTimeout> | null = null
 let editCount = 0
+let sentCount = 0
 const listeners = new Set<() => void>()
 
 function setStatus(next: SyncStatus) {
@@ -123,6 +124,7 @@ async function send(options?: RequestInit): Promise<void> {
     const account = readAccount()
     // the server refuses them if someone else has signed in since
     await updateServerSettings({ ...toServer(names), ...(account ? { account } : {}) }, options)
+    sentCount += 1
     // an edit made during the request may have changed one of these again
     if (edits === editCount) writeUnsent([])
   }
@@ -134,7 +136,11 @@ export async function flushSettings(options?: RequestInit): Promise<void> {
   timer = null
   if (status === 'off') return
   if (sending) return sending
-  if ((readUnsent() ?? []).length === 0) return
+  if ((readUnsent() ?? []).length === 0) {
+    // another tab may have sent them
+    setStatus('saved')
+    return
+  }
   setStatus('saving')
   sending = send(options)
     .then(() => setStatus('saved'), () => setStatus('error'))
@@ -153,8 +159,15 @@ function queue(names: SettingName[]) {
 /** Takes the server's copy, keeping anything this browser has not sent yet. */
 export async function pullSettings(): Promise<void> {
   const edits = editCount
-  const server = await getServerSettings()
-  if (edits !== editCount) return
+  let server: ServerSettings
+  let sent: number
+  do {
+    if (sending) await sending
+    sent = sentCount
+    server = await getServerSettings()
+    // a copy read while something was being sent may be older than what was sent
+  } while (sent !== sentCount)
+  if (edits !== editCount || status === 'off') return
   const owner = readAccount()
   const isOurs = owner === null || owner === server.account
   const local = isOurs ? getSettings() : {}
@@ -169,6 +182,7 @@ export async function pullSettings(): Promise<void> {
   for (const name of unsent) Object.assign(next, { [name]: local[name] })
   replaceLocalSettings(next)
   if (unsent.length > 0) await flushSettings()
+  else setStatus('saved')
 }
 
 /** Sends what is left, then clears this browser's copy so the next person starts with their own. */

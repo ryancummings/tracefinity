@@ -1,5 +1,6 @@
 import type { BinConfig, BinDefaults, BinOverrides } from '@/types'
-import { binOverrides, settleBinConfig } from './binDefaults'
+import { binOverrides, calcMaxCutoutDepth, createPartialBinsValues, settleBinConfig, stackBinSettings } from './binDefaults'
+import { maxGridUnitsForOtherAxis } from './constants'
 
 type SettingKey = keyof BinDefaults
 
@@ -41,7 +42,12 @@ export function describeBinSettings(settings: BinOverrides): string {
 function hasEffect(key: SettingKey, config: BinConfig, base: BinConfig): boolean {
   if (key === 'magnets') return !config.half_grid_base
   if (key.startsWith('magnet_')) return config.magnets && !config.half_grid_base
-  if (key === 'rim_units') return config.stacking_lip || base.stacking_lip
+  if (key === 'rim_units') return config.stacking_lip
+  // the default may not fit a lower bin; at the limit there is nothing to change back
+  if (key === 'cutout_depth') {
+    const max = calcMaxCutoutDepth(config.height_units)
+    return Math.min(config.cutout_depth, max) !== Math.min(base.cutout_depth, max)
+  }
   if (key === 'insert_height' || key === 'insert_clearance') return config.insert_enabled
   return true
 }
@@ -58,4 +64,48 @@ export function changedBinSettings(config: BinConfig, base: BinConfig, autoSize 
 
 export function pickBinSettings(config: BinConfig, keys: SettingKey[]): BinOverrides {
   return Object.fromEntries(keys.map(key => [key, config[key]]))
+}
+
+// switching these on clears the setting beside them, so going back brings both
+const CLEARS: Partial<Record<SettingKey, SettingKey>> = {
+  half_grid_base: 'magnets',
+  stacking_lip: 'rim_units',
+}
+
+function withSettings(config: BinConfig, settings: BinOverrides): BinConfig {
+  const next = { ...config, ...settings }
+  if (next.grid_x !== config.grid_x || next.grid_y !== config.grid_y) {
+    next.partial_bins_values = createPartialBinsValues(next.grid_x, next.grid_y)
+  }
+  return settleBinConfig(next)
+}
+
+/** Puts one setting back to its default. */
+export function restoreBinSetting(config: BinConfig, base: BinConfig, key: SettingKey): BinConfig {
+  const cleared = CLEARS[key]
+  const settings = pickBinSettings(base, cleared ? [key, cleared] : [key])
+  // the default may leave less room for the other side than it has now
+  if (key === 'grid_x') settings.grid_y = Math.min(config.grid_y, maxGridUnitsForOtherAxis(base.grid_x))
+  if (key === 'grid_y') settings.grid_x = Math.min(config.grid_x, maxGridUnitsForOtherAxis(base.grid_y))
+  return withSettings(config, settings)
+}
+
+/** Puts every setting back, also those hidden behind a switch that is off now. */
+export function resetBinSettings(config: BinConfig, base: BinConfig, autoSize = false): BinConfig {
+  const keys = (Object.keys(BIN_SETTING_LABELS) as SettingKey[])
+    .filter(key => !(autoSize && (key === 'grid_x' || key === 'grid_y')))
+  return withSettings(config, pickBinSettings(base, keys))
+}
+
+/**
+ * What a layer of defaults has to hold so that new bins start like this one.
+ * `below` is what the layer builds on, `current` what it holds now.
+ */
+export function defaultsLikeBin(config: BinConfig, below: BinConfig, current: BinOverrides | null | undefined, autoSize = false): BinOverrides {
+  const { text_labels: _textLabels, ...belowDefaults } = below
+  const adopt = (from: BinConfig) => pickBinSettings(config, changedBinSettings(config, from, autoSize))
+  const first = adopt(stackBinSettings(belowDefaults, current))
+  // taking over a switch can bring back a setting it was hiding
+  const second = adopt(stackBinSettings(belowDefaults, current, first))
+  return binOverrides(stackBinSettings(belowDefaults, current, { ...first, ...second }), below)
 }
