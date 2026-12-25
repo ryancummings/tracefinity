@@ -46,6 +46,8 @@ Enabled by default for new bins. The grid automatically expands or contracts to 
 
 An amber dashed outline marks a tool that reaches beyond the printable area. It may be clipped in the generated pocket; you can still preview and export the bin.
 
+An amber outline on a cutout means it cuts into the bin wall. Cutouts are not clipped at the wall the way tool pockets are, so one placed close to the edge can thin the wall or open it. Select the cutout to see how much wall is left. An open finger notch may be what you want, so this does not stop you exporting.
+
 ## Recentre
 
 Click **Recentre** in the toolbar to move all placed tools to the centre of the bin.

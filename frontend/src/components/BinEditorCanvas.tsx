@@ -27,6 +27,7 @@ interface Props {
   wallThickness: number
   placedTools: PlacedTool[]
   oversizedToolIds?: Set<string>
+  cutoutWarnings?: Map<string, Map<string, string>>
   selection: Selection
   textLabels: TextLabel[]
   editingLabelId: string | null
@@ -84,6 +85,7 @@ export function BinEditorCanvas({
   wallThickness,
   placedTools,
   oversizedToolIds,
+  cutoutWarnings,
   selection,
   textLabels,
   editingLabelId,
@@ -253,6 +255,7 @@ export function BinEditorCanvas({
               defaultCutoutDepth={tool.depth_override ?? defaultCutoutDepth}
               maxCutoutDepth={maxCutoutDepth}
               insertAllowance={insertAllowance}
+              warnings={cutoutWarnings?.get(tool.id)}
               onMouseDown={(holeId, e) => onHoleClick(tool.id, holeId, e)}
               onClick={stopClick}
             />

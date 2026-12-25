@@ -15,6 +15,8 @@ import { cutoutShapeLabel, resizeRoundCutout } from '@/lib/cutouts'
 interface Props {
   placedTools: PlacedTool[]
   oversizedToolIds?: Set<string>
+  // tool id, then cutout id, to the reason that cutout needs attention
+  cutoutWarnings?: Map<string, Map<string, string>>
   onPlacedToolsChange: (tools: PlacedTool[]) => void
   textLabels: TextLabel[]
   onTextLabelsChange: (labels: TextLabel[]) => void
@@ -62,6 +64,7 @@ function newCutoutId(): string {
 export function BinEditor({
   placedTools,
   oversizedToolIds,
+  cutoutWarnings,
   onPlacedToolsChange,
   textLabels,
   onTextLabelsChange,
@@ -645,6 +648,7 @@ export function BinEditor({
       {selectedHole && selectedHoleTool && activeTool === 'select' && (
         <BinCutoutInspector
           hole={selectedHole} tool={selectedHoleTool} placedTools={placedTools} binDepth={defaultCutoutDepth} maxDepth={maxCutoutDepth}
+          wallWarning={cutoutWarnings?.get(selectedHoleTool.id)?.get(selectedHole.id)}
           onUpdate={updateSelectedHole} onDepthChange={d => setHoleDepthOverride(selectedHoleTool.id, selectedHole.id, d)} onRemove={removeSelectedHole}
         />
       )}
@@ -667,6 +671,7 @@ export function BinEditor({
         wallThickness={wallThickness}
         placedTools={placedTools}
         oversizedToolIds={oversizedToolIds}
+        cutoutWarnings={cutoutWarnings}
         selection={selection}
         onHoleClick={handleHoleClick}
         textLabels={textLabels}

@@ -28,7 +28,7 @@ import {
 } from '@/lib/constants'
 import { useTheme } from '@/hooks/useTheme'
 import { cn } from '@/lib/utils'
-import { toolsOutsidePrintableArea } from '@/lib/binSizing'
+import { cutoutWallWarnings, toolsOutsidePrintableArea } from '@/lib/binSizing'
 
 function InfoBanner({ children }: { children: React.ReactNode }) {
   const { theme } = useTheme()
@@ -75,6 +75,8 @@ export default function BinPage() {
   const [isDragging, setIsDragging] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
   const oversizedToolIds = useMemo(() => toolsOutsidePrintableArea(placedTools, config), [placedTools, config])
+  const cutoutWarnings = useMemo(() => cutoutWallWarnings(placedTools, config), [placedTools, config])
+  const wallCutoutCount = [...cutoutWarnings.values()].reduce((sum, reasons) => sum + reasons.size, 0)
   const [defaultsStatus, setDefaultsStatus] = useState<string | null>(null)
   const defaultsStatusTimeoutRef = useRef<NodeJS.Timeout | null>(null)
   const exportRef = useRef<HTMLDivElement>(null)
@@ -581,6 +583,7 @@ export default function BinPage() {
               <BinEditor
                 placedTools={placedTools}
                 oversizedToolIds={oversizedToolIds}
+                cutoutWarnings={cutoutWarnings}
                 onPlacedToolsChange={handlePlacedToolsChange}
                 textLabels={textLabels}
                 onTextLabelsChange={setTextLabels}
@@ -614,6 +617,12 @@ export default function BinPage() {
                   <span className="inline-flex items-center gap-1 text-amber-400" role="status">
                     <TriangleAlert className="w-3 h-3" />
                     {oversizedToolIds.size} tool{oversizedToolIds.size !== 1 ? 's' : ''} may be clipped (amber outline)
+                  </span>
+                )}
+                {wallCutoutCount > 0 && (
+                  <span className="inline-flex items-center gap-1 text-amber-400" role="status">
+                    <TriangleAlert className="w-3 h-3" />
+                    {wallCutoutCount} cutout{wallCutoutCount !== 1 ? 's cut' : ' cuts'} into the bin wall (amber outline)
                   </span>
                 )}
               </div>
