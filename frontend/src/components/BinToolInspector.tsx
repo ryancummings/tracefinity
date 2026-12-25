@@ -6,7 +6,7 @@ import { BinInspectorPanel } from '@/components/BinInspectorPanel'
 import { sliderFill } from '@/lib/utils'
 import { defaultDepthSplit, normaliseAngle, swapSplitSides } from '@/lib/depthSplit'
 
-const inputClass = 'field h-8 w-16 px-2 text-right text-xs'
+const inputClass = 'field h-8 w-16 px-2 text-right text-xs coarse:h-11'
 const linkClass = 'min-h-8 cursor-pointer text-xs font-medium text-accent hover:underline coarse:min-h-11'
 
 interface Props {
@@ -36,7 +36,7 @@ export function BinToolInspector({ tool, binDepth, maxDepth, smoothed, smoothLev
 
   return (
     <BinInspectorPanel label="Tool settings" title={tool.name}>
-      <p className="text-2xs text-text-muted mb-3">Settings for this tool in this bin.</p>
+      <p className="mb-2 text-2xs text-text-secondary">Depth applies to this tool in this bin.</p>
       <div className="flex items-center gap-1.5">
         <label className="flex flex-1 items-center justify-between text-xs gap-2">Tool pocket depth (mm)
           <NumericInput value={effectiveDepth} min={Math.min(5, maxDepth)} max={maxDepth} step={0.25}
@@ -46,12 +46,12 @@ export function BinToolInspector({ tool, binDepth, maxDepth, smoothed, smoothLev
           onClick={() => onDepthChange(maxDepth)}
           disabled={effectiveDepth >= maxDepth}
           title={`Deepest this bin allows: ${maxDepth.toFixed(2)} mm`}
-          className="rounded border border-border-subtle px-1.5 py-1 text-xs text-accent disabled:opacity-40 disabled:text-text-muted"
+          className="min-h-8 rounded border border-border-subtle px-2 text-xs text-accent coarse:min-h-11 coarse:min-w-11 disabled:opacity-40 disabled:text-text-muted"
         >Max</button>
       </div>
       <p className="text-2xs text-text-muted mt-1">The pocket under this tool. Bin default: {defaultDepth.toFixed(2)} mm.</p>
       <p className="mt-1 text-xs font-semibold text-text-primary">Maximum for this bin: {maxDepth.toFixed(2)} mm</p>
-      {tool.depth_override != null && <button className="mt-1 text-xs text-accent" onClick={() => onDepthChange(null)}>Use bin default</button>}
+      {tool.depth_override != null && <button className={linkClass} onClick={() => onDepthChange(null)}>Use bin default</button>}
       {tool.depth_override != null && tool.depth_override > maxDepth && <p className="text-2xs text-text-muted">Limited by bin depth to {effectiveDepth.toFixed(2)} mm.</p>}
       {onDepthSplitChange && (split ? (
         <div role="group" aria-label="Second depth" className="mt-3 space-y-2 border-t border-border pt-3">
@@ -78,18 +78,18 @@ export function BinToolInspector({ tool, binDepth, maxDepth, smoothed, smoothLev
       ))}
       {onToggleSmoothed && (
         <div className="mt-4">
-          <span className="text-xs text-text-muted">Outline</span>
+          <span className="text-xs">Outline <span className="text-text-secondary">(in every bin with this tool)</span></span>
           <div className="mt-1 flex rounded border border-border overflow-hidden">
-            <button onClick={() => onToggleSmoothed(tool.tool_id, false)} className={`flex-1 px-2 py-1.5 text-xs font-medium ${!smoothed ? 'bg-accent text-on-accent' : 'text-text-secondary hover:bg-hover'}`}>Accurate</button>
-            <button onClick={() => onToggleSmoothed(tool.tool_id, true)} className={`flex-1 px-2 py-1.5 text-xs font-medium ${smoothed ? 'bg-accent text-on-accent' : 'text-text-secondary hover:bg-hover'}`}>Smooth</button>
+            <button onClick={() => onToggleSmoothed(tool.tool_id, false)} className={`min-h-8 flex-1 px-2 text-xs font-medium coarse:min-h-11 ${!smoothed ? 'bg-accent text-on-accent' : 'text-text-secondary hover:bg-hover'}`}>Accurate</button>
+            <button onClick={() => onToggleSmoothed(tool.tool_id, true)} className={`min-h-8 flex-1 px-2 text-xs font-medium coarse:min-h-11 ${smoothed ? 'bg-accent text-on-accent' : 'text-text-secondary hover:bg-hover'}`}>Smooth</button>
           </div>
           {smoothed && onSmoothLevelChange && <input aria-label="Smooth level" type="range" min={0} max={1} step={0.05} value={smoothLevel}
             onChange={e => onSmoothLevelChange(tool.tool_id, parseFloat(e.target.value))} className="mt-2 w-full" style={sliderFill(smoothLevel, 0, 1)} />}
         </div>
       )}
       <div className="mt-4 flex gap-2">
-        {onEdit && <button onClick={() => onEdit(tool.tool_id)} className="flex-1 rounded border border-border-subtle px-2 py-1.5 text-xs text-accent">Edit source</button>}
-        <button onClick={onRemove} data-delete-shortcut aria-label="Remove tool" className="flex-1 rounded border border-danger-line px-2 py-1.5 text-xs text-danger">Remove</button>
+        {onEdit && <button onClick={() => onEdit(tool.tool_id)} className="min-h-8 flex-1 rounded border border-border-subtle px-2 text-xs text-accent coarse:min-h-11">Edit outline</button>}
+        <button onClick={onRemove} data-delete-shortcut aria-label="Remove tool" className="min-h-8 flex-1 rounded border border-danger-line px-2 text-xs text-danger coarse:min-h-11">Remove</button>
       </div>
     </BinInspectorPanel>
   )

@@ -72,8 +72,9 @@ export function Breadcrumb({ segments }: Props) {
         const isLast = i === segments.length - 1
 
         return (
-          <div key={i} className="flex items-center gap-1 min-w-0">
-            {i > 0 && <ChevronRight className="w-3.5 h-3.5 text-text-muted flex-shrink-0" />}
+          // on a phone only the page's own name fits; the back arrow beside it covers the rest
+          <div key={i} className={`flex items-center gap-1 min-w-0 ${isLast ? '' : 'max-sm:hidden'}`}>
+            {i > 0 && <ChevronRight className="w-3.5 h-3.5 text-text-muted flex-shrink-0 max-sm:hidden" />}
             {seg.editable && seg.onEdit ? (
               <EditableSegment label={seg.label} onEdit={seg.onEdit} />
             ) : seg.href ? (

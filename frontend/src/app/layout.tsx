@@ -5,8 +5,8 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { HelpCircle } from 'lucide-react'
-import { SettingsPopover } from '@/components/SettingsPopover'
+import { HelpCircle, Settings } from 'lucide-react'
+import { SettingsGate } from '@/components/SettingsGate'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { GuidedTour } from '@/components/GuidedTour'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
@@ -52,7 +52,9 @@ export default function RootLayout({
                   <IconButton onClick={() => setShowHelp(true)} title="How it works">
                     <HelpCircle className="h-5 w-5" />
                   </IconButton>
-                  <SettingsPopover />
+                  <Link href="/settings" title="Settings" aria-label="Settings" className="btn-icon">
+                    <Settings className="h-5 w-5" />
+                  </Link>
                   <div id="account-slot">
                     <AccountMenu />
                   </div>
@@ -61,7 +63,7 @@ export default function RootLayout({
             </header>
             <main className={isFullBleed ? '' : 'px-4 py-4 sm:px-6'}>
               <ErrorBoundary>
-                {children}
+                <SettingsGate>{children}</SettingsGate>
               </ErrorBoundary>
             </main>
             <GuidedTour open={showHelp} onClose={() => setShowHelp(false)} />

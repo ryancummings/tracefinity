@@ -76,7 +76,8 @@ describe('bin defaults', () => {
     const stored = JSON.parse(storage.getItem(SETTINGS_KEY) || '{}')
     const defaults = getDefaultBinDefaults()
 
-    expect(stored.bedSize).toBe(230)
+    // only what differs from the built-in values, so later layers can tell
+    expect(stored.binDefaults).toEqual({ magnet_diameter: 6.2, magnet_depth: 2.8, magnet_corners_only: true, bed_size: 230 })
     expect(defaults.magnet_diameter).toBe(6.2)
     expect(defaults.magnet_depth).toBe(2.8)
     expect(defaults.magnet_corners_only).toBe(true)
@@ -112,7 +113,6 @@ describe('bin defaults', () => {
     const stored = JSON.parse(storage.getItem(SETTINGS_KEY) || '{}')
 
     expect(reset.magnet_diameter).toBe(6)
-    expect(stored.bedSize).toBe(256)
     expect(stored.binDefaults).toBeUndefined()
   })
 

@@ -41,7 +41,8 @@ export function EditorNavigation({ href, label, pending, saving, saved, error, c
           {failed ? <TriangleAlert className="h-3.5 w-3.5" />
             : pending || saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
               : <Check className="h-3.5 w-3.5 text-success" />}
-          {status}
+          {/* a saved tick is enough on a phone, where the name needs the room */}
+          <span className={status === 'Saved' ? 'max-sm:sr-only' : ''}>{status}</span>
         </span>
       )}
     </div>

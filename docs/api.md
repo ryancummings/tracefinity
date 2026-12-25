@@ -89,6 +89,11 @@ Trace and mask-trace responses include the final visible `Polygon.label` values 
 
 Unless `PHOTO_STATIONS` is on, these routes return `404`, as does a request that sets one of these fields. See [Camera capture and photo stations](usage/photo-stations.md).
 
+## Settings
+
+- `GET /api/settings` - what new work starts with: `bin_defaults`, `cutout_defaults`, `text_size`, `paper_size`, `cutout_shape`, `snap_enabled`, `snap_grid`, `tool_sort`
+- `PATCH /api/settings` - replace the fields sent and keep the rest. `bin_defaults` holds only the settings that differ from the built-in values
+
 ## Tools (library)
 - `GET /api/tools` - list tools
 - `GET /api/tools/{id}` - get tool
@@ -99,7 +104,7 @@ Unless `PHOTO_STATIONS` is on, these routes return `404`, as does a request that
 ## Bins
 - `GET /api/bins` - list bins
 - `GET /api/bins/{id}` - get bin (syncs placed tools with library versions)
-- `POST /api/bins` - create bin (optionally with tool_ids for auto-sizing and bin_config defaults)
+- `POST /api/bins` - create bin (optionally with tool_ids for auto-sizing). `bin_config` may hold any subset of settings; the rest come from the project's `default_bin_config`, then the saved settings, then the built-in values
 - `PUT /api/bins/{id}` - update bin
 - Bin detail includes `auto_size`. New bins and records without a saved mode start with `true`; records saved with the earlier `auto_size_grid` field keep that value. Send the chosen mode in `PUT /api/bins/{id}` to retain it across visits; `bin_config.grid_x` and `grid_y` hold the dimensions.
 - `DELETE /api/bins/{id}` - delete bin + output files
@@ -120,7 +125,7 @@ bypass this queue.
 - `DELETE /api/bin-projects/{id}/tools/{tool_id}` - remove a tool from a project
 - `POST /api/bin-projects/{id}/bins` - link existing bins to a project
 - `DELETE /api/bin-projects/{id}/bins/{bin_id}` - detach a bin from a project
-- `POST /api/bin-projects/{id}/create-bin` - create a new bin from selected project tools, using project or request bin defaults
+- `POST /api/bin-projects/{id}/create-bin` - create a new bin from selected project tools, with the same stacking of defaults as `POST /api/bins`
 - `GET /api/bin-projects/{id}/health` - report project/tool/bin link mismatches
 - `POST /api/bin-projects/{id}/repair` - repair safe project/tool/bin link mismatches
 - `POST /api/bin-projects/{id}/sketches` - add a drawer plan (optional `name`, `target_grid_x`, `target_grid_y`)

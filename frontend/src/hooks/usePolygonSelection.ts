@@ -1,27 +1,24 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 
-// keeps the selection a subset of the polygons on screen. a re-trace mints
-// fresh ids, so a stale selection counts tools that no longer exist. derived
-// rather than pruned in an effect so the count is right on the same render.
+// Everything traced or drawn is chosen until it is taken out, so a photo saves
+// all its tools by default. Remembering what was left out, rather than what was
+// chosen, also keeps new outlines from a split, merge or re-trace in the set.
 export function usePolygonSelection(
   polygons: readonly { id: string }[],
 ): [Set<string>, (next: Set<string>) => void] {
-  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [leftOut, setLeftOut] = useState<Set<string>>(new Set())
 
-  const live = useMemo(() => {
-    const present = new Set(polygons.map(p => p.id))
-    let stale = false
-    for (const id of selected) {
-      if (!present.has(id)) {
-        stale = true
-        break
-      }
-    }
-    // keep the same instance while every id still resolves, so consumers
-    // holding the set in an effect dependency do not re-run needlessly
-    if (!stale) return selected
-    return new Set([...selected].filter(id => present.has(id)))
-  }, [polygons, selected])
+  // the same set while the outlines are only being edited, so consumers holding
+  // it in an effect dependency do not re-run on every drag
+  const ids = polygons.map(p => p.id).join('\n')
+  const selected = useMemo(
+    () => new Set(ids ? ids.split('\n').filter(id => !leftOut.has(id)) : []),
+    [ids, leftOut],
+  )
 
-  return [live, setSelected]
+  const setSelected = useCallback((next: Set<string>) => {
+    setLeftOut(new Set(ids ? ids.split('\n').filter(id => !next.has(id)) : []))
+  }, [ids])
+
+  return [selected, setSelected]
 }

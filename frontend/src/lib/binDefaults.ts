@@ -1,4 +1,4 @@
-import type { BinConfig, BinDefaults } from '@/types'
+import type { BinConfig, BinDefaults, BinOverrides } from '@/types'
 import { getSettings, saveSettings } from './settings'
 
 export function createPartialBinsValues(gridX: number, gridY: number): boolean[] {
@@ -44,17 +44,54 @@ export function buildBinConfig(overrides: Partial<BinDefaults> | null = null): B
   return merged;
 }
 
+export const GF_HEIGHT_UNIT = 7.0
+export const GF_BASE_HEIGHT = 4.75
+export const MIN_CUTOUT_DEPTH = 5
+// Match generate_bin: the lip and raised rim sit above the pocket surface.
+export function calcMaxCutoutDepth(heightUnits: number): number {
+  return heightUnits * GF_HEIGHT_UNIT - GF_BASE_HEIGHT - 2
+}
+
 export function binDefaultsFromConfig(config: Partial<BinConfig>): BinDefaults {
   const { text_labels: _textLabels, ...defaults } = buildBinConfig(config)
   return defaults
 }
 
+/** Built-in values with each layer applied in order; later layers win. */
+export function stackBinSettings(...layers: (BinOverrides | null | undefined)[]): BinConfig {
+  return settleBinConfig(buildBinConfig(Object.assign({}, ...layers) as BinOverrides))
+}
+
+/** Settles settings that depend on each other, as the editor's own controls do. */
+export function settleBinConfig(config: BinConfig): BinConfig {
+  const max = calcMaxCutoutDepth(config.height_units)
+  return {
+    ...config,
+    cutout_depth: Math.min(Math.max(MIN_CUTOUT_DEPTH, config.cutout_depth), max),
+    magnets: config.magnets && !config.half_grid_base,
+    rim_units: config.stacking_lip ? config.rim_units : 0,
+  }
+}
+
+function same(a: unknown, b: unknown): boolean {
+  return Array.isArray(a) ? JSON.stringify(a) === JSON.stringify(b) : a === b
+}
+
+// a cell pattern fits one bin's footprint, so it is never a default
+const ONE_BIN_ONLY: (keyof BinDefaults)[] = [
+  'partial_bins', 'partial_bins_values', 'partial_bins_connect', 'partial_bins_retain_wall',
+]
+
+/** What a layer has to hold to turn `base` into `config`. */
+export function binOverrides(config: BinConfig, base: BinConfig): BinOverrides {
+  const keys = (Object.keys(FACTORY_BIN_CONFIG) as (keyof BinConfig)[])
+    .filter((key): key is keyof BinDefaults => key !== 'text_labels')
+    .filter(key => !ONE_BIN_ONLY.includes(key) && !same(config[key], base[key]))
+  return Object.fromEntries(keys.map(key => [key, config[key]]))
+}
+
 export function getDefaultBinConfig(): BinConfig {
-  const settings = getSettings()
-  return buildBinConfig({
-    ...(settings.binDefaults || {}),
-    bed_size: settings.bedSize,
-  })
+  return stackBinSettings(getSettings().binDefaults)
 }
 
 export function getDefaultBinDefaults(): BinDefaults {
@@ -62,12 +99,11 @@ export function getDefaultBinDefaults(): BinDefaults {
 }
 
 export function saveDefaultBinConfig(config: BinConfig): BinDefaults {
-  const defaults = binDefaultsFromConfig(config)
-  saveSettings({ bedSize: defaults.bed_size, binDefaults: defaults })
-  return defaults
+  saveSettings({ binDefaults: binOverrides(config, FACTORY_BIN_CONFIG) })
+  return binDefaultsFromConfig(config)
 }
 
 export function resetDefaultBinConfig(): BinConfig {
-  saveSettings({ bedSize: FACTORY_BIN_CONFIG.bed_size, binDefaults: undefined })
+  saveSettings({ binDefaults: undefined })
   return buildBinConfig()
 }

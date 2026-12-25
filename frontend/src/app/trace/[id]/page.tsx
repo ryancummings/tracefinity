@@ -348,7 +348,6 @@ export default function TracePage() {
   const [photoStationsEnabled, setPhotoStationsEnabled] = useState(false)
   // a capture=1 link must not bring the step back while stations are off
   const hasCaptureStep = photoStationsEnabled && captureRequested
-  const autoSelectedSkipToolsRef = useRef(false)
 
   const {
     activePhotoStationId,
@@ -447,12 +446,6 @@ export default function TracePage() {
       ? `/storage/${session.original_image_path}`
       : correctedImageUrl)
     : ''
-
-  useEffect(() => {
-    if (!skipToSaveRequested || autoSelectedSkipToolsRef.current || step !== 'edit' || polygons.length === 0) return
-    autoSelectedSkipToolsRef.current = true
-    setIncludedPolygons(new Set(polygons.map((poly) => poly.id)))
-  }, [skipToSaveRequested, step, polygons, setIncludedPolygons])
 
   const singleTracer = tracers.length <= 1
 
@@ -1059,8 +1052,8 @@ export default function TracePage() {
                   {polygons.length === 0
                     ? 'No tools were detected. Box or draw them on the photo.'
                     : includedPolygons.size === 0
-                      ? 'Click outlines to select which tools to save.'
-                      : `${includedPolygons.size} of ${polygons.length} selected. Click to add or remove.`}
+                      ? 'Nothing chosen. Tap an outline or a name to save it.'
+                      : `${includedPolygons.size} of ${polygons.length} will be saved. Tap one to leave it out.`}
                 </p>
                 {polygons.length > 0 && (
                   <div className="flex items-center gap-1">

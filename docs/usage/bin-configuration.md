@@ -24,6 +24,8 @@ pocket to preserve the base and 2mm floor. Increase the bin height for deeper
 pockets. Insert thickness is added to the requested depth, then capped at the
 same physical maximum.
 
+The side view above the settings is drawn to scale from top to bottom: the bin's full height on the left, the pocket's depth on the right, and how much bin is left underneath.
+
 ## Toggles
 
 **Magnet holes**: recesses in the bin base for magnets. On by default.
@@ -50,12 +52,15 @@ Bins can be up to 25 units on either axis with a 100-cell grid footprint. Long, 
 
 ## Default bin settings
 
-Defaults can be saved at two levels:
+A new bin starts from three layers, and the later ones win:
 
-- **Global**: stored in browser localStorage. Apply to all new bins. Set from the bin editor or settings page.
-- **Per-project**: stored on the project via the API. Override global defaults for bins created within that project.
+1. **Built in**: 2x2 grid, 4u height, magnets on, stacking lip on.
+2. **Your defaults**: set under **Settings**, or from any bin with **Save as defaults**.
+3. **Project defaults**: set on the project page, or from one of its bins with **Save to project**. A project only keeps the settings you change there, so the rest still follow your defaults.
 
-Use "Save as defaults" to capture the current bin config. Use "Reset defaults" to restore factory settings (2x2 grid, 4u height, magnets on, stacking lip on).
+They are stored on the server, so every browser and phone you use starts from the same values. If a browser is offline, changes are kept and sent when it reconnects.
+
+In a bin, the top of the settings pane says how many settings differ from its defaults. Each changed setting shows the default beside it, with **Use it** to put it back. **Reset this bin** puts all of them back and leaves the saved defaults alone. Changing defaults never changes a bin you already made.
 
 ## Partial Bins
 

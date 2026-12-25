@@ -1,6 +1,6 @@
 'use client'
 
-import { MousePointer2, Trash2, Magnet, Type, Maximize2 } from 'lucide-react'
+import { MousePointer2, Trash2, Magnet, Plus, Type, Maximize2 } from 'lucide-react'
 import type { CutoutShape, TextLabel } from '@/types'
 import { SNAP_GRID_MIN, SNAP_GRID_MAX } from '@/lib/constants'
 import { NumericInput } from '@/components/NumericInput'
@@ -23,7 +23,7 @@ interface Props {
   onCutoutShapeChange: (shape: CutoutShape) => void
 }
 
-const tbBtn = 'flex flex-shrink-0 items-center gap-1.5 px-2.5 py-1.5 rounded coarse:min-h-10 text-2xs font-medium transition-colors cursor-pointer whitespace-nowrap'
+const tbBtn = 'flex flex-shrink-0 items-center gap-1.5 px-2.5 py-1.5 rounded coarse:min-h-11 max-sm:px-2 text-2xs font-medium transition-colors cursor-pointer whitespace-nowrap'
 const tbActive = 'bg-accent-muted text-accent'
 const tbInactive = 'text-text-secondary hover:text-text-primary hover:bg-hover'
 
@@ -61,8 +61,8 @@ export function BinEditorToolbar({
         Text
       </button>
       <label className="flex-shrink-0 text-2xs text-text-muted flex items-center gap-1">
-        <button onClick={onStartCutout} className={`${tbBtn} ${activeTool === 'cutout' || activeTool === 'choose-cutout-tool' ? tbActive : tbInactive}`} title="Add cutout to a tool">Add cutout</button>
-        <select aria-label="Cutout shape" value={cutoutShape} onChange={e => onCutoutShapeChange(e.target.value as CutoutShape)} className="bg-elevated text-text-primary rounded px-1 py-1">
+        <button onClick={onStartCutout} className={`${tbBtn} ${activeTool === 'cutout' || activeTool === 'choose-cutout-tool' ? tbActive : tbInactive}`} title="Add cutout to a tool"><Plus className="h-3.5 w-3.5 sm:hidden" /><span className="max-sm:sr-only">Add cutout</span></button>
+        <select aria-label="Cutout shape" value={cutoutShape} onChange={e => onCutoutShapeChange(e.target.value as CutoutShape)} className="rounded bg-elevated px-1 py-1 text-text-primary coarse:min-h-11 max-sm:w-28">
           <option value="scoop">Finger scoop</option><option value="circle">Sphere</option><option value="cylinder">Cylinder</option><option value="square">Square</option><option value="rectangle">Rectangle</option><option value="filleted_rectangle">Filleted rectangle</option>
         </select>
       </label>
@@ -75,7 +75,7 @@ export function BinEditorToolbar({
         title={`Snap to ${snapGrid}mm grid${snapEnabled ? ' (on)' : ' (off)'}`}
       >
         <Magnet className="w-3.5 h-3.5" />
-        Snap
+        <span className="max-sm:sr-only">Snap</span>
       </button>
       {snapEnabled && (
         <NumericInput
@@ -94,7 +94,7 @@ export function BinEditorToolbar({
         title="Recenter view"
       >
         <Maximize2 className="w-3.5 h-3.5" />
-        Recenter
+        <span className="max-sm:sr-only">Recenter</span>
       </button>
 
       {selectedLabel && (

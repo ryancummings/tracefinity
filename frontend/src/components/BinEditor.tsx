@@ -9,7 +9,9 @@ import { BinEditorToolbar } from '@/components/BinEditorToolbar'
 import { BinEditorCanvas } from '@/components/BinEditorCanvas'
 import { useTouchDrag } from '@/hooks/useTouchDrag'
 import { useDeleteShortcut } from '@/hooks/useDeleteShortcut'
-import { getCutoutDefaults, getSettings } from '@/lib/settings'
+import { DEFAULT_TEXT_SIZE, getCutoutDefaults, getSettings, saveSettings } from '@/lib/settings'
+import { ScrollRow } from '@/components/ScrollRow'
+import { useSettings } from '@/hooks/useSettings'
 import { BinCutoutInspector } from '@/components/BinCutoutInspector'
 import { BinToolInspector } from '@/components/BinToolInspector'
 import { cutoutShapeLabel, resizeRoundCutout } from '@/lib/cutouts'
@@ -91,12 +93,13 @@ export function BinEditor({
   useTouchDrag(svgRef)
   const [selection, setSelection] = useState<Selection>(null)
   const [activeTool, setActiveTool] = useState<Tool>('select')
-  const [cutoutShape, setCutoutShape] = useState<CutoutShape>('scoop')
+  const { cutoutShape = 'scoop', snapEnabled = false, snapGrid = SNAP_GRID } = useSettings()
+  const setCutoutShape = (shape: CutoutShape) => saveSettings({ cutoutShape: shape })
+  const setSnapEnabled = (enabled: boolean) => saveSettings({ snapEnabled: enabled })
+  const setSnapGrid = (grid: number) => saveSettings({ snapGrid: grid })
   const [cutoutToolId, setCutoutToolId] = useState<string | null>(null)
   const [cutoutHover, setCutoutHover] = useState<{ x: number; y: number } | null>(null)
   const [dragging, setDragging] = useState<DragState>(null)
-  const [snapEnabled, setSnapEnabled] = useState(false)
-  const [snapGrid, setSnapGrid] = useState(SNAP_GRID)
   const [pendingLabel, setPendingLabel] = useState<{ x: number; y: number } | null>(null)
   const [pendingText, setPendingText] = useState('')
   const [editingLabelId, setEditingLabelId] = useState<string | null>(null)
@@ -483,7 +486,7 @@ export function BinEditor({
       text: pendingText.trim(),
       x: pendingLabel.x,
       y: pendingLabel.y,
-      font_size: getSettings().textSize ?? 5,
+      font_size: getSettings().textSize ?? DEFAULT_TEXT_SIZE,
       rotation: 0,
       emboss: true,
       depth: 0.5,
@@ -642,7 +645,8 @@ export function BinEditor({
     <div className="h-full w-full relative">
       {/* floating toolbar */}
       <div className="pointer-events-none absolute inset-x-3 top-3 z-20 flex justify-center">
-        <div className="toolbar no-scrollbar pointer-events-auto flex max-w-full items-center gap-0.5 overflow-x-auto px-1.5 py-1">
+        <div className="toolbar pointer-events-auto max-w-full px-1.5 py-1">
+        <ScrollRow className="flex items-center gap-0.5">
         <BinEditorToolbar
           activeTool={activeTool}
           setActiveTool={changeActiveTool}
@@ -658,11 +662,12 @@ export function BinEditor({
           cutoutShape={cutoutShape}
           onCutoutShapeChange={setCutoutShape}
         />
+        </ScrollRow>
         </div>
       </div>
       {(activeTool === 'choose-cutout-tool' || activeTool === 'cutout') && (
         <div role="status" className="absolute top-16 inset-x-3 mx-auto w-fit z-20 panel rounded-lg px-3 py-2 text-xs text-text-primary shadow-pop">
-          {cutoutTool ? <>Placing {cutoutShapeLabel(cutoutShape)} for <strong>{cutoutTool.name}</strong>. Click anywhere in the bin, including beside its outline. Press Select to cancel.</> : 'Click a tool to choose which tool owns the cutout.'}
+          {cutoutTool ? <>Placing {cutoutShapeLabel(cutoutShape)} for <strong>{cutoutTool.name}</strong>. Tap anywhere in the bin, including beside its outline. Press Select to cancel.</> : 'Tap the tool that should own the cutout.'}
         </div>
       )}
       {selectedHole && selectedHoleTool && activeTool === 'select' && (
