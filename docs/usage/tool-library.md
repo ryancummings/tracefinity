@@ -9,6 +9,7 @@ Every tool you save from a trace session goes into your library on the app home 
 - **Sort**: by date created or alphabetically.
 - **Rename**: click the tool name to edit it inline.
 - **Delete**: remove the tool permanently.
+- **Make a tool from a 3D model**: use the link under the photo upload. See [Shape the pocket floor to the tool](../guides/shaped-pocket-floors.md#without-a-photo).
 - **Make one bin from several tools**: click **Select**, pick the tools, then **Create bin**. The bin is sized to hold them.
 
 ## Assignment and placement

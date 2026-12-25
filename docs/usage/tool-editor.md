@@ -56,6 +56,10 @@ used for bins and SVG exports. This preference is saved with the tool.
 - Free-rotate by dragging the rotation handle near the centroid.
 - Size: the width and height fields show the outline's bounding box in mm. Type a measured width or height and press Enter to scale the whole outline to match, keeping its proportions. A percentage scales it relative to its current size, then the field returns to 100. Leaving a field without pressing Enter discards what was typed. Cutouts move with the outline but keep their own size.
 
+## Pocket floor
+
+The **Floor** button in the header opens the shape of the tool's underside. With a 3D model or a photo of the tool's side, its pockets get a floor that holds up the thin parts too. See [Shape the pocket floor to the tool](../guides/shaped-pocket-floors.md).
+
 ## Grid snap
 
 Toggle the Snap button to snap vertices to a 5mm grid. Off by default so outline corrections keep their traced precision. Grid lines are drawn at 10mm intervals for reference.

@@ -36,6 +36,10 @@ A tool with a thick head and a thin handle can have a pocket that is deep at one
 
 The divider moves and turns with the tool. Clearance is added to the deeper part at the step, as at any other pocket wall. Finger cutouts that inherit their depth use the tool pocket depth on both sides. A contrast insert comes out as two pieces, one for each floor.
 
+### Pocket floor
+
+A tool with a 3D model or side profile gets a floor that follows its underside. **Pocket floor** sets this for one tool in one bin: **Follow tool** or **Flat**. The tool pocket depth is then the deepest part of the pocket. A second depth takes the place of the shaped floor, and a contrast insert leaves shaped pockets out. See [Shape the pocket floor to the tool](../guides/shaped-pocket-floors.md).
+
 ## Text labels
 
 1. Click the **Text** tool in the floating toolbar.

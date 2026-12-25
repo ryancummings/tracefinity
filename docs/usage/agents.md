@@ -41,7 +41,8 @@ so a site open in a browser on your network cannot use it.
 |-|-|
 | Photo | `list_photos`, `get_photo`, `view_photo`, `set_paper` |
 | Outlines | `list_tracers`, `trace_photo`, `trace_region`, `merge_outlines`, `split_outline`, `update_outline` |
-| Library | `save_tools`, `list_tools`, `update_tool` |
+| Library | `save_tools`, `list_tools`, `view_tool`, `update_tool` |
+| Pocket floors | `shape_tool`, `set_side_profile`, `clear_tool_shape` |
 | Bins | `list_bins`, `list_projects`, `get_bin`, `view_bin`, `create_bin`, `update_bin`, `place_tool`, `generate_bin` |
 
 No tool deletes a photo, library tool or bin. An agent can still change them:
@@ -54,8 +55,13 @@ deletes included. The limits above apply to the MCP tools alone.
 
 - **Photos** go in through the app or `POST /api/upload`, not through MCP.
   Uploading from your phone and asking the agent to take the newest photo works.
+- **3D models** go in as OBJ or ASCII STL text through `shape_tool`, so an agent can
+  model a tool itself and have the pocket follow its underside. Larger files, and
+  side photos, go through the web API. Give the agent caliper sizes: a model made
+  from a photo alone rarely has the right thickness. `view_tool` shows how the
+  model lies on the outline.
 - **Files** come back as paths on the server, for the agent or you to download.
-- **Images** from `view_photo` go to the agent, and so to the company running
+- **Images** from `view_photo` and `view_tool` go to the agent, and so to the company running
   its model. Tracing itself still runs wherever your tracer does.
 - **Open pages** do not see an agent's changes and can save over them. Reload a
   photo, tool or bin page after an agent has worked on it.

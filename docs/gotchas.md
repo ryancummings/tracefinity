@@ -154,3 +154,7 @@ Growing the crop brings the table and the sheet's edge back into view, and the m
 - `_align_mask()` extracts the tool region from the resized mask, searches for it in the inverted corrected image via `cv2.matchTemplate(TM_CCOEFF_NORMED)`, and applies a translation. Runs at 0.25x resolution (~20ms). Skipped if score < 0.15 or shift > 10% of image dimension.
 - `_trace_mask()` handles both alpha-channel PNGs (tool=opaque, bg=transparent) and RGB PNGs (tool=black, bg=white).
 - The prompt asks for a "stencil" -- flat black shapes on flat white. This works better than asking for a "mask" with `gemini-2.5-flash-image`.
+
+## Side photos
+
+`side_profile.py` takes its scale from the traced outline's length, so an end the tracer misses makes every height too large by the same share: a screwdriver found without its shaft came out nearly twice as thick. Thin shafts against a mid-tone background are the usual case. The editor therefore lets both ends be dragged over the photo (`moveEnd`), and a measured thickness overrides the photo's. The GrabCut fallback is also slow and unreliable on flat, noise-free pictures, so tests add noise to theirs.

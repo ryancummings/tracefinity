@@ -96,8 +96,15 @@ when they correct or complete that workflow. We do not need to police the origin
 of every uploaded pixel. We do need to avoid building an alternative starting
 workflow around authored geometry.
 
-SVG, DXF, STL, and similar outline imports are out. So are blank-canvas drawing
-and general 2D-to-3D conversion.
+SVG, DXF, and similar outline imports are out. So are blank-canvas drawing and
+general 2D-to-3D conversion.
+
+This fork accepts a 3D model of a real object. A model describes the object's
+underside, which a photo from above cannot show, and pockets use it to hold the
+object up. It may also stand in for the photo when someone already has a model
+of the object they store. The model is only measured: its silhouette, thickness,
+and underside are kept, the model is not, and it is never placed in the output
+or edited as geometry.
 
 ### Output: Gridfinity-native storage
 
@@ -216,6 +223,7 @@ the full discussion.
 |-|-|-|-|
 | [#72: freeform bins](https://github.com/tracefinity/tracefinity/pull/72#issuecomment-4702528306) | `OUT OF SCOPE` | Added arbitrary millimetre-sized output and a parallel bin model | The project deliberately changes its Gridfinity-only output boundary |
 | [#134: SVG import](https://github.com/tracefinity/tracefinity/pull/134#issuecomment-4993340069) | `OUT OF SCOPE` | Bypassed raster capture and tracing with authored outlines | Community evidence justifies reconsidering the photographic-input boundary |
+| Pocket floors from a 3D model or side photo (this fork) | `IN SCOPE` | Gives the pocket the real object's underside, which the photo from above cannot show; the output stays a Gridfinity bin | Requests to import geometry that is not a stored object |
 | [#45: project planning](https://github.com/tracefinity/tracefinity/pull/45) | `IN SCOPE` | Planning traced tools across bins and drawers completes the core storage workflow | Not applicable |
 | [#101: half-grid bins](https://github.com/tracefinity/tracefinity/issues/101) and [#112: partial bins](https://github.com/tracefinity/tracefinity/pull/112) | `IN SCOPE` | Community-compatible extensions keep Gridfinity as the organising model | Not applicable |
 | [#56: backup API](https://github.com/tracefinity/tracefinity/pull/56#issuecomment-4702507666) | `NOT A PRODUCT FEATURE` as proposed | Copying the plain-file storage volume and documenting it solved the need without new UI, API, or state | The platform-level approach becomes unsafe or unreasonably difficult |

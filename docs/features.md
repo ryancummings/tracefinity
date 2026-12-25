@@ -45,6 +45,8 @@ Reference for AI agents. Check here before suggesting new features or claiming s
 - Source image overlay with opacity control
 - Zoom/pan (spacebar to pan)
 - SVG export of tool outline
+- Pocket floor shaped to the tool's underside, from a 3D model (STL, OBJ, PLY, 3MF, GLB) laid on the outline or from a photo of its side with an editable profile
+- Tools made from a 3D model alone, its silhouette as the outline
 
 ## Cutouts (Finger Holes and Pockets)
 
@@ -56,6 +58,7 @@ Reference for AI agents. Check here before suggesting new features or claiming s
 - Drag to move, corner handles to resize
 - Rotation handle on rectangular cutouts
 - Per-hole depth override, with a button per tool pocket the cutout reaches into to match that pocket's depth (its own tool's by inheriting, so it follows later changes; another tool's by copying)
+- Per-tool choice of shaped or flat pocket floor in the bin editor, for tools with a shape
 - Per-tool pocket depth in the bin editor, with a Max button for the deepest the bin allows
 - Delete individual holes
 
