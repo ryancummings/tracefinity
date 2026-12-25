@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  FACTORY_BIN_CONFIG,
+  settleBinConfig,
+  stackBinSettings,
   binDefaultsFromConfig,
   buildBinConfig,
   getDefaultBinConfig,
@@ -134,5 +137,18 @@ describe('bin defaults', () => {
 
     expect(() => saveDefaultBinConfig(buildBinConfig({ magnet_diameter: 6.2 }))).not.toThrow()
     expect(() => resetDefaultBinConfig()).not.toThrow()
+  })
+})
+
+describe('layers that do not fit together', () => {
+  it('shrinks the grid axis that was set first, as the server does', () => {
+    expect(stackBinSettings({ grid_x: 10 }, { grid_y: 20 })).toMatchObject({ grid_x: 5, grid_y: 20 })
+    expect(stackBinSettings({ grid_y: 20 }, { grid_x: 10 })).toMatchObject({ grid_x: 10, grid_y: 10 })
+    expect(stackBinSettings({ grid_x: 10, grid_y: 10 }, null)).toMatchObject({ grid_x: 10, grid_y: 10 })
+  })
+
+  it('rebuilds the cell pattern when the grid changes size', () => {
+    const config = settleBinConfig({ ...FACTORY_BIN_CONFIG, partial_bins: true, grid_x: 3, grid_y: 3 })
+    expect(config.partial_bins_values).toHaveLength(9)
   })
 })

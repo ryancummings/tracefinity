@@ -23,6 +23,15 @@ describe('useSettledHistory', () => {
     expect(result.current.canUndo).toBe(false)
   })
 
+  it('can undo an edit made right after loading', () => {
+    const { result } = setup()
+    act(() => { vi.advanceTimersByTime(0) })
+    act(() => result.current.setN(1))
+    settle()
+    act(() => result.current.undo())
+    expect(result.current.n).toBe(0)
+  })
+
   it('treats edits made close together as one step', () => {
     const { result } = setup()
     settle()

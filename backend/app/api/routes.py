@@ -17,6 +17,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
 from PIL import Image
+from pydantic import ValidationError
 from starlette.requests import Request
 
 logger = logging.getLogger(__name__)
@@ -87,6 +88,8 @@ from app.models.schemas import (
     TraceResponse,
     UploadResponse,
     UserSettings,
+    UserSettingsResponse,
+    UserSettingsUpdate,
     stack_bin_settings,
 )
 from app.services.ai_tracer import AITracer
@@ -639,6 +642,14 @@ def _move_placed_tool(tool: PlacedTool, dx: float, dy: float) -> None:
     tool.points = _translate_points(tool.points, dx, dy)
     tool.finger_holes = _translate_finger_holes(tool.finger_holes, dx, dy)
     tool.interior_rings = [_translate_points(ring, dx, dy) for ring in tool.interior_rings]
+
+
+def _new_bin_config(user_id: str, project: BinProject | None, requested: dict | None) -> BinDefaults:
+    layers = [get_settings_store(user_id).get().bin_defaults, project.default_bin_config if project else None, requested]
+    try:
+        return stack_bin_settings(*layers)
+    except ValidationError as e:
+        raise HTTPException(status_code=422, detail="; ".join(err["msg"] for err in e.errors())) from e
 
 
 def _build_bin_from_tools(
@@ -1978,18 +1989,25 @@ async def save_tools_from_session(request: Request, session_id: str, body: SaveT
 
 # --- user settings ---
 
-@router.get("/settings", response_model=UserSettings)
+def _settings_response(stored: UserSettings, user_id: str) -> UserSettingsResponse:
+    return UserSettingsResponse(**stored.model_dump(), account=user_id)
+
+
+@router.get("/settings", response_model=UserSettingsResponse)
 async def get_user_settings(request: Request, user_id: str = Depends(get_user_id)):
-    return get_settings_store(user_id).get()
+    return _settings_response(get_settings_store(user_id).get(), user_id)
 
 
-@router.patch("/settings", response_model=UserSettings)
-async def update_user_settings(request: Request, req: UserSettings, user_id: str = Depends(get_user_id)):
+@router.patch("/settings", response_model=UserSettingsResponse)
+async def update_user_settings(request: Request, req: UserSettingsUpdate, user_id: str = Depends(get_user_id)):
     """replace the settings named in the request and leave the rest"""
-    return get_settings_store(user_id).update(
-        {name: getattr(req, name) for name in req.model_fields_set if name != "updated_at"},
+    if req.account is not None and req.account != user_id:
+        raise HTTPException(status_code=409, detail="these settings belong to another account")
+    stored = get_settings_store(user_id).update(
+        {name: getattr(req, name) for name in req.model_fields_set & UserSettings.model_fields.keys() - {"updated_at"}},
         _now_iso(),
     )
+    return _settings_response(stored, user_id)
 
 
 # --- bin projects ---
@@ -2348,11 +2366,7 @@ async def create_bin_from_project(
         project_id=project_id,
         tool_ids=tool_ids,
         user_tools=user_tools,
-        default_config=stack_bin_settings(
-            get_settings_store(user_id).get().bin_defaults,
-            project.default_bin_config,
-            req.bin_config,
-        ),
+        default_config=_new_bin_config(user_id, project, req.bin_config),
     )
     user_bins.set(bin_id, bin_data)
     add_bin_to_project(project_store, project_id, bin_id)
@@ -2412,11 +2426,7 @@ async def create_bin(request: Request, req: CreateBinRequest, user_id: str = Dep
         project_id=req.project_id,
         tool_ids=req.tool_ids,
         user_tools=user_tools,
-        default_config=stack_bin_settings(
-            get_settings_store(user_id).get().bin_defaults,
-            project.default_bin_config if project else None,
-            req.bin_config,
-        ),
+        default_config=_new_bin_config(user_id, project, req.bin_config),
     )
     user_bins.set(bin_id, bin_data)
     add_bin_to_project(project_store, req.project_id, bin_id)

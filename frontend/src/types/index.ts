@@ -401,6 +401,8 @@ export interface BinSummary {
 
 /** Settings kept on the server, shared by every browser. */
 export interface ServerSettings {
+  /** Whose settings these are. */
+  account: string
   bin_defaults: BinOverrides
   cutout_defaults: Partial<Record<CutoutShape, { radius: number; width?: number | null; height?: number | null }>>
   text_size: number | null

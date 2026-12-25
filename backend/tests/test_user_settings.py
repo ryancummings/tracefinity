@@ -102,3 +102,30 @@ def test_unreadable_settings_are_set_aside_not_overwritten(tmp_path):
     store = SettingsStore(tmp_path)
     assert store.get().updated_at is None
     assert [p.read_text() for p in tmp_path.glob("settings.corrupt-*.json")] == ["{broken"]
+
+
+def test_grid_defaults_too_large_together_shrink_the_earlier_one(client):
+    client.patch("/api/settings", json={"bin_defaults": {"grid_x": 10}})
+    project = client.post("/api/bin-projects", json={"name": "D", "default_bin_config": {"grid_y": 20}}).json()
+    for path, body in [
+        (f"/api/bin-projects/{project['id']}/create-bin", {}),
+        ("/api/bins", {"project_id": project["id"]}),
+        ("/api/bins", {"bin_config": {"grid_y": 20}}),
+    ]:
+        config = client.post(path, json=body).json()["bin_config"]
+        assert (config["grid_x"], config["grid_y"]) == (5, 20)
+        assert len(config["partial_bins_values"]) == 100
+
+
+def test_defaults_that_contradict_each_other_are_explained(client):
+    client.patch("/api/settings", json={"bin_defaults": {"partial_bins": True}})
+    response = client.post("/api/bins", json={"bin_config": {"partial_bins_values": [False] * 4}})
+    assert response.status_code == 422
+    assert "at least one grid cell" in response.json()["detail"]
+
+
+def test_settings_of_another_account_are_refused(client):
+    account = client.get("/api/settings").json()["account"]
+    assert client.patch("/api/settings", json={"text_size": 7, "account": account}).status_code == 200
+    assert client.patch("/api/settings", json={"text_size": 9, "account": "someone-else"}).status_code == 409
+    assert client.get("/api/settings").json()["text_size"] == 7

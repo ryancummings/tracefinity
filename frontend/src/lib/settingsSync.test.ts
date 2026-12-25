@@ -3,11 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ServerSettings } from '@/types'
 import { getServerSettings, updateServerSettings } from './api'
 import { getSettings, saveSettings } from './settings'
-import { flushSettings, getSyncStatus, startSettingsSync } from './settingsSync'
+import { flushSettings, forgetSettings, getSyncStatus, startSettingsSync } from './settingsSync'
 
 vi.mock('./api', () => ({ getServerSettings: vi.fn(), updateServerSettings: vi.fn() }))
 
 const NOTHING: ServerSettings = {
+  account: 'a',
   bin_defaults: {}, cutout_defaults: {}, text_size: null, paper_size: null, cutout_shape: null,
   snap_enabled: null, snap_grid: null, tool_sort: null, updated_at: null,
 }
@@ -51,7 +52,7 @@ describe('settings sync', () => {
     await start()
     saveSettings({ textSize: 7 })
     await flushSettings()
-    expect(updateServerSettings).toHaveBeenCalledWith({ text_size: 7 }, undefined)
+    expect(updateServerSettings).toHaveBeenCalledWith({ text_size: 7, account: 'a' }, undefined)
     expect(getSyncStatus()).toBe('saved')
   })
 
@@ -87,5 +88,29 @@ describe('settings sync', () => {
     saveSettings({ textSize: 7 })
     await flushSettings()
     expect(server.text_size).toBe(9)
+  })
+
+  it('never gives one account the unsent changes of another', async () => {
+    await start()
+    vi.mocked(updateServerSettings).mockRejectedValue(new Error('offline'))
+    saveSettings({ textSize: 7 })
+    await flushSettings()
+    stop()
+
+    server = { ...NOTHING, account: 'b' }
+    vi.mocked(updateServerSettings).mockClear()
+    await start()
+    expect(getSettings().textSize).toBeUndefined()
+    expect(updateServerSettings).not.toHaveBeenCalled()
+  })
+
+  it('sends what is left and forgets everything on logout', async () => {
+    await start()
+    saveSettings({ textSize: 7 })
+    await forgetSettings()
+    expect(server.text_size).toBe(7)
+    expect(getSettings().textSize).toBeUndefined()
+    expect(localStorage.getItem('tracefinity-settings-unsent')).toBeNull()
+    expect(localStorage.getItem('tracefinity-settings-account')).toBeNull()
   })
 })

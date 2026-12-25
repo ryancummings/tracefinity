@@ -326,10 +326,20 @@ BinOverrides = Annotated[dict[str, Any], BeforeValidator(_check_bin_overrides)]
 
 
 def stack_bin_settings(*layers: dict[str, Any] | None) -> BinDefaults:
-    """Built-in values with each layer's settings applied in order; later layers win."""
+    """Built-in values with each layer's settings applied in order; later layers win.
+
+    A width and a depth that are each fine in their own layer can be too large
+    together. The one set last stays and the other shrinks to what still fits.
+    """
     merged: dict[str, Any] = {}
+    last_axis = "grid_x"
     for layer in layers:
         merged.update(layer or {})
+        last_axis = next((axis for axis in ("grid_x", "grid_y") if axis in (layer or {})), last_axis)
+    other_axis = "grid_y" if last_axis == "grid_x" else "grid_x"
+    room = MAX_BIN_GRID_CELLS // math.ceil(merged.get(last_axis, 1))
+    if merged.get(other_axis, 1) > room:
+        merged[other_axis] = float(room)
     return BinDefaults.model_validate(merged)
 
 
@@ -430,6 +440,14 @@ class UserSettings(BaseModel):
     tool_sort: Literal["date", "name"] | None = None
     # null until something is saved, so a browser with older local settings knows to send them
     updated_at: str | None = None
+
+
+class UserSettingsResponse(UserSettings):
+    account: str  # whose settings these are, so a shared browser never mixes two accounts
+
+
+class UserSettingsUpdate(UserSettings):
+    account: str | None = None  # refused when the signed-in account is another one
 
 
 # --- photo stations ---
