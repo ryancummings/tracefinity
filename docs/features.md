@@ -84,6 +84,8 @@ Reference for AI agents. Check here before suggesting new features or claiming s
 - Text labels with emboss/recess options
 - Label editing (text, font size, emboss depth)
 - Per-tool cutout depth override
+- Two depths in one pocket, either side of a movable divider
+- Warning when a cutout cuts into the bin wall
 - Tool and cutout settings pane on the right collapses to a small tab; the choice is remembered across selections and visits
 - Auto-centre placed tools as a group while auto-size is on
 - Centre view (fit all to viewport)

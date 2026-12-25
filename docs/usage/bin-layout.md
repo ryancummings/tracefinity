@@ -22,7 +22,17 @@ When a tool is selected, a rotation handle appears. Drag it to rotate freely.
 
 ## Per-tool cutout depth
 
-Select a tool to see a **Depth** field in the toolbar. Leave it blank to use the bin's default cutout depth. Enter a value to override it for that tool only. Click the reset button to clear the override.
+Select a tool to see **Tool pocket depth** in the settings pane. It starts at the bin's default cutout depth. Enter a value to override it for that tool only. **Use bin default** clears the override.
+
+### Two depths in one pocket
+
+A tool with a thick head and a thin handle can have a pocket that is deep at one end and shallow at the other. Select the tool and click **Add a second depth**. The blue part of the pocket gets the second depth; the rest keeps the tool pocket depth.
+
+- Drag the blue line, or use **Divider position**, to choose where the depth changes.
+- **Divider angle** turns the line. **Swap sides** gives the second depth to the other part.
+- **Use one depth** removes the divider.
+
+The divider moves and turns with the tool. Clearance is added to the deeper part at the step, as at any other pocket wall. Finger cutouts that inherit their depth use the tool pocket depth on both sides. A contrast insert comes out as two pieces, one for each floor.
 
 ## Text labels
 

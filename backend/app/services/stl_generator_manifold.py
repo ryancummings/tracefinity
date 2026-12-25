@@ -1607,7 +1607,6 @@ class ManifoldSTLGenerator:
         # the insert must drop into the pocket cut from the same outline; FDM
         # bias makes pockets undersized and positives oversized, so shrink
         fit_clearance = getattr(config, 'insert_clearance', 0.2)
-        max_depth = _max_pocket_depth(config)
         shapes = []
         failed = 0
         for poly in polygons:
@@ -1628,11 +1627,13 @@ class ManifoldSTLGenerator:
                 if len(shifted_hole) >= 3:
                     shifted_holes.append(shifted_hole)
             ring_sets = [(shifted, shifted_holes)]
-            shallow, deep = _pocket_depths(poly, config, max_depth)
-            if deep > shallow:
-                # each floor gets its own piece; one piece cannot lie on both
-                half = _shallow_half_plane(poly, config, max_depth, offset_x, offset_y)
-                ring_sets = _split_rings(shifted, shifted_holes, half)
+            if poly.depth_divider is not None:
+                max_depth = _max_pocket_depth(config)
+                shallow, deep = _pocket_depths(poly, config, max_depth)
+                if deep > shallow:
+                    # each floor gets its own piece; one piece cannot lie on both
+                    half = _shallow_half_plane(poly, config, max_depth, offset_x, offset_y)
+                    ring_sets = _split_rings(shifted, shifted_holes, half)
             if fit_clearance > 0:
                 ring_sets = [
                     piece for pts, holes in ring_sets for piece in _shrink_rings(pts, holes, fit_clearance)

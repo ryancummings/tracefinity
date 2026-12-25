@@ -6,6 +6,7 @@ import { polygonPathData, smoothPathData, simplifyPolygon, smoothEpsilon } from 
 import { GRID_UNIT, DISPLAY_SCALE } from '@/lib/constants'
 import { CutoutOverlay } from '@/components/CutoutOverlay'
 import { getCutoutDefaults } from '@/lib/settings'
+import { depthDivider, dividerEnds, secondDepthRegion } from '@/lib/depthSplit'
 import { isRectangularCutout } from '@/lib/cutouts'
 
 type Tool = 'select' | 'text' | 'choose-cutout-tool' | 'cutout'
@@ -59,6 +60,7 @@ interface Props {
   handleToolMouseDown: (toolId: string) => (e: React.MouseEvent) => void
   onChooseCutoutTool: (toolId: string, e: React.MouseEvent) => void
   handleRotateMouseDown: (toolId: string) => (e: React.MouseEvent) => void
+  onDividerMouseDown: (toolId: string, e: React.MouseEvent) => void
   handleLabelMouseDown: (labelId: string) => (e: React.MouseEvent) => void
   handleLabelRotateMouseDown: (labelId: string) => (e: React.MouseEvent) => void
   handleLabelDoubleClick: (labelId: string) => (e: React.MouseEvent) => void
@@ -114,6 +116,7 @@ export function BinEditorCanvas({
   handleToolMouseDown,
   onChooseCutoutTool,
   handleRotateMouseDown,
+  onDividerMouseDown,
   handleLabelMouseDown,
   handleLabelRotateMouseDown,
   handleLabelDoubleClick,
@@ -239,6 +242,20 @@ export function BinEditorCanvas({
                   onMouseDown={handleToolMouseDown(tool.id)}
                   onClick={activeTool === 'choose-cutout-tool' ? e => onChooseCutoutTool(tool.id, e) : stopClickUnlessText}
                 />
+                {tool.depth_split && (() => {
+                  const region = secondDepthRegion(depthDivider(tool.depth_split, tool))
+                  return (
+                    <g className="pointer-events-none">
+                      <clipPath id={`second-depth-${tool.id}`}>
+                        <polygon points={region.map(p => `${p.x * DISPLAY_SCALE},${p.y * DISPLAY_SCALE}`).join(' ')} />
+                      </clipPath>
+                      <path
+                        data-testid="second-depth" d={pathData} fillRule="evenodd"
+                        fill="rgba(90, 180, 222, 0.28)" clipPath={`url(#second-depth-${tool.id})`}
+                      />
+                    </g>
+                  )
+                })()}
 
               </g>
             )
@@ -260,6 +277,25 @@ export function BinEditorCanvas({
               onClick={stopClick}
             />
           ))}
+
+          {/* divider between two pocket depths, draggable while its tool is selected */}
+          {selection?.type === 'tool' && activeTool === 'select' && (() => {
+            const tool = placedTools.find(t => t.id === selection.toolId)
+            if (!tool?.depth_split) return null
+            const divider = depthDivider(tool.depth_split, tool)
+            const [a, b] = dividerEnds(divider, tool.points, 3)
+            const line = { x1: a.x * DISPLAY_SCALE, y1: a.y * DISPLAY_SCALE, x2: b.x * DISPLAY_SCALE, y2: b.y * DISPLAY_SCALE }
+            return (
+              <g>
+                <line {...line} stroke="rgb(90, 180, 222)" strokeWidth={handleStroke * 1.5} className="pointer-events-none" />
+                <line
+                  {...line} aria-label="Move depth divider" stroke="transparent" strokeWidth={handleR * 1.4}
+                  className={Math.abs(divider.nx) > Math.abs(divider.ny) ? 'cursor-ew-resize' : 'cursor-ns-resize'}
+                  onMouseDown={e => onDividerMouseDown(tool.id, e)} onClick={stopClick}
+                />
+              </g>
+            )
+          })()}
 
           {selection?.type === 'hole' && activeTool === 'select' && (() => {
             const hole = placedTools.find(t => t.id === selection.toolId)?.finger_holes.find(h => h.id === selection.holeId)
