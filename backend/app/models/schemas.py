@@ -14,6 +14,10 @@ from app.constants import (
     PaperSize,
 )
 
+MAX_TOOL_HEIGHT_MM = 300.0
+MIN_CAMERA_DISTANCE_MM = 100.0
+MAX_CAMERA_DISTANCE_MM = 10000.0
+
 
 class Point(BaseModel):
     x: float
@@ -91,6 +95,9 @@ class Polygon(BaseModel):
     label: str
     finger_holes: list[FingerHole] = []
     interior_rings: list[list[Point]] = []
+    # how far the tool's outer edge stands above the paper. the outline stays
+    # as traced on the photo; the correction applies when it becomes a tool
+    height_mm: float | None = Field(default=None, gt=0, le=MAX_TOOL_HEIGHT_MM)
 
 
 class UploadResponse(BaseModel):
@@ -162,6 +169,22 @@ class TraceRegionRequest(BaseModel):
         if not math.isfinite(v):
             raise ValueError("region value must be finite")
         return v
+
+
+class CameraDistanceRequest(BaseModel):
+    # None goes back to the distance worked out from the photo's lens data
+    distance_mm: float | None = Field(default=None, ge=MIN_CAMERA_DISTANCE_MM, le=MAX_CAMERA_DISTANCE_MM)
+
+
+class HeightPreviewResponse(BaseModel):
+    # None when the photo has no lens data and no distance was entered
+    camera_distance_mm: float | None = None
+    camera_distance_source: Literal["photo", "entered"] | None = None
+    # corrected copies of the outlines that have a height
+    polygons: list[Polygon] = []
+    # corrected long and short side by outline id
+    sizes_mm: dict[str, tuple[float, float]] = {}
+    error: str | None = None
 
 
 class PolygonsResponse(BaseModel):
@@ -325,6 +348,8 @@ class Session(BaseModel):
     paper_size: PaperSize | None = None
     scale_factor: float | None = None
     focal_length_35mm: float | None = None
+    # measured by the user; replaces the distance worked out from the lens data
+    camera_distance_mm: float | None = None
     photo_warnings: list[PhotoWarning] | None = None
     polygons: list[Polygon] | None = None
     stl_path: str | None = None

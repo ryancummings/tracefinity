@@ -51,6 +51,16 @@ Masks should be black (tools) on white (background), with sharp edges and no gra
 
 After tracing, mask previews are shown for each detected tool. Use these to check quality before selecting which tools to keep.
 
+## Tool height
+
+A tool that stands above the paper traces too big, and a camera that is not straight overhead also sees one of its sides. Under **Tool Height**, enter how far the top edge of the tool is above the paper, in mm. A dashed yellow outline shows the corrected shape, and its size is listed under the height. The blue outline stays on the photo as traced, so edits still line up with what you see. The correction is applied when you save the tool.
+
+- For a round handle or shaft lying flat, enter half its thickness: its widest edge is halfway up.
+- Leave thin tools at "flat". Heights are kept through splitting, merging and undo, and cleared by Re-trace all.
+- One height applies to the whole outline. A tool with a thick handle and a thin blade is corrected for the height you enter, so enter the one that matters for the fit.
+
+The correction needs to know how far the camera was from the paper. It is worked out from the focal length in the photo's EXIF data and shown under **Camera distance**. iPhone photos record a focal length that already includes digital zoom, so zoomed photos work. Type over the distance if it is wrong, for example because another camera app or an editor cropped the photo without updating its data. Photos without lens data, such as [camera captures](photo-stations.md) and screenshots, need the distance entered before a tool with a height can be saved. An error of 10% in the distance changes a 40 mm thick, 150 mm long tool shot from 1.5 m by about 0.4 mm.
+
 ## When tracing goes wrong
 
 The tracer handles most tool shapes well, but may struggle with:
