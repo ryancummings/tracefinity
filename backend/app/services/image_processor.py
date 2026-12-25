@@ -123,9 +123,11 @@ class ImageProcessor:
         if is_onnx_available():
             from rembg import new_session
 
-            from app.services.ort_runtime import get_onnx_providers
+            from app.services.ort_runtime import get_onnx_providers, get_onnx_session_options
             logger.info("loading U2-Net Portable for paper detection")
-            self._tool_mask_session = new_session("u2netp", providers=get_onnx_providers())
+            self._tool_mask_session = new_session(
+                "u2netp", sess_opts=get_onnx_session_options(), providers=get_onnx_providers()
+            )
         else:
             logger.warning("U2-Net unavailable (no ONNX runtime), paper detection using OpenCV-only")
             self._tool_mask_session = None
