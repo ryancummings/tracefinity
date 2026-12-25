@@ -1,10 +1,11 @@
 import logging
 import math
+from typing import NamedTuple
 
 from shapely.geometry import Polygon as ShapelyPolygon
 from shapely.validation import make_valid
 
-from app.models.schemas import FingerHole, Point, Polygon
+from app.models.schemas import DepthSplit, FingerHole, Point, Polygon
 
 logger = logging.getLogger(__name__)
 
@@ -102,14 +103,35 @@ class ScaledFingerHole:
         )
 
 
+class DepthDivider(NamedTuple):
+    """Line across a pocket: `depth` applies where x*nx + y*ny > offset, in layout mm."""
+    nx: float
+    ny: float
+    offset: float
+    depth: float
+
+    @classmethod
+    def from_split(
+        cls, split: DepthSplit, points: list[tuple[float, float]], rotation: float
+    ) -> "DepthDivider":
+        """place a tool-relative split. mirrored in frontend lib/depthSplit.ts; keep in lockstep.
+        uses the raw outline, before smoothing and clearance, as the editor does."""
+        angle = math.radians(split.angle + rotation)
+        nx, ny = math.cos(angle), math.sin(angle)
+        along = [x * nx + y * ny for x, y in points]
+        low, high = min(along), max(along)
+        return cls(nx, ny, low + split.position * (high - low), split.depth)
+
+
 class ScaledPolygon:
-    def __init__(self, id: str, points_mm: list[tuple[float, float]], label: str, finger_holes: list[ScaledFingerHole] = None, interior_rings_mm: list[list[tuple[float, float]]] = None, depth_override: float | None = None):
+    def __init__(self, id: str, points_mm: list[tuple[float, float]], label: str, finger_holes: list[ScaledFingerHole] = None, interior_rings_mm: list[list[tuple[float, float]]] = None, depth_override: float | None = None, depth_divider: DepthDivider | None = None):
         self.id = id
         self.points_mm = points_mm
         self.label = label
         self.finger_holes = finger_holes or []
         self.interior_rings_mm = interior_rings_mm or []
         self.depth_override = depth_override
+        self.depth_divider = depth_divider
 
 
 class PolygonScaler:
@@ -193,7 +215,7 @@ class PolygonScaler:
 
             coords = list(result.exterior.coords)[:-1]
             holes = [list(interior.coords)[:-1] for interior in result.interiors]
-            return ScaledPolygon(polygon.id, coords, polygon.label, polygon.finger_holes, holes, depth_override=polygon.depth_override)
+            return ScaledPolygon(polygon.id, coords, polygon.label, polygon.finger_holes, holes, depth_override=polygon.depth_override, depth_divider=polygon.depth_divider)
 
         except Exception:
             logger.exception("clearance failed for %s; keeping original outline", polygon.id)
@@ -214,7 +236,7 @@ class PolygonScaler:
             if simplified.geom_type == "Polygon" and len(simplified.exterior.coords) >= 4:
                 coords = list(simplified.exterior.coords)[:-1]
                 holes = [list(interior.coords)[:-1] for interior in simplified.interiors]
-                return ScaledPolygon(polygon.id, coords, polygon.label, polygon.finger_holes, holes, depth_override=polygon.depth_override)
+                return ScaledPolygon(polygon.id, coords, polygon.label, polygon.finger_holes, holes, depth_override=polygon.depth_override, depth_divider=polygon.depth_divider)
         except Exception:
             pass
 
@@ -236,7 +258,7 @@ class PolygonScaler:
         ]
         # clean up dense chaikin output — remove near-collinear points that
         # cause clipper2 chord artifacts, while keeping the smooth shape
-        result = ScaledPolygon(polygon.id, smoothed_pts, polygon.label, polygon.finger_holes, smoothed_rings, depth_override=polygon.depth_override)
+        result = ScaledPolygon(polygon.id, smoothed_pts, polygon.label, polygon.finger_holes, smoothed_rings, depth_override=polygon.depth_override, depth_divider=polygon.depth_divider)
         return self.simplify(result, tolerance_mm=0.05)
 
     def prepare_for_generation(

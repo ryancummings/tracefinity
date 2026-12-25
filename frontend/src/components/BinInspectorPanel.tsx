@@ -55,7 +55,7 @@ export function BinInspectorPanel({ label, title, children }: Props) {
   }
 
   return (
-    <aside aria-label={label} className="absolute right-3 top-16 z-20 w-60 max-h-[calc(100%-5rem)] overflow-y-auto rounded-xl border border-border bg-surface p-3 shadow-xl text-text-primary">
+    <aside aria-label={label} className="absolute right-3 top-16 z-20 w-60 max-h-[calc(100%-8.5rem)] overflow-y-auto rounded-xl border border-border bg-surface p-3 shadow-xl text-text-primary">
       <div className="flex items-start justify-between gap-2 mb-1">
         <h3 className="text-sm font-semibold min-w-0 break-words">{title}</h3>
         <button

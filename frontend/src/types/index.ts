@@ -345,6 +345,13 @@ export interface ProjectHealthResponse {
 
 // --- bins ---
 
+/** Second depth beyond a straight divider, relative to the tool so it moves with it. */
+export interface DepthSplit {
+  angle: number // degrees from the tool's own x axis to the second-depth side
+  position: number // 0-1 share of the outline's extent along that direction
+  depth: number // mm
+}
+
 export interface PlacedTool {
   id: string
   tool_id: string
@@ -354,6 +361,7 @@ export interface PlacedTool {
   interior_rings: Point[][]
   rotation: number
   depth_override?: number | null
+  depth_split?: DepthSplit | null
 }
 
 export interface BinData {

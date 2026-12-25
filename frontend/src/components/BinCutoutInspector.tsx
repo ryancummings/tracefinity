@@ -12,6 +12,8 @@ interface Props {
   placedTools: PlacedTool[]
   binDepth: number
   maxDepth: number
+  // set when the cutout cuts into the bin wall
+  wallWarning?: string
   onUpdate: (updates: Partial<FingerHole>) => void
   onDepthChange: (depth: number | null) => void
   onRemove: () => void
@@ -19,7 +21,7 @@ interface Props {
 
 const inputClass = 'w-16 rounded bg-elevated px-2 py-1 text-right text-xs text-text-primary border border-border-subtle'
 
-export function BinCutoutInspector({ hole, tool, placedTools, binDepth, maxDepth, onUpdate, onDepthChange, onRemove }: Props) {
+export function BinCutoutInspector({ hole, tool, placedTools, binDepth, maxDepth, wallWarning, onUpdate, onDepthChange, onRemove }: Props) {
   const shape = hole.shape ?? 'circle'
   const isRect = isRectangularCutout(shape)
   const inheritedDepth = Math.min(maxDepth, Math.max(5, tool.depth_override ?? binDepth))
@@ -42,6 +44,7 @@ export function BinCutoutInspector({ hole, tool, placedTools, binDepth, maxDepth
   return (
     <BinInspectorPanel label="Cutout settings" title={<>Cutout for {tool.name}</>}>
       <p className="text-[11px] text-text-muted mb-3">Drag the cutout to move it. Drag its edge handle to resize round cutouts.</p>
+      {wallWarning && <p role="status" className="mb-3 text-[11px] text-amber-400">{wallWarning}</p>}
       <label className="block text-xs text-text-muted mb-3">Shape
         <select aria-label="Selected cutout shape" value={shape} onChange={e => changeShape(e.target.value as CutoutShape)} className="mt-1 w-full rounded bg-elevated px-2 py-1.5 text-xs text-text-primary border border-border-subtle">
           <option value="scoop">Finger scoop</option><option value="circle">Sphere</option><option value="cylinder">Cylinder</option><option value="square">Square</option><option value="rectangle">Rectangle</option><option value="filleted_rectangle">Filleted rectangle</option>

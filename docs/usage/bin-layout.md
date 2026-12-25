@@ -22,7 +22,17 @@ When a tool is selected, a rotation handle appears. Drag it to rotate freely.
 
 ## Per-tool cutout depth
 
-Select a tool to see a **Depth** field in the toolbar. Leave it blank to use the bin's default cutout depth. Enter a value to override it for that tool only. Click the reset button to clear the override.
+Select a tool to see **Tool pocket depth** in the settings pane. It starts at the bin's default cutout depth. Enter a value to override it for that tool only. **Use bin default** clears the override.
+
+### Two depths in one pocket
+
+A tool with a thick head and a thin handle can have a pocket that is deep at one end and shallow at the other. Select the tool and click **Add a second depth**. The blue part of the pocket gets the second depth; the rest keeps the tool pocket depth.
+
+- Drag the blue line, or use **Divider position**, to choose where the depth changes.
+- **Divider angle** turns the line. **Swap sides** gives the second depth to the other part.
+- **Use one depth** removes the divider.
+
+The divider moves and turns with the tool. Clearance is added to the deeper part at the step, as at any other pocket wall. Finger cutouts that inherit their depth use the tool pocket depth on both sides. A contrast insert comes out as two pieces, one for each floor.
 
 ## Text labels
 
@@ -45,6 +55,8 @@ Labels can be dragged to reposition and have a rotation handle.
 Enabled by default for new bins. The grid automatically expands or contracts to fit all placed tools with clearance, and the tools are kept centred as a group. Whenever the bounding box of their outlines is more than 0.5 mm off the bin's centre along either axis, every tool moves by the same amount to centre it, whether or not the grid changed. This waits until a drag ends, so moving or rotating a tool off-centre shifts the whole layout back when you let go. Text labels are not moved. Turn auto-size off in the sidebar to set grid dimensions manually and place tools off-centre. The selected mode and dimensions are saved with the bin and restored when you reopen it.
 
 An amber dashed outline marks a tool that reaches beyond the printable area. It may be clipped in the generated pocket; you can still preview and export the bin.
+
+An amber outline on a cutout means it cuts into the bin wall. Cutouts are not clipped at the wall the way tool pockets are, so one placed close to the edge can thin the wall or open it. Select the cutout to see how much wall is left. An open finger notch may be what you want, so this does not stop you exporting.
 
 ## Recentre
 
