@@ -1,0 +1,195 @@
+#!/usr/bin/env bash
+# The local merge gate for this fork. It runs the checks that the Lint, Tests and
+# E2E workflows run upstream, on a maintainer's machine:
+#
+#   scripts/gate              run the checks and record the result on HEAD as the
+#                             commit status "gate" (the PR shows it beside the commit)
+#   scripts/gate --no-status  run the checks only
+#
+# Checks: a gitleaks scan of origin/main..HEAD; then together ruff, the frontend lint
+# and types, the workflow script tests, pytest and vitest; then the browser workflow
+# tests; then the physical dimensions check through browser and STL export. Each has
+# its own log. It installs its own dependencies, so it works in a fresh worktree.
+#
+# The gate refuses, exits 1 and records nothing when it cannot judge the commit: a
+# dirty working tree, a missing tool, a busy port, a failed download, or (when
+# recording) a commit that is not on GitHub. Push the commit first.
+# One gate runs at a time, because the browser tests use fixed ports.
+set -uo pipefail
+
+# Work without a login shell profile. Node 24 is what the workflows use; a machine whose
+# default is older keeps a copy of 24 in ~/.local/opt/node-24.
+for dir in /opt/homebrew/opt/node@24/bin "$HOME/.local/opt/node-24/bin"; do
+  [[ -d $dir ]] && PATH="$dir:$PATH"
+done
+PATH="$PATH:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin"
+export PATH
+export LANG="${LANG:-en_US.UTF-8}" NEXT_TELEMETRY_DISABLED=1
+
+cd "$(dirname "$0")/.." || exit 1
+root=$PWD
+# Run from a Git hook, these would point the git calls below at the wrong repository.
+while read -r v; do unset "$v"; done < <(env | sed -n 's/^\(GIT_[A-Za-z_]*\)=.*/\1/p')
+
+record=true
+case "${1:-}" in
+  '') ;;
+  --no-status) record=false ;;
+  *) sed -n '2,19p' "$0" >&2; exit 64 ;;
+esac
+
+# refuse: the gate cannot judge this commit, so it exits without recording a status.
+refuse() { printf 'refusing (no status recorded): %s\n' "$1" >&2; exit 1; }
+
+tools=(git node pnpm gitleaks)
+$record && tools+=(gh)
+for tool in "${tools[@]}"; do
+  command -v "$tool" > /dev/null || refuse "$tool is not installed"
+done
+node_major=$(node -p 'process.versions.node.split(".")[0]')
+[[ $node_major -ge 24 ]] || refuse "Node 24 or newer is needed (it can be unpacked in ~/.local/opt/node-24), found $(node -v)"
+python=""
+for name in python3.12 python3.13 python3.11; do
+  command -v "$name" > /dev/null && { python=$name; break; }
+done
+[[ -n $python ]] || refuse "Python 3.11, 3.12 or 3.13 is not installed"
+
+sha=$(git rev-parse HEAD) || refuse "not a git checkout"
+host=$(hostname -s 2> /dev/null || hostname)
+slug=$(git remote get-url origin | sed -E 's#^.*[:/]([^/:]+/[^/]+)$#\1#; s#\.git$##')
+dirty=$(git status --porcelain)
+[[ -z $dirty ]] || { printf '%s\n' "$dirty" >&2; refuse "the working tree has uncommitted changes"; }
+if $record && ! gh api "repos/$slug/commits/$sha" --silent 2> /dev/null; then
+  refuse "${sha:0:7} is not on GitHub ($slug), or gh is not signed in; push it, or use --no-status"
+fi
+git fetch --quiet origin main || refuse "could not fetch origin/main for the secret scan"
+
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/tracefinity-gate"
+mkdir -p "$cache" || refuse "cannot write to $cache"
+work=$(mktemp -d "${TMPDIR:-/tmp}/tracefinity-gate.XXXXXX") || refuse "cannot make a temporary folder"
+lock="$cache/lock"
+locked=false
+pids=()
+cleanup() {
+  [[ ${#pids[@]} -eq 0 ]] || kill "${pids[@]}" 2> /dev/null
+  $locked && rm -rf "$lock"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+# A lock whose owner has exited is stale and is taken over.
+until mkdir "$lock" 2> /dev/null; do
+  owner=$(cat "$lock/pid" 2> /dev/null)
+  if [[ -n $owner ]] && ! kill -0 "$owner" 2> /dev/null; then
+    echo "removing a stale gate lock (process $owner has exited)" >&2
+    rm -rf "$lock"
+  elif [[ -z $owner && -n $(find "$lock" -maxdepth 0 -mmin +1 2> /dev/null) ]]; then
+    rm -rf "$lock"   # made but never claimed
+  else
+    echo "waiting for another gate run (process ${owner:-?})" >&2
+    sleep 15
+  fi
+done
+locked=true
+echo $$ > "$lock/pid"
+
+port_busy() { (exec 3<> "/dev/tcp/127.0.0.1/$1") 2> /dev/null; }
+for port in 8000 4001 8011 4011; do
+  port_busy "$port" && refuse "port $port is in use, and the browser tests need it (stop the development server)"
+done
+
+start=$SECONDS
+
+# --- dependencies ------------------------------------------------------------------------------
+
+# The backend packages are large, so runs share one environment. It is rebuilt when the
+# requirements change, and each month because they are not pinned.
+build_backend() {
+  local building="$cache/$1"
+  "$python" -m venv "$building" &&
+    "$building/bin/python" -m pip install --quiet --disable-pip-version-check -r backend/requirements.txt pytest ruff &&
+    touch "$building/.complete"
+}
+key="venv-$(date +%Y%m)-$("$python" -c 'import sys; print("%d%d" % sys.version_info[:2])')-$(git hash-object backend/requirements.txt | cut -c1-12)"
+if [[ ! -e $cache/$key/.complete ]]; then
+  echo "== backend packages (log: $work/backend-install.log)"
+  rm -rf "${cache:?}/$key"
+  build_backend "$key" > "$work/backend-install.log" 2>&1 || { tail -20 "$work/backend-install.log"; refuse "the backend packages did not install"; }
+  find "$cache" -maxdepth 1 -name 'venv-*' ! -name "$key" -mtime +40 -exec rm -rf {} +
+fi
+# The browser tests start the backend from backend/venv.
+if [[ -e backend/venv && ! -L backend/venv/lib ]]; then
+  refuse "backend/venv is your own environment; run the gate in a clean worktree (git worktree add --detach)"
+fi
+rm -rf backend/venv
+mkdir backend/venv
+for part in "$cache/$key"/*; do ln -s "$part" backend/venv/; done
+
+echo "== frontend packages (log: $work/frontend-install.log)"
+(cd frontend && CI=1 pnpm install --frozen-lockfile && pnpm exec playwright install chromium) > "$work/frontend-install.log" 2>&1 ||
+  { tail -20 "$work/frontend-install.log"; refuse "the frontend packages did not install"; }
+
+# --- checks ------------------------------------------------------------------------------------
+
+export PATH="$root/backend/venv/bin:$PATH"
+failed=()
+names=()
+
+begin() {   # begin NAME COMMAND: run a check in the background
+  echo "== $1 (log: $work/$1.log)"
+  bash -c "$2" > "$work/$1.log" 2>&1 &
+  pids+=($!)
+  names+=("$1")
+}
+finish() {   # wait for every check that has begun
+  local i code
+  for i in "${!pids[@]}"; do
+    wait "${pids[$i]}"
+    code=$?
+    if [[ $code -eq 0 ]]; then
+      echo "-- ${names[$i]}: passed"
+    else
+      failed+=("${names[$i]}")
+      echo "-- ${names[$i]}: FAILED (exit $code); last lines of $work/${names[$i]}.log:"
+      tail -30 "$work/${names[$i]}.log" | sed 's/^/   /'
+    fi
+  done
+  pids=()
+  names=()
+}
+
+begin secrets 'gitleaks git --no-banner --redact --log-opts="origin/main..HEAD" .'
+begin backend-lint 'ruff check backend/'
+begin frontend-lint 'cd frontend && pnpm exec next typegen && git diff --exit-code -- next-env.d.ts && pnpm run lint && pnpm exec tsc --noEmit'
+begin workflow-tests 'node --test .github/scripts/*.test.js'
+begin backend-tests 'cd backend && python -m pytest -q'
+begin frontend-tests 'cd frontend && pnpm test'
+finish
+
+# CI=1 makes Playwright start its own servers instead of using ones that already run.
+if [[ ${#failed[@]} -eq 0 ]]; then
+  begin e2e 'cd frontend && CI=1 E2E_TEST_MODE=1 GOOGLE_API_KEY=mock pnpm exec playwright test --reporter=list'
+  finish
+  begin accuracy 'cd frontend && CI=1 pnpm exec playwright test --config=playwright.accuracy.config.ts --reporter=list'
+  finish
+fi
+
+minutes=$(((SECONDS - start + 59) / 60))
+if [[ ${#failed[@]} -eq 0 ]]; then
+  state=success description="lint, types, secrets, unit, browser and accuracy tests passed on $host in ${minutes} min"
+else
+  state=failure description="failed on $host: ${failed[*]}"
+fi
+printf '%s: %s\n' "$state" "$description"
+
+if $record; then
+  if gh api -X POST "repos/$slug/statuses/$sha" -f state="$state" -f context=gate \
+    -f description="${description:0:140}" > /dev/null; then
+    echo "recorded as the commit status \"gate\" on ${sha:0:7}"
+  else
+    echo 'could not record the commit status (is gh signed in?)' >&2
+    exit 1
+  fi
+fi
+[[ $state == success ]]

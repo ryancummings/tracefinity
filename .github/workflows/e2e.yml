@@ -1,9 +1,8 @@
 name: E2E Tests
 
+# In this fork scripts/gate runs these checks before a merge, so this runs only by hand.
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_dispatch:
 
 jobs:
   e2e:

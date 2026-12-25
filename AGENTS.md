@@ -19,3 +19,18 @@ geometry, and deployment traps that are easy to reintroduce.
 
 Follow the verification requirements in `CONTRIBUTING.md` and preserve unrelated
 worktree changes.
+
+## Merging in this fork
+
+A maintainer's pull request to `ryancummings/tracefinity` merges with
+`factory ship tracefinity <PR>`, the maintainer's shared command. It runs
+`scripts/gate` (lint, types, a secret scan, and the unit, browser and accuracy
+tests), then an independent review, and merges when the `gate` and `agent-review`
+commit statuses pass on the head commit. Never record either status by hand.
+
+- `scripts/gate --no-status` runs the same checks without recording a result. Use
+  a clean worktree. The Lint, Tests and E2E workflows run only by hand here.
+- Image Scan still runs on GitHub when image or dependency files change, and a
+  merge waits for it. It is the only check that builds the image.
+- Merge an upstream sync with a merge commit, not a squash.
+- A merge publishes the `:dev` image. It does not update any server.
