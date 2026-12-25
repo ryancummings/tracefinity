@@ -1,9 +1,8 @@
 'use client'
 
 import Link from 'next/link'
-import type { BinConfig, BinOverrides } from '@/types'
-import { changedBinSettings, describeBinSettings, pickBinSettings } from '@/lib/binSettings'
-import { settleBinConfig } from '@/lib/binDefaults'
+import type { BinConfig } from '@/types'
+import { changedBinSettings, describeBinSettings, pickBinSettings, resetBinSettings } from '@/lib/binSettings'
 
 interface Props {
   config: BinConfig
@@ -13,7 +12,7 @@ interface Props {
   // whether the project sets any defaults of its own
   fromProject: boolean
   onChange: (config: BinConfig) => void
-  onSaveDefaults: (changes: BinOverrides) => void
+  onSaveDefaults: () => void
 }
 
 /** How a bin differs from the defaults it started with, and which way to settle it. */
@@ -31,12 +30,12 @@ export function BinLayers({ config, base, autoSize, project, fromProject, onChan
       </p>
       {changed.length > 0 && (
         <div className="mt-2 flex gap-2">
-          <button type="button" onClick={() => onSaveDefaults(changes)} title={`New bins will start with ${describeBinSettings(changes)}`} className="btn-secondary h-8 flex-1 px-2 text-xs">
+          <button type="button" onClick={() => onSaveDefaults()} title={`New bins will start with ${describeBinSettings(changes)}`} className="btn-secondary h-8 flex-1 px-2 text-xs">
             {project ? 'Save to project' : 'Save as defaults'}
           </button>
           <button
             type="button"
-            onClick={() => onChange(settleBinConfig({ ...config, ...pickBinSettings(base, changed) }))}
+            onClick={() => onChange(resetBinSettings(config, base, autoSize))}
             title="Put this bin's changed settings back to the defaults"
             className="btn-secondary h-8 flex-1 px-2 text-xs"
           >

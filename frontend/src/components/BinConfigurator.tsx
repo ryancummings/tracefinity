@@ -5,8 +5,8 @@ import { ChevronDown, Info } from 'lucide-react'
 import type { BinConfig, BinDefaults } from '@/types'
 import { BinCrossSection } from '@/components/BinCrossSection'
 import { NumericInput } from '@/components/NumericInput'
-import { calcMaxCutoutDepth, createPartialBinsValues, settleBinConfig } from '@/lib/binDefaults'
-import { changedBinSettings, formatBinSetting } from '@/lib/binSettings'
+import { calcMaxCutoutDepth, createPartialBinsValues } from '@/lib/binDefaults'
+import { changedBinSettings, formatBinSetting, restoreBinSetting } from '@/lib/binSettings'
 import { maxGridUnitsForOtherAxis } from '@/lib/constants'
 import { BED_SIZE_MAX_MM, BED_SIZE_MIN_MM } from '@/lib/settings'
 import { cn, sliderFill } from '@/lib/utils'
@@ -279,10 +279,7 @@ export function BinConfigurator({ config, onChange, autoSize, onAutoSizeChange, 
     base,
     baseLabel,
     restore: key => {
-      if (!base) return
-      const next = { ...config, [key]: base[key] }
-      if (key === 'grid_x' || key === 'grid_y') next.partial_bins_values = createPartialBinsValues(next.grid_x, next.grid_y)
-      onChange(settleBinConfig(next))
+      if (base) onChange(restoreBinSetting(config, base, key))
     },
   }
   const usesMagnets = config.magnets && !config.half_grid_base

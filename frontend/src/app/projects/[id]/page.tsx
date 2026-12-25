@@ -31,6 +31,7 @@ import { SectionHeader } from '@/components/SectionHeader'
 import { BinFoam } from '@/components/ToolPocket'
 import { ToolSummaryButton, ToolSummaryItem } from '@/components/ToolSummaryItem'
 import { useDeleteConfirmation } from '@/hooks/useDeleteConfirmation'
+import { flushSettings } from '@/lib/settingsSync'
 import { binOverrides, getDefaultBinConfig, stackBinSettings } from '@/lib/binDefaults'
 import { getSettings } from '@/lib/settings'
 import { projectScopedHref } from '@/lib/projectNavigation'
@@ -345,6 +346,8 @@ export default function ProjectPage() {
     setCreatingBin(true)
     setError(null)
     try {
+      // the server fills in what is not sent, so it needs the latest defaults first
+      await flushSettings()
       const bin = await createProjectBin(project.id, {
         name: `${project.name} bin ${projectBins.length + 1}`,
         tool_ids: Array.from(selectedBinToolIds),

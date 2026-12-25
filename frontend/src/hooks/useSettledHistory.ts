@@ -20,7 +20,8 @@ export function useSettledHistory<T>(value: T, restore: (value: T) => void, { en
       setHistory(h => h.present
         ? { past: [...h.past, h.present].slice(-MAX_HISTORY), present: now, future: [] }
         : { ...h, present: now })
-    }, delay)
+      // the loaded state is recorded at once, or a quick first edit could not be undone
+    }, present ? delay : 0)
     return () => clearTimeout(timer)
   }, [enabled, now, present, delay])
 

@@ -8,8 +8,9 @@ import { BinConfigurator, calcMaxCutoutDepth } from '@/components/BinConfigurato
 import { BinPreview3D } from '@/components/BinPreview3D'
 import { ToolBrowser } from '@/components/ToolBrowser'
 import { getBin, updateBin, generateBinStl, getBinStlUrl, getBinZipUrl, getBinThreemfUrl, getBinInsertUrl, getBinFitTestUrl, getImageUrl, getProject, listTools, updateProject, updateTool } from '@/lib/api'
-import { binOverrides, buildBinConfig, createPartialBinsValues, FACTORY_BIN_CONFIG, getDefaultBinConfig, stackBinSettings } from '@/lib/binDefaults'
+import { buildBinConfig, createPartialBinsValues, FACTORY_BIN_CONFIG, getDefaultBinConfig, stackBinSettings } from '@/lib/binDefaults'
 import { saveSettings } from '@/lib/settings'
+import { defaultsLikeBin } from '@/lib/binSettings'
 import { binExportLabels } from '@/lib/binExports'
 import { downloadExport } from '@/lib/download'
 import type { BinConfig, BinData, BinOverrides, BinProject, PlacedTool, TextLabel } from '@/types'
@@ -97,6 +98,8 @@ export default function BinPage() {
   const wallCutoutCount = [...cutoutWarnings.values()].reduce((sum, reasons) => sum + reasons.size, 0)
   const { binDefaults } = useSettings()
   const [project, setProject] = useState<BinProject | null>(null)
+  // until a bin's project is here, its defaults are not known
+  const layersKnown = binData !== null && (!binData.project_id || project !== null)
   const projectHasDefaults = Object.keys(project?.default_bin_config ?? {}).length > 0
   const base = useMemo(() => stackBinSettings(binDefaults, project?.default_bin_config), [binDefaults, project])
   const [settingsNote, setSettingsNote] = useState<string | null>(null)
@@ -428,14 +431,17 @@ export default function BinPage() {
     settingsNoteTimerRef.current = setTimeout(() => setSettingsNote(null), 4000)
   }
 
-  async function handleSaveDefaults(changes: BinOverrides) {
+  async function handleSaveDefaults() {
     if (!project) {
-      saveSettings({ binDefaults: binOverrides(stackBinSettings(binDefaults, changes), FACTORY_BIN_CONFIG) })
+      saveSettings({ binDefaults: defaultsLikeBin(config, FACTORY_BIN_CONFIG, binDefaults, autoSize) })
       showSettingsNote('Saved. New bins start with these settings.')
       return
     }
+    const overrides = defaultsLikeBin(config, stackBinSettings(binDefaults), project.default_bin_config, autoSize)
     try {
-      setProject(await updateProject(project.id, { default_bin_config: { ...project.default_bin_config, ...changes } }))
+      setProject(await updateProject(project.id, {
+        default_bin_config: Object.keys(overrides).length > 0 ? overrides : null,
+      }))
       showSettingsNote(`Saved. New bins in ${project.name} start with these settings.`)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'failed to save project defaults')
@@ -550,22 +556,24 @@ export default function BinPage() {
 
       <div className="relative flex min-h-0 flex-1">
         <aside aria-label="Bin settings" className={`${paneClass('settings')} flex flex-shrink-0 flex-col overflow-y-auto border-border bg-surface px-4 py-3 scrollbar-thin lg:w-80 lg:border-r`}>
-          <BinLayers
-            config={config}
-            base={base}
-            autoSize={autoSize}
-            project={project}
-            fromProject={projectHasDefaults}
-            onChange={setConfig}
-            onSaveDefaults={handleSaveDefaults}
-          />
+          {layersKnown && (
+            <BinLayers
+              config={config}
+              base={base}
+              autoSize={autoSize}
+              project={project}
+              fromProject={projectHasDefaults}
+              onChange={setConfig}
+              onSaveDefaults={handleSaveDefaults}
+            />
+          )}
           <p role="status" className={settingsNote ? 'mb-2 rounded bg-success-soft px-2.5 py-1.5 text-xs text-success' : 'sr-only'}>{settingsNote}</p>
           <BinConfigurator
             config={config}
             onChange={setConfig}
             autoSize={autoSize}
             onAutoSizeChange={setAutoSize}
-            base={base}
+            base={layersKnown ? base : undefined}
             baseLabel={projectHasDefaults ? 'Project default' : 'Your default'}
           />
         </aside>

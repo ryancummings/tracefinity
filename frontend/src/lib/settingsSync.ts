@@ -19,7 +19,9 @@ import {
 export type SyncStatus = 'off' | 'saving' | 'saved' | 'error'
 
 const UNSENT_KEY = 'tracefinity-settings-unsent'
+const ACCOUNT_KEY = 'tracefinity-settings-account'
 const SEND_DELAY_MS = 300
+const LOGOUT_WAIT_MS = 2_000
 
 const SERVER_NAMES: Record<SettingName, keyof ServerSettings> = {
   binDefaults: 'bin_defaults',
@@ -38,6 +40,7 @@ let status: SyncStatus = 'off'
 let sending: Promise<void> | null = null
 let timer: ReturnType<typeof setTimeout> | null = null
 let editCount = 0
+let sentCount = 0
 const listeners = new Set<() => void>()
 
 function setStatus(next: SyncStatus) {
@@ -74,6 +77,23 @@ function writeUnsent(names: SettingName[]) {
   }
 }
 
+// whose settings this browser holds; null until the first copy has arrived
+function readAccount(): string | null {
+  try {
+    return window.localStorage.getItem(ACCOUNT_KEY)
+  } catch {
+    return null
+  }
+}
+
+function writeAccount(account: string) {
+  try {
+    window.localStorage.setItem(ACCOUNT_KEY, account)
+  } catch {
+    // without storage there is nothing to keep apart
+  }
+}
+
 function withoutNulls<T extends object>(value: T): T {
   return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== null)) as T
 }
@@ -101,7 +121,10 @@ async function send(options?: RequestInit): Promise<void> {
     const names = readUnsent() ?? []
     if (names.length === 0) break
     const edits = editCount
-    await updateServerSettings(toServer(names), options)
+    const account = readAccount()
+    // the server refuses them if someone else has signed in since
+    await updateServerSettings({ ...toServer(names), ...(account ? { account } : {}) }, options)
+    sentCount += 1
     // an edit made during the request may have changed one of these again
     if (edits === editCount) writeUnsent([])
   }
@@ -113,7 +136,11 @@ export async function flushSettings(options?: RequestInit): Promise<void> {
   timer = null
   if (status === 'off') return
   if (sending) return sending
-  if ((readUnsent() ?? []).length === 0) return
+  if ((readUnsent() ?? []).length === 0) {
+    // another tab may have sent them
+    setStatus('saved')
+    return
+  }
   setStatus('saving')
   sending = send(options)
     .then(() => setStatus('saved'), () => setStatus('error'))
@@ -132,19 +159,51 @@ function queue(names: SettingName[]) {
 /** Takes the server's copy, keeping anything this browser has not sent yet. */
 export async function pullSettings(): Promise<void> {
   const edits = editCount
-  const server = await getServerSettings()
-  if (edits !== editCount) return
-  const local = getSettings()
-  let unsent = readUnsent()
+  let server: ServerSettings
+  let sent: number
+  do {
+    if (sending) await sending
+    sent = sentCount
+    server = await getServerSettings()
+    // a copy read while something was being sent may be older than what was sent
+  } while (sent !== sentCount)
+  if (edits !== editCount || status === 'off') return
+  const owner = readAccount()
+  const isOurs = owner === null || owner === server.account
+  const local = isOurs ? getSettings() : {}
+  let unsent = isOurs ? readUnsent() : []
   if (unsent === null) {
     // settings saved before the server kept them move over once, to an empty server
     unsent = server.updated_at === null ? (Object.keys(local) as SettingName[]).filter(name => NAMES.includes(name)) : []
-    writeUnsent(unsent)
   }
+  writeUnsent(unsent)
+  writeAccount(server.account)
   const next: UserSettings = fromServer(server)
   for (const name of unsent) Object.assign(next, { [name]: local[name] })
   replaceLocalSettings(next)
   if (unsent.length > 0) await flushSettings()
+  else setStatus('saved')
+}
+
+/** Sends what is left, then clears this browser's copy so the next person starts with their own. */
+export async function forgetSettings(): Promise<void> {
+  await Promise.race([flushSettings(), new Promise(resolve => setTimeout(resolve, LOGOUT_WAIT_MS))])
+  stopSending()
+  for (const key of [UNSENT_KEY, ACCOUNT_KEY]) {
+    try {
+      window.localStorage.removeItem(key)
+    } catch {
+      // without storage there is nothing to clear
+    }
+  }
+  replaceLocalSettings({})
+}
+
+function stopSending() {
+  setSettingsSender(null)
+  if (timer) clearTimeout(timer)
+  timer = null
+  setStatus('off')
 }
 
 /** Starts syncing. The promise settles once the first copy has arrived or failed. */
@@ -167,10 +226,7 @@ export function startSettingsSync(): { ready: Promise<void>; stop: () => void } 
     stop: () => {
       document.removeEventListener('visibilitychange', onVisibility)
       window.removeEventListener('online', onOnline)
-      setSettingsSender(null)
-      if (timer) clearTimeout(timer)
-      timer = null
-      setStatus('off')
+      stopSending()
     },
   }
 }
