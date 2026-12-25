@@ -118,6 +118,7 @@ describe('bin reload', () => {
     expect(screen.getByTestId('grid-size').textContent).toBe('4x3')
     expect(screen.getByTestId('oversized-tools').textContent).toBe('large-placement')
     expect(screen.getByText(/1 tool may be clipped/)).toBeTruthy()
+    expect(screen.getByText(/No free space for Scissors/)).toBeTruthy()
     await waitFor(() => expect(screen.getByText('Export')).toBeTruthy())
   })
 })
