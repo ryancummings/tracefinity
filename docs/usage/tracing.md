@@ -17,7 +17,7 @@ The tracer model is configurable via the `TRACERS` environment variable. Multipl
 | Backend | Env value | Speed | RAM (min) | Notes |
 |-|-|-|-|-|
 | IS-Net | `isnet` | ~0.8s/image | 2 GB | Default. Good quality. |
-| BiRefNet Lite | `birefnet-lite` | ~3.6s/image | 13 GB | Best quality. |
+| BiRefNet Lite | `birefnet-lite` | ~3.6s/image | 7 GB | Best quality. |
 | InSPyReNet | `inspyrenet` | ~2.8s/image | 6 GB | Mid-range. |
 
 RAM figures are combined (tracer + U2-Net) peaks, measured in Linux containers. A tracer loads the first time it is used and stays loaded, so each tracer used adds its memory. On a host with less memory than a model needs, leave that model out of `TRACERS`.

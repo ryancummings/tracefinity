@@ -117,3 +117,18 @@ def get_onnx_providers(require_gpu: bool = False):
 
     logger.info("using ONNX Runtime CPUExecutionProvider for local models")
     return ["CPUExecutionProvider"]
+
+
+def get_onnx_session_options():
+    """Return the ONNX Runtime session options shared by the local models.
+
+    The CPU memory arena keeps every buffer a run needed for the life of the
+    session, and asks for more on the second run. For BiRefNet Lite that is
+    about 12.5GB held permanently. Without it a run peaks lower and hands its
+    memory back when it finishes, for about a second more per trace.
+    """
+    import onnxruntime as ort
+
+    options = ort.SessionOptions()
+    options.enable_cpu_mem_arena = False
+    return options

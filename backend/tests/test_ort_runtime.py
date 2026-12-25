@@ -71,3 +71,31 @@ def test_cuda_mode_requires_cuda_provider(monkeypatch):
 
     with pytest.raises(RuntimeError, match="CUDAExecutionProvider is not available"):
         ort_runtime.get_onnx_providers()
+
+
+def test_session_options_turn_off_the_cpu_memory_arena():
+    assert ort_runtime.get_onnx_session_options().enable_cpu_mem_arena is False
+
+
+def test_local_sessions_load_without_the_memory_arena(monkeypatch):
+    """with the arena on, BiRefNet Lite's second run passes 12GB"""
+    from app.services import onnx_check
+    from app.services.ai_tracer import AITracer
+    from app.services.image_processor import ImageProcessor
+
+    loaded = {}
+
+    def new_session(name, sess_opts=None, **kwargs):
+        loaded[name] = sess_opts
+        return SimpleNamespace(inner_session=SimpleNamespace(get_providers=lambda: []))
+
+    monkeypatch.setitem(sys.modules, "rembg", SimpleNamespace(new_session=new_session))
+    monkeypatch.setattr(onnx_check, "is_onnx_available", lambda: True)
+    monkeypatch.setattr(settings, "tracefinity_onnx_provider", "cpu")
+
+    ImageProcessor()
+    AITracer(saliency_tracer="birefnet-lite")
+    AITracer(saliency_tracer="isnet")
+
+    assert set(loaded) == {"u2netp", "birefnet-general-lite", "isnet-general-use"}
+    assert all(opts.enable_cpu_mem_arena is False for opts in loaded.values())
