@@ -1,6 +1,6 @@
 """How far a bin's contents stand above its top face, where a stacked bin would rest."""
 
-from app.models.schemas import BinModel, BinStickOut, PlacedTool
+from app.models.schemas import BinModel, BinStickOut, PlacedTool, Point
 from app.services.stl_generator_manifold import _max_pocket_depth, _point_in_polygon, _resolve_pocket_depth
 from app.services.tool_store import ToolStore
 
@@ -18,6 +18,10 @@ def pocket_floor_depth(placed: PlacedTool, bin_data: BinModel, shaped: bool = Fa
     return depth - (config.insert_height if config.insert_enabled else 0)
 
 
+def _inside(x: float, y: float, outline: list[Point]) -> bool:
+    return _point_in_polygon(x, y, [(p.x, p.y) for p in outline])
+
+
 def bin_stick_out(bin_data: BinModel, user_tools: ToolStore) -> tuple[BinStickOut | None, list[str]]:
     """The part that stands highest above the top face, and the tools whose height is not known."""
     parts: list[BinStickOut] = []
@@ -31,7 +35,9 @@ def bin_stick_out(bin_data: BinModel, user_tools: ToolStore) -> tuple[BinStickOu
         parts.append(BinStickOut(name=placed.name, mm=round(over, 2)))
     for label in bin_data.text_labels:
         in_pocket = any(
-            _point_in_polygon(label.x, label.y, [(p.x, p.y) for p in placed.points])
+            _inside(label.x, label.y, placed.points)
+            # an opening in the outline is an island at the height of the top face
+            and not any(_inside(label.x, label.y, ring) for ring in placed.interior_rings)
             for placed in bin_data.placed_tools
         )
         if label.emboss and label.text.strip() and not in_pocket:

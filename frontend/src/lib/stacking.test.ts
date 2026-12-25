@@ -152,5 +152,9 @@ describe('binContents', () => {
     const contents = (x: number) => binContents([tool()], [{ ...label, x }], FACTORY_BIN_CONFIG, new Map())
     expect(contents(40)).toEqual({ stickOut: { name: 'M4', mm: 0.5, is_label: true }, toolsWithoutHeight: ['Pliers'] })
     expect(contents(10).stickOut).toBeNull()
+    // the island inside a closed handle is as high as the top face
+    const hole = [{ x: 8, y: 8 }, { x: 12, y: 8 }, { x: 12, y: 12 }, { x: 8, y: 12 }]
+    const onIsland = binContents([tool({ interior_rings: [hole] })], [{ ...label, x: 10 }], FACTORY_BIN_CONFIG, new Map())
+    expect(onIsland.stickOut?.name).toBe('M4')
   })
 })

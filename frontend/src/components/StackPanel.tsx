@@ -1,14 +1,17 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { ArrowDown, ArrowUp, Plus, TriangleAlert, X } from 'lucide-react'
 import type { BinSummary } from '@/types'
 import { DEFAULT_BIN_COLOR } from '@/lib/drawerLayout'
 import { GF_HEIGHT_UNIT } from '@/lib/binDefaults'
+import { projectScopedHref } from '@/lib/projectNavigation'
 import { binLabel } from '@/lib/projectSelectors'
 import { formatMm, outerHeight, stackedHeight, unitsLeftOnTop, type Stack, type StackMeasure, type StackProblem } from '@/lib/stacking'
 
 interface Props {
+  projectId: string
   stack: Stack
   measure: StackMeasure
   limitMm: number | null
@@ -99,7 +102,7 @@ function problemText(problem: StackProblem, stack: Stack): string {
 }
 
 /** One stack in a drawer plan: how high it is, what is wrong with it, and what can go on top. */
-export function StackPanel({ stack, measure, limitMm, baseMm, candidates, raisingBinId, onAdd, onRemove, onSwap, onRaiseLip }: Props) {
+export function StackPanel({ projectId, stack, measure, limitMm, baseMm, candidates, raisingBinId, onAdd, onRemove, onSwap, onRaiseLip }: Props) {
   const [adding, setAdding] = useState(false)
   const levels = measure.levels
   const count = levels.length
@@ -141,7 +144,7 @@ export function StackPanel({ stack, measure, limitMm, baseMm, candidates, raisin
           <li key={placement.id} className="flex min-h-9 items-center gap-1 rounded border border-border bg-surface pl-2.5 text-xs">
             <span className="w-4 flex-shrink-0 tabular-nums text-text-muted">{i + 1}</span>
             <span className="min-w-0 flex-1">
-              <a href={`/bins/${bin.id}`} className="block truncate font-medium hover:text-accent hover:underline">{binLabel(bin)}</a>
+              <Link href={projectScopedHref(projectId, `/bins/${bin.id}`)} className="block truncate font-medium hover:text-accent hover:underline">{binLabel(bin)}</Link>
             </span>
             <span className="flex-shrink-0 tabular-nums text-text-secondary">{bin.height_units}u{bin.stacking_lip && bin.rim_units > 0 ? ` + ${bin.rim_units}u` : ''}</span>
             {!single && (

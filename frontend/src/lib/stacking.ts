@@ -1,4 +1,4 @@
-import type { BinConfig, BinStickOut, BinSummary, PlacedTool, ProjectBinPlacement, TextLabel } from '@/types'
+import type { BinConfig, BinStickOut, BinSummary, PlacedTool, Point, ProjectBinPlacement, TextLabel } from '@/types'
 import { calcMaxCutoutDepth, GF_HEIGHT_UNIT, MIN_CUTOUT_DEPTH } from '@/lib/binDefaults'
 import { pointInPolygon } from '@/lib/geometry'
 import { binFootprint, findFreeSpot, nextRotation, normalizeRotation, placementRect, type UnitRect } from '@/lib/drawerLayout'
@@ -90,7 +90,9 @@ export function binContents(
   }
   for (const label of labels) {
     if (!label.emboss || !label.text.trim()) continue
-    if (tools.some(tool => pointInPolygon({ x: label.x, y: label.y }, tool.points))) continue
+    const inside = (outline: Point[]) => pointInPolygon({ x: label.x, y: label.y }, outline)
+    // an opening in the outline is an island at the height of the top face
+    if (tools.some(tool => inside(tool.points) && !tool.interior_rings.some(inside))) continue
     parts.push({ name: label.text.trim(), mm: label.depth, is_label: true })
   }
   return {
