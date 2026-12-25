@@ -305,8 +305,12 @@ def _bin_problems(bin_data: BinModel) -> list[str]:
     limit = _max_pocket_depth(bc)
     for pt in outlined:
         depth = pt.depth_override if pt.depth_override is not None else bc.cutout_depth
-        if depth > limit:
-            problems.append(f"{pt.name} asks for a {depth:g} mm pocket, but this bin height allows {limit:g} mm")
+        if pt.depth_split:
+            depth = max(depth, pt.depth_split.depth)
+        # the insert lies on the pocket floor, so the generator cuts that much deeper
+        insert = bc.insert_height if bc.insert_enabled else 0
+        if depth + insert > limit:
+            problems.append(f"{pt.name} asks for a {depth:g} mm pocket, but this bin allows {limit - insert:g} mm")
     return problems
 
 
@@ -781,13 +785,17 @@ def build_server(app: FastAPI) -> MCPServer:
         """Make a bin holding these tools, spread out and sized to fit."""
         api = Api(app, ctx)
         changes = config.model_dump(exclude_none=True) if config else {}
-        # checked before anything is created, so a bad setting leaves no half-made bin
         body = {"name": name, "project_id": project_id, "tool_ids": tool_ids,
                 "bin_config": _checked_config(BinDefaults(), changes).model_dump()}
         bin_data = BinModel.model_validate(await api.send("POST", "/api/bins", body))
         if {"grid_x", "grid_y"} & changes.keys():
-            _apply_config(bin_data, changes)
-            await api.save_bin(bin_data)
+            try:
+                _apply_config(bin_data, changes)
+                await api.save_bin(bin_data)
+            except ToolError:
+                # the size is only known once the tools are placed; an agent could not remove this bin itself
+                await api.send("DELETE", f"/api/bins/{bin_data.id}")
+                raise
         return _bin_summary(await api.bin(bin_data.id))
 
     @server.tool(annotations=CHANGE)
@@ -874,6 +882,9 @@ def build_server(app: FastAPI) -> MCPServer:
 
 def _finger_holes(tool: Tool, specs: list[HoleSpec]) -> list[dict[str, Any]]:
     current = {h.id: h.model_dump() for h in tool.finger_holes}
+    given = [spec.id for spec in specs if spec.id is not None]
+    if len(set(given)) != len(given):
+        raise ToolError("finger_holes lists the same cutout twice")
     holes = []
     for spec in specs:
         if spec.id is not None and spec.id not in current:
