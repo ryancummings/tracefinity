@@ -12,7 +12,6 @@ import { Alert } from '@/components/Alert'
 import { getSession, setCorners, traceTools, updatePolygons, updateSession, getImageUrl, getAvailableKeys, traceFromMask, saveToolsFromSession, splitPolygon, mergePolygons, traceRegion, listPhotoStations, listPhotoStationSuggestions, reusePhotoStationCorners, redetectCorners } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { getPreferredTracerId, rememberTracerId } from '@/lib/tracerPreference'
-import { useTheme } from '@/hooks/useTheme'
 import { CornersHint, TraceHint, EditHint } from '@/components/OnboardingIllustrations'
 import { PhotoWarningsBanner } from '@/components/PhotoWarningsBanner'
 import { StepBar } from '@/components/StepBar'
@@ -301,7 +300,6 @@ export default function TracePage() {
   const router = useRouter()
   const params = useParams()
   const searchParams = useSearchParams()
-  const { theme } = useTheme()
   const sessionId = params.id as string
   const captureRequested = searchParams.get('capture') === '1'
   const fromSaveAndNewLoop = searchParams.get('loop') === '1'
@@ -714,7 +712,7 @@ export default function TracePage() {
     : '/trace'
 
   return (
-    <div className="h-[calc(100vh-44px)] flex flex-col w-full">
+    <div className="h-[calc(100dvh-var(--app-header-height))] flex flex-col w-full">
       <StepBar
         steps={steps}
         current={stepIndex}
@@ -733,12 +731,13 @@ export default function TracePage() {
           else if (!singleTracer && traceIndex === 1 && correctedImageUrl) setStep('trace')
         }}
       />
-      <div className="flex-1 flex flex-col md:flex-row min-h-0">
-      {/* left sidebar - controls */}
-      <div className="md:w-[240px] md:flex-shrink-0 bg-surface border-b md:border-b-0 md:border-r border-border overflow-y-auto flex flex-col max-h-[40vh] md:max-h-none">
-        <div className="p-3 space-y-3">
-          <div className="glass rounded-[10px] px-3 py-3">
-            <h3 className="text-[10px] font-semibold text-text-muted uppercase tracking-widest mb-2">
+      <div className="flex min-h-0 flex-1 flex-col-reverse md:flex-row">
+      {/* controls: beside the photo, or under it on a phone. the main action stays
+          in view while the rest scrolls */}
+      <div className="flex max-h-[42%] flex-shrink-0 flex-col border-border bg-surface max-md:border-t md:max-h-none md:w-72 md:border-r">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 scrollbar-thin">
+          <div>
+            <h3 className="mb-2 text-lg font-semibold">
               {step === 'corners' && (traceStatus ? 'Tracing...' : 'Adjust Corners')}
               {step === 'trace' && 'Trace Tools'}
               {step === 'edit' && 'Select Tools'}
@@ -746,21 +745,21 @@ export default function TracePage() {
 
           {step === 'corners' && (
             <div className="space-y-3">
-              <CornersHint />
-              <p className="text-xs text-text-muted">
+              <div className="max-md:hidden"><CornersHint /></div>
+              <p className="text-xs text-text-secondary">
                 Drag the corner handles to match the paper edges.
               </p>
 
               <div>
-                <span className="text-xs text-text-primary tracking-[0.3px]">Paper Size</span>
-                <div className="grid grid-cols-2 gap-0.5 rounded-[10px] glass p-0.5 mt-1.5 w-full">
+                <span className="text-xs text-text-primary">Paper Size</span>
+                <div className="mt-1.5 grid w-full grid-cols-4 gap-0.5 rounded-lg bg-inset p-0.5 md:grid-cols-2">
                   {PAPER_SIZE_OPTIONS.map((option) => (
                     <button
                       key={option.value}
                       onClick={() => handlePaperSizePicked(option.value)}
-                      className={`h-7 px-2 rounded text-xs font-medium whitespace-nowrap ${
+                      className={`h-8 cursor-pointer whitespace-nowrap rounded px-2 text-xs font-medium coarse:h-10 ${
                         paperSize === option.value
-                          ? 'bg-surface text-text-primary shadow-sm'
+                          ? 'bg-surface text-text-primary ring-1 ring-accent'
                           : 'text-text-muted hover:text-text-primary'
                       }`}
                     >
@@ -777,7 +776,7 @@ export default function TracePage() {
                       type="button"
                       onClick={handleRedetectCorners}
                       disabled={processing || cornerOperationBusy || !session?.original_image_path}
-                      className="btn-secondary w-full py-1.5 text-sm inline-flex items-center justify-center gap-1.5"
+                      className="btn-secondary h-10 w-full px-3 text-sm"
                     >
                       {redetectingCorners ? <Loader2 className="w-4 h-4 animate-spin" /> : <RotateCcw className="w-4 h-4" />}
                       {redetectingCorners ? 'Detecting...' : 'Redetect Corners'}
@@ -785,7 +784,7 @@ export default function TracePage() {
                   </div>
 
                   <div className="border-t border-border-subtle pt-3 space-y-2">
-                    <h3 className="text-[10px] font-semibold text-text-muted uppercase tracking-widest">
+                    <h3 className="text-sm font-semibold text-text-primary">
                       Photo Station
                     </h3>
                     <select
@@ -793,7 +792,7 @@ export default function TracePage() {
                       value={activePhotoStationId || ''}
                       onChange={(e) => handleStationSelect(e.target.value)}
                       disabled={processing || cornerOperationBusy || photoStationCount === 0}
-                      className="w-full h-9 px-2 rounded-[8px] bg-elevated border border-border-subtle text-sm text-text-primary focus:outline-none focus:border-accent"
+                      className="w-full h-9 px-2 rounded-lg bg-elevated border border-border-subtle text-sm text-text-primary focus:outline-none focus:border-accent"
                     >
                       <option value="">
                         {photoStationCount > 0 ? 'No station' : stationsLoadFailed ? 'Stations unavailable' : 'No stations saved'}
@@ -813,22 +812,22 @@ export default function TracePage() {
                     </select>
 
                     {reusingStationId && (
-                      <div className="flex items-center gap-2 text-xs text-text-muted">
-                        <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-500" />
+                      <div className="flex items-center gap-2 text-xs text-text-secondary">
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-accent" />
                         <span>Reusing station...</span>
                       </div>
                     )}
 
                     {stationsLoadFailed && (
                       <div role="alert" className="space-y-2">
-                        <p className={cn("text-xs leading-snug", theme === 'dark' ? 'text-amber-300' : 'text-amber-600')}>
+                        <p className="text-xs leading-snug text-warning">
                           Photo stations could not be loaded.
                         </p>
                         <button
                           type="button"
                           onClick={reloadStations}
                           disabled={processing || cornerOperationBusy}
-                          className="btn-secondary w-full py-1.5 text-sm inline-flex items-center justify-center"
+                          className="btn-secondary h-10 w-full px-3 text-sm"
                         >
                           Retry
                         </button>
@@ -836,7 +835,7 @@ export default function TracePage() {
                     )}
 
                     {photoStationCount === 0 && !stationsLoadFailed && (
-                      <p className="text-xs text-text-muted">
+                      <p className="text-xs text-text-secondary">
                         Confirm the first setup, then save it for repeated phone photos.
                       </p>
                     )}
@@ -846,8 +845,8 @@ export default function TracePage() {
                       "text-xs leading-snug",
                       !stationNotice && 'sr-only',
                       stationNoticeTone === 'success'
-                        ? theme === 'dark' ? 'text-green-400' : 'text-green-700'
-                        : theme === 'dark' ? 'text-amber-300' : 'text-amber-600',
+                        ? 'text-success'
+                        : 'text-warning',
                     )}>
                       {stationNotice}
                     </p>
@@ -857,13 +856,13 @@ export default function TracePage() {
                         type="checkbox"
                         checked={saveAsStation}
                         onChange={(e) => setSaveAsStation(e.target.checked)}
-                        className="w-4 h-4 rounded border-border-subtle bg-elevated accent-sky-500"
+                        className="w-4 h-4 rounded border-border-subtle bg-elevated accent-accent"
                       />
                       Save Station
                     </label>
                     {saveAsStation && (
                       <div>
-                        <label className="text-xs text-text-primary tracking-[0.3px]" htmlFor="photo-station-name">
+                        <label className="text-xs text-text-primary" htmlFor="photo-station-name">
                           Station name
                         </label>
                         <input
@@ -883,13 +882,13 @@ export default function TracePage() {
 
           {step === 'trace' && (
             <div className="space-y-3">
-              <TraceHint />
+              <div className="max-md:hidden"><TraceHint /></div>
               {tracers.length > 1 && (
                 <div className="relative" ref={methodRef}>
-                  <span className="text-xs text-text-primary tracking-[0.3px]">Tracer</span>
+                  <span className="text-xs text-text-primary">Tracer</span>
                   <button
                     onClick={() => setMethodOpen(p => !p)}
-                    className="w-full mt-1.5 px-3 py-1.5 rounded-[10px] glass text-xs font-medium text-text-primary flex items-center justify-between cursor-pointer"
+                    className="w-full mt-1.5 px-3 py-1.5 rounded-lg panel text-xs font-medium text-text-primary flex items-center justify-between cursor-pointer"
                   >
                     <span>
                       {provider === 'manual'
@@ -899,7 +898,7 @@ export default function TracePage() {
                     <ChevronDown className={`w-3 h-3 text-text-muted transition-transform ${methodOpen ? 'rotate-180' : ''}`} />
                   </button>
                   {methodOpen && (
-                    <div className="absolute left-0 right-0 mt-1 bg-surface border border-border rounded-lg py-1 z-30 shadow-xl">
+                    <div className="absolute left-0 right-0 mt-1 bg-surface border border-border rounded-lg py-1 z-30 shadow-pop">
                       {tracers.map(t => {
                         const active = provider !== 'manual' && selectedTracer === t.id
                         return (
@@ -912,7 +911,7 @@ export default function TracePage() {
                               setMethodOpen(false)
                             }}
                             className={`w-full text-left px-3 py-1.5 text-xs transition-colors cursor-pointer flex items-center gap-2 ${
-                              active ? 'text-accent' : 'text-text-secondary hover:bg-glass-hover hover:text-text-primary'
+                              active ? 'text-accent' : 'text-text-secondary hover:bg-hover hover:text-text-primary'
                             }`}
                           >
                             {active ? <Check className="w-3 h-3" /> : <span className="w-3" />}
@@ -929,7 +928,7 @@ export default function TracePage() {
                 <>
                   {selectedTracer === 'gemini' && !hasEnvKey && (
                     <div>
-                      <span className="text-xs text-text-primary tracking-[0.3px]">API Key</span>
+                      <span className="text-xs text-text-primary">API Key</span>
                       <input
                         type="password"
                         value={apiKey}
@@ -944,11 +943,11 @@ export default function TracePage() {
                   )}
 
                   {selectedTracer === 'gemini' && tracers.length > 1 && (
-                    <div className="glass rounded-[10px] overflow-hidden">
+                    <div className="panel rounded-lg overflow-hidden">
                       <button
                         type="button"
                         onClick={() => setShowPrompt(!showPrompt)}
-                        className="w-full flex items-center justify-between px-3 py-1.5 text-xs text-text-secondary hover:bg-glass-hover transition-colors"
+                        className="w-full flex items-center justify-between px-3 py-1.5 text-xs text-text-secondary hover:bg-hover transition-colors"
                       >
                         <span>What we send to the model</span>
                         {showPrompt ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
@@ -962,8 +961,8 @@ export default function TracePage() {
                   )}
 
                   {traceStatus && (
-                    <div className="flex items-center gap-2 text-xs text-text-muted">
-                      <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-500" />
+                    <div className="flex items-center gap-2 text-xs text-text-secondary">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-accent" />
                       <span>{traceStatus}</span>
                     </div>
                   )}
@@ -971,7 +970,7 @@ export default function TracePage() {
                   {selectedTracer === 'gemini' && tracers.length > 1 && !processing && (
                     <button
                       onClick={() => setProvider('manual')}
-                      className="text-xs text-accent/70 hover:text-accent underline underline-offset-2 decoration-accent/30 hover:decoration-accent transition-colors cursor-pointer"
+                      className="cursor-pointer text-xs text-accent underline underline-offset-2"
                     >
                       Upload a mask manually
                     </button>
@@ -987,7 +986,7 @@ export default function TracePage() {
                     </p>
                     <button
                       onClick={handleDownloadImage}
-                      className="btn-secondary w-full py-1.5 text-sm inline-flex items-center justify-center gap-1.5"
+                      className="btn-secondary h-10 w-full px-3 text-sm"
                     >
                       <Download className="w-3.5 h-3.5" />
                       Download Image
@@ -1006,14 +1005,14 @@ export default function TracePage() {
                         onClick={handleCopyPrompt}
                         className="absolute top-1.5 right-1.5 p-1 bg-elevated rounded border border-border-subtle hover:bg-border-subtle transition-colors"
                       >
-                        {copied ? <Check className="w-3.5 h-3.5 text-green-500" /> : <Copy className="w-3.5 h-3.5" />}
+                        {copied ? <Check className="w-3.5 h-3.5 text-success" /> : <Copy className="w-3.5 h-3.5" />}
                       </button>
                     </div>
                   </div>
 
                   <div>
                     <p className="text-xs text-text-secondary mb-1.5">
-                      3. Upload to <a href="https://gemini.google.com" target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:underline">gemini.google.com</a>, then upload the mask:
+                      3. Upload to <a href="https://gemini.google.com" target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">gemini.google.com</a>, then upload the mask:
                     </p>
                     <input
                       ref={maskInputRef}
@@ -1033,9 +1032,9 @@ export default function TracePage() {
 
           {step === 'edit' && (
             <div className="space-y-3">
-              <EditHint />
+              <div className="max-md:hidden"><EditHint /></div>
               <div className="flex items-center justify-between gap-2">
-                <p className="min-w-0 text-xs text-text-muted">
+                <p className="min-w-0 text-xs text-text-secondary">
                   {polygons.length === 0
                     ? 'No tools were detected. Box or draw them on the photo.'
                     : includedPolygons.size === 0
@@ -1047,14 +1046,14 @@ export default function TracePage() {
                     <button
                       type="button"
                       onClick={() => setIncludedPolygons(new Set(polygons.map((p) => p.id)))}
-                      className="rounded border border-border-subtle px-2 py-0.5 text-[11px] font-medium text-text-secondary hover:bg-elevated hover:text-text-primary transition-colors"
+                      className="btn-secondary h-8 px-2.5 text-xs"
                     >
                       All
                     </button>
                     <button
                       type="button"
                       onClick={() => setIncludedPolygons(new Set())}
-                      className="rounded border border-border-subtle px-2 py-0.5 text-[11px] font-medium text-text-secondary hover:bg-elevated hover:text-text-primary transition-colors"
+                      className="btn-secondary h-8 px-2.5 text-xs"
                     >
                       None
                     </button>
@@ -1075,18 +1074,18 @@ export default function TracePage() {
                           else next.add(p.id)
                           setIncludedPolygons(next)
                         }}
-                        className={`flex items-center gap-2 px-2 py-1 rounded cursor-pointer transition-colors ${
+                        className={`flex min-h-8 items-center gap-2 rounded px-2 cursor-pointer transition-colors coarse:min-h-11 ${
                           isIncluded
-                            ? 'bg-accent-muted text-accent'
+                            ? 'bg-accent-muted font-medium text-text-primary'
                             : hoveredPolygon === p.id
                               ? 'bg-elevated text-text-primary'
-                              : 'text-text-muted hover:bg-elevated hover:text-text-secondary'
+                              : 'text-text-secondary hover:bg-elevated hover:text-text-primary'
                           }`}
                         >
-                        <div className={`w-3.5 h-3.5 rounded-sm border flex items-center justify-center flex-shrink-0 transition-colors ${
-                          isIncluded ? 'bg-accent border-accent' : 'border-border-subtle'
+                        <div className={`h-4 w-4 rounded-sm border-2 flex items-center justify-center flex-shrink-0 transition-colors ${
+                          isIncluded ? 'bg-accent border-accent' : 'border-text-muted'
                         }`}>
-                          {isIncluded && <Check className="w-2.5 h-2.5 text-white" />}
+                          {isIncluded && <Check className="h-3 w-3 text-on-accent" />}
                         </div>
                         {editingPolygonLabelId === p.id ? (
                           <input
@@ -1115,9 +1114,9 @@ export default function TracePage() {
                             e.stopPropagation()
                             setEditingPolygonLabelId(p.id)
                           }}
-                          className="w-5 h-5 rounded flex items-center justify-center text-text-muted hover:text-text-primary hover:bg-elevated transition-colors"
+                          className="flex h-7 w-7 items-center justify-center rounded text-text-muted transition-colors hover:bg-elevated hover:text-text-primary coarse:h-11 coarse:w-11"
                         >
-                          <Pencil className="w-3 h-3" />
+                          <Pencil className="h-3.5 w-3.5" />
                         </button>
                       </div>
                     )
@@ -1129,8 +1128,8 @@ export default function TracePage() {
           </div>
 
           {step === 'edit' && maskUrl && (
-            <div className="glass rounded-[10px] px-3 py-3">
-              <h3 className="text-[10px] font-semibold text-text-muted uppercase tracking-widest mb-2">Mask</h3>
+            <div>
+              <h3 className="mb-2 text-sm font-semibold">Mask</h3>
               <img
                 src={`${getImageUrl(maskUrl)}?v=${maskVersion}`}
                 alt="Generated mask"
@@ -1149,12 +1148,12 @@ export default function TracePage() {
           {error && <Alert variant="error">{error}</Alert>}
         </div>
 
-        <div className="p-3 md:mt-auto space-y-2">
+        <div className="flex flex-shrink-0 gap-2 border-t border-border p-3 md:flex-col">
           {step === 'corners' && (
             <button
               onClick={handleCornersSubmit}
               disabled={corners.length !== 4 || processing || cornerOperationBusy}
-              className="btn-primary w-full py-2 text-sm inline-flex items-center justify-center gap-1.5"
+              className="btn-primary h-11 w-full px-3 text-sm"
             >
               {processing && <Loader2 className="w-4 h-4 animate-spin" />}
               {traceStatus || (processing ? 'Processing...' : 'Continue')}
@@ -1165,7 +1164,7 @@ export default function TracePage() {
             <button
               onClick={() => handleTrace()}
               disabled={(selectedTracer === 'gemini' && !hasEnvKey && !apiKey.trim()) || processing}
-              className="btn-primary w-full py-2 text-sm inline-flex items-center justify-center gap-1.5"
+              className="btn-primary h-11 w-full px-3 text-sm"
             >
               {processing && <Loader2 className="w-4 h-4 animate-spin" />}
               {processing ? 'Tracing...' : 'Trace Tools'}
@@ -1176,7 +1175,7 @@ export default function TracePage() {
             <button
               onClick={() => maskInputRef.current?.click()}
               disabled={processing}
-              className="btn-primary w-full py-2 text-sm inline-flex items-center justify-center gap-1.5"
+              className="btn-primary h-11 w-full px-3 text-sm"
             >
               {processing ? (
                 <>
@@ -1197,7 +1196,7 @@ export default function TracePage() {
               <button
                 onClick={() => handleSaveToLibrary()}
                 disabled={includedPolygons.size === 0 || saving}
-                className="btn-primary w-full py-2 text-sm inline-flex items-center justify-center gap-1.5"
+                className="btn-primary h-11 w-full px-3 text-sm"
               >
                 {saving && <Loader2 className="w-4 h-4 animate-spin" />}
                 {saving ? 'Saving...' : includedPolygons.size === 0 ? 'Select tools to save' : `Save ${includedPolygons.size} tool${includedPolygons.size === 1 ? '' : 's'}`}
@@ -1206,7 +1205,7 @@ export default function TracePage() {
                 <button
                   onClick={() => handleSaveToLibrary(saveAndNewPath)}
                   disabled={includedPolygons.size === 0 || saving}
-                  className="btn-secondary w-full py-2 text-sm inline-flex items-center justify-center gap-1.5"
+                  className="btn-secondary h-11 w-full px-3 text-sm"
                 >
                   {saving && <Loader2 className="w-4 h-4 animate-spin" />}
                   {saving ? 'Saving...' : 'Save and New'}
@@ -1215,7 +1214,7 @@ export default function TracePage() {
               <button
                 onClick={() => setStep('trace')}
                 title="Run the tracer on the whole photo again. This replaces every outline; to add one missed object, use the box or pen tool above the photo."
-                className="btn-secondary w-full py-1.5 text-sm inline-flex items-center justify-center"
+                className="btn-secondary h-10 w-full px-3 text-sm"
               >
                 Re-trace all
               </button>

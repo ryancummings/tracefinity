@@ -51,17 +51,17 @@ export function AccountMenu() {
   return (
     <div ref={ref} className="relative">
       <IconButton onClick={() => setOpen(!open)} title="Account">
-        <User className="w-4 h-4" />
+        <User className="h-5 w-5" />
       </IconButton>
       {open && (
-        <div className="absolute right-0 top-full mt-1.5 w-56 glass rounded-[10px] shadow-xl z-50 p-2">
+        <div className="absolute right-0 top-full mt-1.5 w-56 panel rounded-xl text-text-primary shadow-pop z-50 p-2">
           <div className="px-2 py-1.5 text-xs text-text-muted truncate border-b border-border mb-1">
             {account?.email ?? '…'}
           </div>
           <Link
             href="/account"
             onClick={() => setOpen(false)}
-            className="flex items-center gap-2 px-2 py-1.5 text-xs text-text-primary rounded-[7px] hover:bg-glass-hover"
+            className="flex items-center gap-2 px-2 py-1.5 text-xs text-text-primary rounded hover:bg-hover"
           >
             <Settings2 className="w-3.5 h-3.5" /> Account settings
           </Link>
@@ -69,14 +69,14 @@ export function AccountMenu() {
             <Link
               href="/admin/users"
               onClick={() => setOpen(false)}
-              className="flex items-center gap-2 px-2 py-1.5 text-xs text-text-primary rounded-[7px] hover:bg-glass-hover"
+              className="flex items-center gap-2 px-2 py-1.5 text-xs text-text-primary rounded hover:bg-hover"
             >
               <Users className="w-3.5 h-3.5" /> Manage users
             </Link>
           )}
           <button
             onClick={handleLogout}
-            className="w-full flex items-center gap-2 px-2 py-1.5 text-xs text-text-primary rounded-[7px] hover:bg-glass-hover cursor-pointer"
+            className="w-full flex items-center gap-2 px-2 py-1.5 text-xs text-text-primary rounded hover:bg-hover cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" /> Log out
           </button>

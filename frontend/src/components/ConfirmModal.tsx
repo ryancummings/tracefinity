@@ -47,25 +47,25 @@ export function ConfirmModal({
   return (
     <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-50 flex items-center justify-center">
       <div
-        className="absolute inset-0 bg-black/50 backdrop-blur-sm"
+        className="absolute inset-0 bg-black/60"
         onClick={onCancel}
       />
-      <div className="relative glass rounded-[10px] shadow-xl max-w-md w-full mx-4 p-6">
+      <div className="relative panel rounded-lg shadow-pop max-w-md w-full mx-4 p-6">
         <div className="flex items-start gap-4">
           {variant === 'danger' && (
-            <div className="flex-shrink-0 w-10 h-10 rounded-full bg-red-900/30 flex items-center justify-center">
-              <AlertTriangle className="w-5 h-5 text-red-400" />
+            <div className="flex-shrink-0 w-10 h-10 rounded-full bg-danger-soft flex items-center justify-center">
+              <AlertTriangle className="w-5 h-5 text-danger" />
             </div>
           )}
           <div className="flex-1">
-            <h3 className="text-lg font-medium text-text-primary">{title}</h3>
+            <h3 className="text-lg font-semibold text-text-primary">{title}</h3>
             <p className="mt-2 text-sm text-text-secondary">{message}</p>
           </div>
         </div>
         <div className="mt-6 flex justify-end gap-3">
           <button
             onClick={onCancel}
-            className="px-4 py-2 text-sm text-text-secondary hover:bg-elevated rounded-[10px] transition-colors cursor-pointer"
+            className="btn-secondary h-10 px-4 text-sm"
           >
             {cancelText}
           </button>
@@ -73,10 +73,10 @@ export function ConfirmModal({
             ref={confirmRef}
             onClick={onConfirm}
             data-delete-shortcut={variant === 'danger' ? '' : undefined}
-            className={`px-4 py-2 text-sm text-white rounded-[10px] transition-colors cursor-pointer ${
+            className={`h-10 rounded px-4 text-sm font-semibold transition-colors cursor-pointer ${
               variant === 'danger'
-                ? 'bg-red-600 hover:bg-red-700'
-                : 'bg-accent hover:bg-accent-hover'
+                ? 'bg-danger-solid text-white hover:bg-danger-solid-hover'
+                : 'bg-accent text-on-accent hover:bg-accent-hover'
             }`}
           >
             {confirmText}

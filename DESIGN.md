@@ -3,7 +3,8 @@
 [CONSTITUTION.md](CONSTITUTION.md) defines what product Tracefinity should be.
 [CONTRIBUTING.md](CONTRIBUTING.md) explains how to propose and submit changes.
 This document records the engineering decisions that should survive individual
-implementations.
+implementations. The look and layout of the interface are described in
+[docs/visual-design.md](docs/visual-design.md).
 
 ## Coordinate systems
 

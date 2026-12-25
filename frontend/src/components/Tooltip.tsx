@@ -34,10 +34,10 @@ export function Tooltip({ content, shortcut, children, side = 'bottom', delay = 
       {children}
       {visible && (
         <div className={`absolute ${posClass} left-1/2 -translate-x-1/2 z-50 pointer-events-none`}>
-          <div className="glass-toolbar px-2 py-1 text-[11px] text-text-secondary whitespace-nowrap flex items-center gap-1.5">
+          <div className="toolbar px-2 py-1 text-2xs text-text-secondary whitespace-nowrap flex items-center gap-1.5">
             <span>{content}</span>
             {shortcut && (
-              <kbd className="text-[10px] text-text-muted bg-elevated px-1 py-0.5 rounded">{shortcut}</kbd>
+              <kbd className="text-2xs text-text-muted bg-elevated px-1 py-0.5 rounded">{shortcut}</kbd>
             )}
           </div>
         </div>

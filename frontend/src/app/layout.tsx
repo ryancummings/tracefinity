@@ -29,7 +29,7 @@ export default function RootLayout({
     return () => window.removeEventListener('keydown', activateFocusedDeleteButton, true)
   }, [])
 
-  const isFullBleed = pathname === '/trace' || /^\/(trace|tools|bins|stations)\//.test(pathname)
+  const isFullBleed = pathname === '/trace' || /^\/(trace|tools|bins|stations)\/|\/sketch\//.test(pathname)
 
   return (
     <html lang="en">
@@ -41,16 +41,16 @@ export default function RootLayout({
       <body className="bg-base text-text-primary min-h-screen">
         <QueryClientProvider client={queryClient}>
           <AuthGate>
-            <header className="h-11 bg-surface/80 backdrop-blur-md border-b border-border sticky top-0 z-50">
-              <div className="h-full px-4 flex items-center justify-between">
-                <Link href="/" className="flex items-center gap-2 text-sm font-bold tracking-tight text-text-primary hover:opacity-80 flex-shrink-0">
-                  <img src="/favicon.svg" alt="" className="w-6 h-6 rounded-[3px]" />
+            <header className="app-header sticky top-0 z-50 h-header bg-header text-header-text">
+              <div className="flex h-full items-center justify-between px-4">
+                <Link href="/" className="flex flex-shrink-0 items-center gap-2.5 rounded text-lg font-bold">
+                  <img src="/favicon.svg" alt="" className="h-7 w-7" />
                   Tracefinity
                 </Link>
                 <div className="flex items-center gap-0.5">
                   <ThemeToggle />
                   <IconButton onClick={() => setShowHelp(true)} title="How it works">
-                    <HelpCircle className="w-4 h-4" />
+                    <HelpCircle className="h-5 w-5" />
                   </IconButton>
                   <SettingsPopover />
                   <div id="account-slot">
@@ -59,7 +59,7 @@ export default function RootLayout({
                 </div>
               </div>
             </header>
-            <main className={isFullBleed ? '' : 'px-4 py-4'}>
+            <main className={isFullBleed ? '' : 'px-4 py-4 sm:px-6'}>
               <ErrorBoundary>
                 {children}
               </ErrorBoundary>

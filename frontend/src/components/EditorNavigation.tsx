@@ -1,19 +1,21 @@
 'use client'
 
+import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { ArrowLeft, Check, Loader2, TriangleAlert } from 'lucide-react'
 
 interface Props {
   href: string
   label: string
-  compact?: boolean
   pending: boolean
   saving: boolean
   saved: boolean
   error: Error | null
+  // usually the breadcrumb
+  children?: ReactNode
 }
 
-export function EditorNavigation({ href, label, compact = false, pending, saving, saved, error }: Props) {
+export function EditorNavigation({ href, label, pending, saving, saved, error, children }: Props) {
   const status = error && !pending && !saving
     ? 'Not saved'
     : pending || saving
@@ -22,20 +24,23 @@ export function EditorNavigation({ href, label, compact = false, pending, saving
         ? 'Saved'
         : null
 
+  const failed = status === 'Not saved'
+
   return (
-    <div className={`flex min-w-0 ${compact ? 'flex-col items-start gap-0.5' : 'items-center justify-between gap-2'}`}>
-      <Link
-        href={href}
-        className="inline-flex max-w-full items-center gap-1.5 rounded-[7px] px-2 py-1 text-[11px] font-medium text-text-secondary hover:bg-glass-hover hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
-      >
-        <ArrowLeft className="w-3.5 h-3.5 flex-shrink-0" />
-        <span className="truncate">{label}</span>
+    <div className="flex min-w-0 flex-1 items-center gap-1">
+      <Link href={href} title={label} aria-label={label} className="btn-icon touch-target">
+        <ArrowLeft className="h-4 w-4" />
       </Link>
+      {children}
       {status && (
-        <span role="status" aria-live="polite" className={`inline-flex items-center gap-1 text-[11px] text-text-secondary flex-shrink-0 ${compact ? 'self-start pl-2' : ''}`}>
-          {error && !pending && !saving ? <TriangleAlert className="w-3.5 h-3.5 text-red-400" />
-            : pending || saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              : <Check className="w-3.5 h-3.5 text-green-400" />}
+        <span
+          role="status"
+          aria-live="polite"
+          className={`ml-2 inline-flex flex-shrink-0 items-center gap-1 text-2xs ${failed ? 'font-semibold text-danger' : 'text-text-muted'}`}
+        >
+          {failed ? <TriangleAlert className="h-3.5 w-3.5" />
+            : pending || saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              : <Check className="h-3.5 w-3.5 text-success" />}
           {status}
         </span>
       )}

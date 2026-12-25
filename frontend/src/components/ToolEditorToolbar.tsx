@@ -7,6 +7,7 @@ import type { CutoutShape, FingerHole } from '@/types'
 import { ERASER_MAX, ERASER_MIN, SNAP_GRID_MIN, SNAP_GRID_MAX, OUTLINE_SIZE_MIN, OUTLINE_SIZE_MAX, OUTLINE_SCALE_MIN, OUTLINE_SCALE_MAX } from '@/lib/constants'
 import { NumericInput } from '@/components/NumericInput'
 import { getCutoutDefaults } from '@/lib/settings'
+import { sliderFill } from '@/lib/utils'
 
 function savedCutoutSize(shape: CutoutShape): string {
   const size = getCutoutDefaults(shape)
@@ -26,7 +27,7 @@ interface SizeFieldsProps {
   scaleAll: (factor: number) => void
 }
 
-const sizeInput = 'w-12 px-1 py-1 bg-elevated border border-border-subtle rounded-[6px] text-text-primary text-[10px] text-center outline-none focus:border-accent disabled:opacity-30 disabled:cursor-not-allowed'
+const sizeInput = 'field h-8 w-14 flex-shrink-0 px-1 text-center text-xs tabular-nums disabled:opacity-30 disabled:cursor-not-allowed'
 
 // the fields scale on Enter only. a drag snapshots the outline on mousedown,
 // before the blur that mousedown causes, so a scale committed on blur would
@@ -44,7 +45,7 @@ function SizeFields({ width, height, scaleAll }: SizeFieldsProps) {
 
   // min and max widen to the current reading so Enter never clamps it
   return (
-    <div className="flex items-center gap-1 text-[10px] text-text-muted">
+    <div className="flex flex-shrink-0 items-center gap-1 text-xs text-text-secondary">
       <span>Size</span>
       <NumericInput
         value={shownWidth}
@@ -156,13 +157,13 @@ export function ToolEditorToolbar({
   const eraseUnavailable = previewSmoothed || eraseDisabled
   return (
     <>
-      <div className="flex flex-wrap items-center justify-center gap-2">
+      <div className="flex items-center gap-1.5 lg:flex-wrap">
         {/* mode selector */}
-        <div className="flex rounded-[7px] p-0.5">
+        <div className="flex flex-shrink-0">
           <button
             onClick={() => setEditMode('select')}
-            className={`px-2.5 py-1 rounded-[7px] text-[11px] font-medium flex items-center gap-1.5 transition-colors ${
-              editMode === 'select' ? 'bg-accent-muted text-accent' : 'hover:bg-border/50 text-text-secondary'
+            className={`flex min-h-8 flex-shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded px-2.5 text-xs font-medium coarse:min-h-11 transition-colors ${
+              editMode === 'select' ? 'bg-accent-muted text-accent' : 'hover:bg-hover text-text-secondary'
             }`}
             title="Select and drag vertices / cutouts"
           >
@@ -171,8 +172,8 @@ export function ToolEditorToolbar({
           </button>
           <button
             onClick={() => setEditMode('add-vertex')}
-            className={`px-2.5 py-1 rounded-[7px] text-[11px] font-medium flex items-center gap-1.5 transition-colors ${
-              previewSmoothed ? 'opacity-30 cursor-not-allowed text-text-muted' : editMode === 'add-vertex' ? 'bg-accent-muted text-accent' : 'hover:bg-border/50 text-text-secondary'
+            className={`flex min-h-8 flex-shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded px-2.5 text-xs font-medium coarse:min-h-11 transition-colors ${
+              previewSmoothed ? 'opacity-30 cursor-not-allowed text-text-muted' : editMode === 'add-vertex' ? 'bg-accent-muted text-accent' : 'hover:bg-hover text-text-secondary'
             }`}
             title={previewSmoothed ? 'Switch to Accurate view to add points' : 'Add vertex on edge'}
             disabled={previewSmoothed}
@@ -183,8 +184,8 @@ export function ToolEditorToolbar({
           <button
             onClick={() => setEditMode('delete-vertex')}
             data-delete-shortcut
-            className={`px-2.5 py-1 rounded-[7px] text-[11px] font-medium flex items-center gap-1.5 transition-colors ${
-              previewSmoothed || displayPointsCount <= 3 ? 'opacity-30 cursor-not-allowed text-text-muted' : editMode === 'delete-vertex' ? 'bg-accent-muted text-accent' : 'hover:bg-border/50 text-text-secondary'
+            className={`flex min-h-8 flex-shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded px-2.5 text-xs font-medium coarse:min-h-11 transition-colors ${
+              previewSmoothed || displayPointsCount <= 3 ? 'opacity-30 cursor-not-allowed text-text-muted' : editMode === 'delete-vertex' ? 'bg-accent-muted text-accent' : 'hover:bg-hover text-text-secondary'
             }`}
             title={previewSmoothed ? 'Switch to Accurate view to remove points' : 'Delete vertex'}
             disabled={previewSmoothed || displayPointsCount <= 3}
@@ -194,8 +195,8 @@ export function ToolEditorToolbar({
           </button>
           <button
             onClick={() => setEditMode('erase')}
-            className={`px-2.5 py-1 rounded-[7px] text-[11px] font-medium flex items-center gap-1.5 transition-colors ${
-              eraseUnavailable ? 'opacity-30 cursor-not-allowed text-text-muted' : editMode === 'erase' ? 'bg-accent-muted text-accent' : 'hover:bg-border/50 text-text-secondary'
+            className={`flex min-h-8 flex-shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded px-2.5 text-xs font-medium coarse:min-h-11 transition-colors ${
+              eraseUnavailable ? 'opacity-30 cursor-not-allowed text-text-muted' : editMode === 'erase' ? 'bg-accent-muted text-accent' : 'hover:bg-hover text-text-secondary'
             }`}
             title={previewSmoothed ? 'Switch to Accurate view to erase points'
               : eraseDisabled ? 'Turn off Mirror to erase points'
@@ -207,7 +208,7 @@ export function ToolEditorToolbar({
             Erase
           </button>
           {editMode === 'erase' && !eraseUnavailable && (
-            <label className="px-1.5 flex items-center gap-1.5 text-[11px] text-text-muted">
+            <label className="px-1.5 flex items-center gap-1.5 text-2xs text-text-muted">
               Brush
               <input
                 type="range"
@@ -215,7 +216,8 @@ export function ToolEditorToolbar({
                 max={ERASER_MAX}
                 value={eraserSize}
                 onChange={e => setEraserSize(Number(e.target.value))}
-                className="w-16 h-1 accent-accent"
+                className="w-20"
+                style={sliderFill(eraserSize, ERASER_MIN, ERASER_MAX)}
                 aria-label="Eraser size"
               />
             </label>
@@ -223,8 +225,8 @@ export function ToolEditorToolbar({
           <div className="relative">
             <button
               onClick={() => setCutoutOpen(prev => !prev)}
-              className={`px-2.5 py-1 rounded-[7px] text-[11px] font-medium flex items-center gap-1.5 transition-colors ${
-                isCutoutMode ? 'bg-accent-muted text-accent' : 'hover:bg-border/50 text-text-secondary'
+              className={`flex min-h-8 flex-shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded px-2.5 text-xs font-medium coarse:min-h-11 transition-colors ${
+                isCutoutMode ? 'bg-accent-muted text-accent' : 'hover:bg-hover text-text-secondary'
               }`}
             >
               {cutoutModeIcon}
@@ -233,8 +235,8 @@ export function ToolEditorToolbar({
             </button>
             {cutoutOpen && (
               <>
-                <div className="fixed inset-0 z-10" onClick={() => setCutoutOpen(false)} />
-                <div className="absolute top-full left-0 mt-1 bg-elevated border border-border rounded-lg shadow-lg z-20 py-1 min-w-[210px]">
+                <div className="fixed inset-0 z-30" onClick={() => setCutoutOpen(false)} />
+                <div className="absolute top-full left-0 z-40 mt-1 min-w-[230px] rounded-lg border border-border-subtle bg-surface py-1 shadow-pop max-lg:fixed max-lg:inset-x-3 max-lg:bottom-3 max-lg:top-auto">
                   {([
                     { mode: 'finger-hole' as EditMode, icon: <Fingerprint className="w-4 h-4" />, label: 'Finger scoop', size: savedCutoutSize('scoop') },
                     { mode: 'circle' as EditMode, icon: <Circle className="w-4 h-4" />, label: 'Circle (sphere)', size: savedCutoutSize('circle') },
@@ -246,7 +248,7 @@ export function ToolEditorToolbar({
                     <button
                       key={item.mode}
                       onClick={() => { setEditMode(item.mode); setCutoutOpen(false) }}
-                      className={`w-full flex items-center gap-2.5 px-3 py-2 text-sm text-left hover:bg-border ${
+                      className={`w-full flex items-center gap-2.5 px-3 py-2 text-sm text-left hover:bg-hover ${
                         editMode === item.mode ? 'text-accent' : 'text-text-primary'
                       }`}
                     >
@@ -262,8 +264,8 @@ export function ToolEditorToolbar({
           {hasInteriorRings && (
             <button
               onClick={() => setEditMode('fill-ring')}
-              className={`px-2.5 py-1 rounded-[7px] text-[11px] font-medium flex items-center gap-1.5 transition-colors ${
-                editMode === 'fill-ring' ? 'bg-accent-muted text-accent' : 'hover:bg-border/50 text-text-secondary'
+              className={`flex min-h-8 flex-shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded px-2.5 text-xs font-medium coarse:min-h-11 transition-colors ${
+                editMode === 'fill-ring' ? 'bg-accent-muted text-accent' : 'hover:bg-hover text-text-secondary'
               }`}
               title="Fill in interior holes"
             >
@@ -273,46 +275,46 @@ export function ToolEditorToolbar({
           )}
         </div>
 
-        <div className="h-4 w-px bg-border-subtle mx-0.5" />
+        <div className="mx-0.5 h-5 w-px flex-shrink-0 bg-border-subtle" />
 
         {/* utility actions */}
-        <div className="flex items-center gap-0.5 text-text-muted">
+        <div className="flex flex-shrink-0 items-center">
           <button
             onClick={() => rotateAll(-90)}
-            className="p-1 rounded-[7px] hover:bg-border/50 hover:text-text-secondary"
+            className="cursor-pointer rounded p-2 text-text-secondary hover:bg-hover hover:text-text-primary coarse:p-3"
             title="Rotate 90 counter-clockwise"
           >
-            <RotateCcw className="w-3.5 h-3.5" />
+            <RotateCcw className="w-4 h-4" />
           </button>
           <button
             onClick={() => rotateAll(90)}
-            className="p-1 rounded-[7px] hover:bg-border/50 hover:text-text-secondary"
+            className="cursor-pointer rounded p-2 text-text-secondary hover:bg-hover hover:text-text-primary coarse:p-3"
             title="Rotate 90 clockwise"
           >
-            <RotateCw className="w-3.5 h-3.5" />
+            <RotateCw className="w-4 h-4" />
           </button>
           <button
             onClick={() => flipAll('horizontal')}
-            className="p-1 rounded-[7px] hover:bg-border/50 hover:text-text-secondary"
+            className="cursor-pointer rounded p-2 text-text-secondary hover:bg-hover hover:text-text-primary coarse:p-3"
             title="Flip horizontally"
           >
-            <FlipHorizontal2 className="w-3.5 h-3.5" />
+            <FlipHorizontal2 className="w-4 h-4" />
           </button>
           <button
             onClick={() => flipAll('vertical')}
-            className="p-1 rounded-[7px] hover:bg-border/50 hover:text-text-secondary"
+            className="cursor-pointer rounded p-2 text-text-secondary hover:bg-hover hover:text-text-primary coarse:p-3"
             title="Flip vertically"
           >
-            <FlipVertical2 className="w-3.5 h-3.5" />
+            <FlipVertical2 className="w-4 h-4" />
           </button>
           {onAutoRotate && (
             <button
               onClick={onAutoRotate}
               disabled={autoRotating}
-              className="px-2 py-1 rounded-[7px] text-[11px] flex items-center gap-1 transition-colors hover:bg-border/50 text-text-secondary disabled:opacity-40 disabled:cursor-wait"
+              className="flex min-h-8 flex-shrink-0 cursor-pointer items-center gap-1 rounded px-2 text-xs font-medium coarse:min-h-11 transition-colors hover:bg-hover text-text-secondary disabled:opacity-40 disabled:cursor-wait"
               title="Auto-rotate to minimise bounding box"
             >
-              <Locate className="w-3.5 h-3.5" />
+              <Locate className="w-4 h-4" />
               Auto
             </button>
           )}
@@ -320,16 +322,16 @@ export function ToolEditorToolbar({
 
         <SizeFields width={outlineSize.width} height={outlineSize.height} scaleAll={scaleAll} />
 
-        <div className="h-4 w-px bg-border-subtle mx-0.5" />
+        <div className="mx-0.5 h-5 w-px flex-shrink-0 bg-border-subtle" />
 
         <button
           onClick={() => setSnapEnabled(!snapEnabled)}
-          className={`px-2 py-1 rounded-[7px] text-[11px] flex items-center gap-1 transition-colors ${
-            snapEnabled ? 'bg-accent-muted text-accent' : 'hover:bg-border/50 text-text-secondary'
+          className={`flex min-h-8 flex-shrink-0 cursor-pointer items-center gap-1 rounded px-2 text-xs font-medium coarse:min-h-11 transition-colors ${
+            snapEnabled ? 'bg-accent-muted text-accent' : 'hover:bg-hover text-text-secondary'
           }`}
           title={`Snap to ${snapGrid}mm grid${snapEnabled ? ' (on)' : ' (off)'}`}
         >
-          <Magnet className="w-3.5 h-3.5" />
+          <Magnet className="w-4 h-4" />
           Snap
         </button>
         {snapEnabled && (
@@ -340,63 +342,63 @@ export function ToolEditorToolbar({
             max={SNAP_GRID_MAX}
             step={0.5}
             title="Snap distance (mm) — how far apart the snap grid points are"
-            className="w-12 px-1 py-1 bg-elevated border border-border-subtle rounded-[6px] text-text-primary text-[10px] text-center outline-none focus:border-accent"
+            className="field h-8 w-14 flex-shrink-0 px-1 text-center text-xs"
           />
         )}
 
         <button
           onClick={toggleMirror}
-          className={`px-2 py-1 rounded-[7px] text-[11px] flex items-center gap-1 transition-colors ${
-            mirrorMode ? 'bg-accent-muted text-accent' : 'hover:bg-border/50 text-text-secondary'
+          className={`flex min-h-8 flex-shrink-0 cursor-pointer items-center gap-1 rounded px-2 text-xs font-medium coarse:min-h-11 transition-colors ${
+            mirrorMode ? 'bg-accent-muted text-accent' : 'hover:bg-hover text-text-secondary'
           }`}
           title="Symmetric editing — mirror one half onto the other and keep edits symmetric"
         >
-          <FlipHorizontal2 className="w-3.5 h-3.5" />
+          <FlipHorizontal2 className="w-4 h-4" />
           Mirror
         </button>
         {mirrorMode && (
           <>
-            <div className="flex items-center rounded-[7px] overflow-hidden border border-border-subtle">
+            <div className="flex flex-shrink-0 items-center overflow-hidden rounded border border-border-subtle">
               <button
                 onClick={() => setAxisOrientation('vertical')}
-                className={`px-1.5 py-1 transition-colors ${axisOrientation === 'vertical' ? 'bg-accent-muted text-accent' : 'text-text-muted hover:text-text-secondary'}`}
+                className={`cursor-pointer px-2 py-1.5 transition-colors ${axisOrientation === 'vertical' ? 'bg-accent-muted text-accent' : 'text-text-secondary hover:bg-hover'}`}
                 title="Vertical axis (mirror left/right)"
               >
-                <Columns2 className="w-3.5 h-3.5" />
+                <Columns2 className="w-4 h-4" />
               </button>
               <button
                 onClick={() => setAxisOrientation('horizontal')}
-                className={`px-1.5 py-1 transition-colors ${axisOrientation === 'horizontal' ? 'bg-accent-muted text-accent' : 'text-text-muted hover:text-text-secondary'}`}
+                className={`cursor-pointer px-2 py-1.5 transition-colors ${axisOrientation === 'horizontal' ? 'bg-accent-muted text-accent' : 'text-text-secondary hover:bg-hover'}`}
                 title="Horizontal axis (mirror top/bottom)"
               >
-                <Rows2 className="w-3.5 h-3.5" />
+                <Rows2 className="w-4 h-4" />
               </button>
             </div>
             <button
               onClick={flipKeepSide}
-              className="px-1.5 py-1 rounded-[7px] text-[11px] flex items-center gap-1 transition-colors hover:bg-border/50 text-text-secondary"
+              className="flex min-h-8 cursor-pointer items-center rounded px-2 coarse:min-h-11 transition-colors hover:bg-hover text-text-secondary"
               title={`Keep ${axisOrientation === 'vertical' ? (keepSide === 'low' ? 'left' : 'right') : (keepSide === 'low' ? 'top' : 'bottom')} half — click to swap`}
             >
-              <ArrowLeftRight className="w-3.5 h-3.5" />
+              <ArrowLeftRight className="w-4 h-4" />
             </button>
           </>
         )}
 
         <div
-          className="flex items-center rounded-[7px] overflow-hidden border border-border-subtle text-[11px]"
+          className="flex flex-shrink-0 items-center overflow-hidden rounded border border-border-subtle"
           aria-label="Outline view"
         >
           <button
             onClick={() => setPreviewSmoothed(false)}
             aria-pressed={!previewSmoothed}
-            className={`px-2 py-1 transition-colors ${!previewSmoothed ? 'bg-accent-muted text-accent' : 'text-text-muted hover:text-text-secondary'}`}
+            className={`min-h-7 cursor-pointer px-2.5 text-xs font-medium transition-colors coarse:min-h-10 ${!previewSmoothed ? 'bg-accent-muted text-accent' : 'text-text-secondary hover:bg-hover'}`}
           >
             Accurate
           </button>
           <button
             onClick={() => { setPreviewSmoothed(true); if (editMode === 'add-vertex' || editMode === 'delete-vertex') setEditMode('select') }}
             aria-pressed={previewSmoothed}
-            className={`px-2 py-1 transition-colors ${previewSmoothed ? 'bg-accent-muted text-accent' : 'text-text-muted hover:text-text-secondary'}`}
+            className={`min-h-7 cursor-pointer px-2.5 text-xs font-medium transition-colors coarse:min-h-10 ${previewSmoothed ? 'bg-accent-muted text-accent' : 'text-text-secondary hover:bg-hover'}`}
           >
             Smooth
           </button>
@@ -409,31 +411,33 @@ export function ToolEditorToolbar({
             step={0.05}
             value={smoothLevel}
             onChange={e => onSmoothLevelChange(parseFloat(e.target.value))}
-            className="w-16 h-1 accent-accent"
+            aria-label="Smooth level"
+            className="w-20"
+            style={sliderFill(smoothLevel, 0, 1)}
             title={`Smooth level: ${Math.round(smoothLevel * 100)}%`}
           />
         )}
         <button
           onClick={() => onOutputSmoothedChange(!outputSmoothed)}
           aria-pressed={outputSmoothed}
-          className={`px-2 py-1 rounded-[7px] text-[11px] transition-colors ${
-            outputSmoothed ? 'bg-accent-muted text-accent' : 'hover:bg-border/50 text-text-secondary'
+          className={`min-h-8 flex-shrink-0 cursor-pointer whitespace-nowrap rounded px-2 text-xs font-medium transition-colors ${
+            outputSmoothed ? 'bg-accent-muted text-accent' : 'hover:bg-hover text-text-secondary'
           }`}
           title={`Bins and exports use the ${outputSmoothed ? 'smooth' : 'accurate'} outline`}
         >
           Output: {outputSmoothed ? 'Smooth' : 'Accurate'}
         </button>
 
-        <div className="h-4 w-px bg-border-subtle mx-0.5" />
+        <div className="mx-0.5 h-5 w-px flex-shrink-0 bg-border-subtle" />
 
         {/* node-count slider: simple <-> accurate (re-derives from the original trace) */}
         <div
-          className={`flex items-center gap-1.5 text-text-muted ${simplifyDisabled ? 'opacity-30' : ''}`}
+          className={`flex flex-shrink-0 items-center gap-1.5 text-text-secondary ${simplifyDisabled ? 'opacity-30' : ''}`}
           title={simplifyDisabled
             ? 'Detail is unavailable while Mirror mode is on'
             : `Detail: ${nodeCount} nodes — drag toward Accurate for full trace detail, Simple for fewer nodes`}
         >
-          <Waypoints className="w-3.5 h-3.5" />
+          <Waypoints className="w-4 h-4" />
           <input
             type="range"
             min={0}
@@ -444,37 +448,39 @@ export function ToolEditorToolbar({
             onChange={e => onSimplifyPreview(parseFloat(e.target.value))}
             onPointerUp={onSimplifyCommit}
             onKeyUp={onSimplifyCommit}
-            className="w-20 h-1 accent-accent disabled:cursor-not-allowed"
+            aria-label="Outline detail"
+            className="w-24 disabled:cursor-not-allowed"
+            style={sliderFill(simplifyLevel, 0, 1)}
           />
-          <span className="text-[10px] tabular-nums w-7 text-right">{nodeCount}</span>
+          <span className="text-2xs tabular-nums w-8 text-right">{nodeCount}</span>
         </div>
 
-        <div className="h-4 w-px bg-border-subtle mx-0.5" />
+        <div className="mx-0.5 h-5 w-px flex-shrink-0 bg-border-subtle" />
 
         <button
           onClick={handleUndo}
           disabled={!canUndo}
-          className="p-1 rounded-[7px] hover:bg-border/50 hover:text-text-secondary disabled:opacity-30 disabled:cursor-not-allowed"
+          className="cursor-pointer rounded p-2 text-text-secondary hover:bg-hover hover:text-text-primary coarse:p-3 disabled:opacity-30 disabled:cursor-not-allowed"
           title="Undo (Ctrl+Z)"
         >
-          <Undo2 className="w-3.5 h-3.5" />
+          <Undo2 className="w-4 h-4" />
         </button>
         <button
           onClick={handleRedo}
           disabled={!canRedo}
-          className="p-1 rounded-[7px] hover:bg-border/50 hover:text-text-secondary disabled:opacity-30 disabled:cursor-not-allowed"
+          className="cursor-pointer rounded p-2 text-text-secondary hover:bg-hover hover:text-text-primary coarse:p-3 disabled:opacity-30 disabled:cursor-not-allowed"
           title="Redo (Ctrl+Shift+Z)"
         >
-          <Redo2 className="w-3.5 h-3.5" />
+          <Redo2 className="w-4 h-4" />
         </button>
 
         {selection?.type === 'hole' && (
           <>
-            <div className="h-4 w-px bg-border-subtle mx-0.5" />
+            <div className="mx-0.5 h-5 w-px flex-shrink-0 bg-border-subtle" />
             <button
               onClick={handleDeleteHole}
               data-delete-shortcut
-              className="px-2 py-1 text-[11px] font-medium text-white bg-red-700 hover:bg-red-600 rounded-[7px] flex items-center gap-1"
+              className="px-2 py-1 text-2xs font-medium text-white bg-danger-solid hover:bg-danger-solid-hover rounded flex items-center gap-1"
             >
               <Trash2 className="w-3 h-3" />
               Delete

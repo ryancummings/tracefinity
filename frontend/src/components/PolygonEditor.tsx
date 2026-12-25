@@ -11,6 +11,7 @@ import { useHistory } from '@/hooks/useHistory'
 import { useDeleteShortcut } from '@/hooks/useDeleteShortcut'
 import { ERASER_DEFAULT, ERASER_MAX, ERASER_MIN, ZOOM_FACTOR } from '@/lib/constants'
 import { clampZoom, zoomedViewBox, viewBoxPoint, zoomAtCursor, uiScaleFor } from '@/lib/viewbox'
+import { sliderFill } from '@/lib/utils'
 
 interface Props {
   imageUrl: string
@@ -813,8 +814,8 @@ export function PolygonEditor({
       aria-label={title}
       title={title}
       {...extra}
-      className={`p-2 rounded transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed ${
-        active ? 'bg-accent-muted text-accent' : 'hover:bg-border text-text-secondary'
+      className={`p-2 max-md:px-[7px] max-md:py-2.5 rounded transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed ${
+        active ? 'bg-accent-muted text-accent' : 'hover:bg-hover text-text-secondary'
       }`}
     >
       {icon}
@@ -841,15 +842,15 @@ export function PolygonEditor({
         <g className="pointer-events-none">
           {/* every point is a target, so show them all */}
           {polygons.flatMap(poly => [poly.points, ...poly.interior_rings].flatMap((ring, r) => ring.map((p, i) => (
-            <circle key={`${poly.id}-${r}-${i}`} cx={p.x} cy={p.y} r={uiScale * 2.5} fill="rgb(72, 168, 214)" />
+            <circle key={`${poly.id}-${r}-${i}`} cx={p.x} cy={p.y} r={uiScale * 2.5} fill="var(--canvas-line)" />
           ))))}
           {gesture?.kind === 'erase' && (
             <circle
               cx={gesture.cursor.x}
               cy={gesture.cursor.y}
               r={eraserSize * uiScale}
-              fill={gesture.pressed ? 'rgba(239, 68, 68, 0.25)' : 'rgba(239, 68, 68, 0.12)'}
-              stroke="rgb(239, 68, 68)"
+              fill={gesture.pressed ? 'rgb(var(--canvas-erase-rgb) / 0.25)' : 'rgb(var(--canvas-erase-rgb) / 0.12)'}
+              stroke="var(--canvas-erase)"
               strokeWidth={uiScale * 1.5}
             />
           )}
@@ -861,7 +862,7 @@ export function PolygonEditor({
         <polyline
           points={toPoints(gesture.points)}
           fill="none"
-          stroke="rgb(239, 68, 68)"
+          stroke="var(--canvas-erase)"
           strokeWidth={uiScale * 2.5}
           strokeDasharray={`${uiScale * 6} ${uiScale * 4}`}
           className="pointer-events-none"
@@ -876,8 +877,8 @@ export function PolygonEditor({
           y={Math.min(start.y, end.y)}
           width={Math.abs(end.x - start.x)}
           height={Math.abs(end.y - start.y)}
-          fill="rgba(90, 180, 222, 0.12)"
-          stroke="rgb(72, 168, 214)"
+          fill="rgb(var(--canvas-line-rgb) / 0.12)"
+          stroke="var(--canvas-line)"
           strokeWidth={uiScale * 2}
           strokeDasharray={`${uiScale * 6} ${uiScale * 4}`}
           className={`pointer-events-none ${busy ? 'animate-pulse' : ''}`}
@@ -889,13 +890,13 @@ export function PolygonEditor({
       const first = gesture.points[0]
       return (
         <g className="pointer-events-none">
-          <polyline points={toPoints(pts)} fill="rgba(90, 180, 222, 0.12)" stroke={HALO_STROKE} strokeWidth={uiScale * 4} />
-          <polyline points={toPoints(pts)} fill="none" stroke="rgb(72, 168, 214)" strokeWidth={uiScale * 2} />
+          <polyline points={toPoints(pts)} fill="rgb(var(--canvas-line-rgb) / 0.12)" stroke={HALO_STROKE} strokeWidth={uiScale * 4} />
+          <polyline points={toPoints(pts)} fill="none" stroke="var(--canvas-line)" strokeWidth={uiScale * 2} />
           {gesture.points.map((p, i) => (
-            <circle key={i} cx={p.x} cy={p.y} r={uiScale * (i === 0 ? 9 : 5)} fill="#27272a" stroke="rgb(72, 168, 214)" strokeWidth={uiScale * 2} />
+            <circle key={i} cx={p.x} cy={p.y} r={uiScale * (i === 0 ? 9 : 5)} fill="var(--canvas-handle)" stroke="var(--canvas-line)" strokeWidth={uiScale * 2} />
           ))}
           {first && gesture.points.length >= 3 && (
-            <circle cx={first.x} cy={first.y} r={uiScale * 13} fill="none" stroke="rgb(34, 197, 94)" strokeWidth={uiScale * 2} />
+            <circle cx={first.x} cy={first.y} r={uiScale * 13} fill="none" stroke="var(--canvas-add)" strokeWidth={uiScale * 2} />
           )}
         </g>
       )
@@ -907,8 +908,8 @@ export function PolygonEditor({
     <div className="flex flex-col gap-3 h-full min-h-0">
       {/* toolbar */}
       {editable && (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 flex-shrink-0">
-          <div className="flex gap-1 bg-elevated rounded-[10px] p-1 border border-border">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 max-md:gap-x-1 flex-shrink-0">
+          <div className="flex gap-0.5 rounded-lg border border-border bg-surface p-0.5 max-md:gap-0 max-md:p-0">
             {modeButton('vertex', <Move className="w-5 h-5" />, 'Move vertices', editMode === 'vertex' || editMode === 'select')}
             {modeButton('add-vertex', <Plus className="w-5 h-5" />, 'Add vertex')}
             {modeButton('delete-vertex', <Minus className="w-5 h-5" />, 'Delete vertex', undefined, {
@@ -927,26 +928,27 @@ export function PolygonEditor({
                 max={ERASER_MAX}
                 value={eraserSize}
                 onChange={e => setEraserSize(Number(e.target.value))}
-                className="w-24 accent-accent"
+                className="w-24"
+                style={sliderFill(eraserSize, ERASER_MIN, ERASER_MAX)}
                 aria-label="Eraser size"
               />
             </label>
           )}
 
-          <div className="flex gap-1 bg-elevated rounded-[10px] p-1 border border-border">
+          <div className="flex gap-0.5 rounded-lg border border-border bg-surface p-0.5 max-md:gap-0 max-md:p-0">
             {onSplit && modeButton('split', <Scissors className="w-5 h-5" />, 'Split an outline')}
             {onMerge && modeButton('merge', <Combine className="w-5 h-5" />, 'Merge outlines')}
             {modeButton('draw', <PenTool className="w-5 h-5" />, 'Draw a missing outline')}
             {onTraceRegion && modeButton('box', <SquareDashedMousePointer className="w-5 h-5" />, 'Trace a missed object')}
           </div>
 
-          <div className="h-6 w-px bg-border-subtle" />
+          <div className="h-6 w-px bg-border-subtle max-md:hidden" />
 
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1 max-md:gap-0">
             <button
               onClick={handleUndo}
               disabled={!canUndo || erasing}
-              className="p-2 rounded hover:bg-border text-text-secondary disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+              className="p-2 max-md:px-[7px] max-md:py-2.5 rounded cursor-pointer hover:bg-hover text-text-secondary disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
               title="Undo (Ctrl+Z)"
             >
               <Undo2 className="w-5 h-5" />
@@ -954,23 +956,23 @@ export function PolygonEditor({
             <button
               onClick={handleRedo}
               disabled={!canRedo || erasing}
-              className="p-2 rounded hover:bg-border text-text-secondary disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+              className="p-2 max-md:px-[7px] max-md:py-2.5 rounded cursor-pointer hover:bg-hover text-text-secondary disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
               title="Redo (Ctrl+Shift+Z)"
             >
               <Redo2 className="w-5 h-5" />
             </button>
           </div>
 
-          <span className="text-sm text-text-muted inline-flex items-center gap-1.5" aria-live="polite">
+          <span className="text-sm text-text-secondary inline-flex items-center gap-1.5" aria-live="polite">
             {busy && <Loader2 className="w-4 h-4 animate-spin" />}
-            {notice ? <span className="text-amber-500">{notice}</span> : modeHint}
+            {notice ? <span className="text-warning">{notice}</span> : modeHint}
           </span>
 
           {activeId && (
             <button
               onClick={() => handleDeletePolygon(activeId)}
               data-delete-shortcut
-              className="ml-auto px-3 py-1.5 text-sm text-red-400 hover:bg-red-900/20 rounded border border-red-800 flex items-center gap-1 transition-colors cursor-pointer"
+              className="ml-auto px-3 py-1.5 text-sm text-danger hover:bg-danger-soft rounded border border-danger-line flex items-center gap-1 transition-colors cursor-pointer"
             >
               <Trash2 className="w-4 h-4" />
               Delete
@@ -1010,24 +1012,24 @@ export function PolygonEditor({
             const isHovered = hovered === poly.id
             const pathData = polygonPathData(poly.points, poly.interior_rings)
 
-            let fill = 'rgba(90, 180, 222, 0.08)'
-            let stroke = 'rgba(90, 180, 222, 0.85)'
+            let fill = 'rgb(var(--canvas-line-rgb) / 0.08)'
+            let stroke = 'rgb(var(--canvas-line-rgb) / 0.85)'
             let strokeW = uiScale * 1
             if (gesture?.kind === 'merge' && gesture.sourceId === poly.id) {
               fill = 'rgba(245, 158, 11, 0.25)'
               stroke = 'rgb(245, 158, 11)'
               strokeW = uiScale * 2
             } else if (isActive) {
-              fill = 'rgba(90, 180, 222, 0.3)'
-              stroke = 'rgb(72, 168, 214)'
+              fill = 'rgb(var(--canvas-line-rgb) / 0.3)'
+              stroke = 'var(--canvas-line)'
               strokeW = uiScale * 2
             } else if (polyIncluded) {
-              fill = 'rgba(90, 180, 222, 0.2)'
-              stroke = 'rgb(72, 168, 214)'
+              fill = 'rgb(var(--canvas-line-rgb) / 0.2)'
+              stroke = 'var(--canvas-line)'
               strokeW = uiScale * 1.5
             } else if (isHovered) {
-              fill = 'rgba(90, 180, 222, 0.18)'
-              stroke = 'rgb(90, 180, 222)'
+              fill = 'rgb(var(--canvas-line-rgb) / 0.18)'
+              stroke = 'var(--canvas-line)'
               strokeW = uiScale * 1.5
             }
 
@@ -1075,8 +1077,8 @@ export function PolygonEditor({
                           cx={midX}
                           cy={midY}
                           r={uiScale * 5}
-                          fill="rgb(34, 197, 94)"
-                          stroke="#27272a"
+                          fill="var(--canvas-add)"
+                          stroke="var(--canvas-handle)"
                           strokeWidth={uiScale * 2}
                           className="cursor-crosshair pointer-events-none"
                         />
@@ -1105,8 +1107,8 @@ export function PolygonEditor({
                         cx={point.x}
                         cy={point.y}
                         r={uiScale * 8}
-                        fill={editMode === 'delete-vertex' ? 'rgb(239, 68, 68)' : '#27272a'}
-                        stroke={editMode === 'delete-vertex' ? 'rgb(185, 28, 28)' : 'rgb(72, 168, 214)'}
+                        fill={editMode === 'delete-vertex' ? 'var(--canvas-erase)' : 'var(--canvas-handle)'}
+                        stroke={editMode === 'delete-vertex' ? 'var(--canvas-erase-edge)' : 'var(--canvas-line)'}
                         strokeWidth={uiScale * 2}
                         className="pointer-events-none"
                       />
@@ -1151,27 +1153,29 @@ export function PolygonEditor({
 
         {/* zoom controls */}
         <div
-          className="absolute bottom-3.5 right-3.5 z-20 glass-toolbar px-1 py-0.5 flex items-center gap-0.5 text-[11px]"
+          className="absolute bottom-3.5 right-3.5 z-20 toolbar px-1 py-0.5 flex items-center gap-0.5 text-2xs"
           onClick={(e) => e.stopPropagation()}
           onMouseDown={(e) => e.stopPropagation()}
         >
           <button
             onClick={() => setZoom(z => clampZoom(z / ZOOM_FACTOR))}
-            className="px-2 py-1 rounded-[7px] text-text-muted hover:text-text-primary hover:bg-border/50 transition-colors"
+            aria-label="Zoom out"
+            className="min-h-8 min-w-8 cursor-pointer rounded px-2 text-xs font-medium text-text-secondary transition-colors hover:bg-hover hover:text-text-primary coarse:min-h-10 coarse:min-w-10"
           >
             -
           </button>
-          <span className="px-1.5 text-text-secondary min-w-[36px] text-center">{Math.round(zoom * 100)}%</span>
+          <span className="px-1.5 text-text-secondary min-w-10 text-center text-xs tabular-nums">{Math.round(zoom * 100)}%</span>
           <button
             onClick={() => setZoom(z => clampZoom(z * ZOOM_FACTOR))}
-            className="px-2 py-1 rounded-[7px] text-text-muted hover:text-text-primary hover:bg-border/50 transition-colors"
+            aria-label="Zoom in"
+            className="min-h-8 min-w-8 cursor-pointer rounded px-2 text-xs font-medium text-text-secondary transition-colors hover:bg-hover hover:text-text-primary coarse:min-h-10 coarse:min-w-10"
           >
             +
           </button>
           <div className="h-3.5 w-px bg-border-subtle mx-0.5" />
           <button
             onClick={handleResetZoom}
-            className="px-2 py-1 rounded-[7px] text-text-muted hover:text-text-primary hover:bg-border/50 transition-colors"
+            className="min-h-8 min-w-8 cursor-pointer rounded px-2 text-xs font-medium text-text-secondary transition-colors hover:bg-hover hover:text-text-primary coarse:min-h-10 coarse:min-w-10"
           >
             Fit
           </button>

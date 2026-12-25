@@ -4,7 +4,9 @@ The bin layout editor is where you arrange tools inside a gridfinity bin and con
 
 ## Layout
 
-The editor has three areas: a configuration sidebar on the left, a 2D canvas in the centre, and a 3D preview on the right. A horizontal tool library strip sits above the canvas and preview.
+The editor has three areas: settings on the left, a 2D canvas in the centre, and a 3D preview on the right. A strip of tools from your library sits above the canvas and preview.
+
+On a phone or a narrow window the same areas become four tabs along the bottom: **Layout**, **Add tools**, **Settings** and **3D view**. Drag a tool, cutout or label with one finger to move it.
 
 ## Adding tools
 

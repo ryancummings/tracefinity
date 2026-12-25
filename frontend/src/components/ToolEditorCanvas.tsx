@@ -99,7 +99,7 @@ export function ToolEditorCanvas({
           viewBox={`${zvbX} ${zvbY} ${zvbW} ${zvbH}`}
           preserveAspectRatio="xMidYMid meet"
           className={`w-full h-full ${erasing ? 'cursor-none touch-none' : isCutoutMode ? 'cursor-crosshair' : 'cursor-default'}`}
-          style={{ overflow: 'hidden', backgroundColor: 'var(--color-inset)' }}
+          style={{ overflow: 'hidden', backgroundColor: 'var(--color-foam)' }}
           onClick={handleBackgroundClick}
           onMouseDown={handleSvgMouseDown}
           onPointerDown={onEraserPointerDown}
@@ -107,7 +107,7 @@ export function ToolEditorCanvas({
           onPointerLeave={onEraserPointerLeave}
         >
           {/* background fill */}
-          <rect x={zvbX} y={zvbY} width={zvbW} height={zvbH} fill="var(--color-inset)" />
+          <rect x={zvbX} y={zvbY} width={zvbW} height={zvbH} fill="var(--color-foam)" />
 
           {sourceImage && (
             <image
@@ -155,8 +155,8 @@ export function ToolEditorCanvas({
           <path
             d={smoothed ? smoothPathData(displayPoints, interiorRings, DISPLAY_SCALE) : polygonPathData(displayPoints, interiorRings, DISPLAY_SCALE)}
             fillRule="evenodd"
-            fill={sourceImage ? 'rgba(71, 85, 105, 0.18)' : 'rgb(71, 85, 105)'}
-            stroke={sourceImage ? 'rgb(226, 232, 240)' : 'rgb(148, 163, 184)'}
+            fill={sourceImage ? 'rgb(var(--canvas-line-rgb) / 0.12)' : 'var(--canvas-pocket)'}
+            stroke={sourceImage ? 'var(--canvas-line)' : 'var(--color-pocket)'}
             strokeWidth={(sourceImage ? 2.5 : 2) / zoom}
           />
 
@@ -175,13 +175,13 @@ export function ToolEditorCanvas({
               <g>
                 <line
                   x1={x1} y1={y1} x2={x2} y2={y2}
-                  stroke="rgb(72, 168, 214)" strokeWidth={1.5 / zoom}
+                  stroke="var(--canvas-line)" strokeWidth={2.5 / zoom}
                   strokeDasharray={`${8 / zoom},${6 / zoom}`}
                   className="pointer-events-none"
                 />
                 <circle
                   cx={hx} cy={hy} r={9 / zoom}
-                  fill="#1e293b" stroke="rgb(72, 168, 214)" strokeWidth={2 / zoom}
+                  fill="var(--canvas-handle)" stroke="var(--canvas-line)" strokeWidth={2 / zoom}
                   className={vertical ? 'cursor-ew-resize' : 'cursor-ns-resize'}
                   onMouseDown={onAxisMouseDown}
                   onClick={(e) => e.stopPropagation()}
@@ -197,7 +197,7 @@ export function ToolEditorCanvas({
               <path
                 key={`ring-hit-${idx}`}
                 d={d}
-                fill={hoveredRing === idx ? 'rgba(34, 197, 94, 0.5)' : 'transparent'}
+                fill={hoveredRing === idx ? 'rgb(var(--canvas-line-rgb) / 0.5)' : 'transparent'}
                 stroke="none"
                 className="cursor-pointer"
                 onMouseEnter={() => setHoveredRing(idx)}
@@ -223,7 +223,7 @@ export function ToolEditorCanvas({
                 />
                 <circle
                   cx={midX} cy={midY} r={5 / zoom}
-                  fill="rgb(34, 197, 94)" stroke="#1e293b" strokeWidth={2 / zoom}
+                  fill="var(--canvas-add)" stroke="var(--canvas-handle)" strokeWidth={2 / zoom}
                   className="pointer-events-none"
                 />
               </g>
@@ -234,7 +234,7 @@ export function ToolEditorCanvas({
           {erasing && !smoothed && (
             <g className="pointer-events-none" data-testid="eraser-points">
               {[displayPoints, ...(interiorRings ?? [])].flatMap((ring, r) => ring.map((p, i) => (
-                <circle key={`e-${r}-${i}`} cx={p.x * DISPLAY_SCALE} cy={p.y * DISPLAY_SCALE} r={3 * zvbW / 800} fill="rgb(72, 168, 214)" />
+                <circle key={`e-${r}-${i}`} cx={p.x * DISPLAY_SCALE} cy={p.y * DISPLAY_SCALE} r={3 * zvbW / 800} fill="var(--canvas-line)" />
               )))}
             </g>
           )}
@@ -244,8 +244,8 @@ export function ToolEditorCanvas({
               cx={eraserBrush.x * DISPLAY_SCALE}
               cy={eraserBrush.y * DISPLAY_SCALE}
               r={eraserBrush.r * DISPLAY_SCALE}
-              fill={eraserBrush.pressed ? 'rgba(239, 68, 68, 0.25)' : 'rgba(239, 68, 68, 0.12)'}
-              stroke="rgb(239, 68, 68)"
+              fill={eraserBrush.pressed ? 'rgb(var(--canvas-erase-rgb) / 0.25)' : 'rgb(var(--canvas-erase-rgb) / 0.12)'}
+              stroke="var(--canvas-erase)"
               strokeWidth={1.5 * zvbW / 800}
               className="pointer-events-none"
             />
@@ -258,8 +258,8 @@ export function ToolEditorCanvas({
               cx={p.x * DISPLAY_SCALE}
               cy={p.y * DISPLAY_SCALE}
               r={8 / zoom}
-              fill={editMode === 'delete-vertex' ? 'rgb(239, 68, 68)' : selection?.type === 'vertex' && selection.pointIdx === idx ? 'rgb(72, 168, 214)' : '#1e293b'}
-              stroke={editMode === 'delete-vertex' ? 'rgb(185, 28, 28)' : 'rgb(72, 168, 214)'}
+              fill={editMode === 'delete-vertex' ? 'var(--canvas-erase)' : selection?.type === 'vertex' && selection.pointIdx === idx ? 'var(--canvas-line)' : 'var(--canvas-handle)'}
+              stroke={editMode === 'delete-vertex' ? 'var(--canvas-erase-edge)' : 'var(--canvas-line)'}
               strokeWidth={2 / zoom}
               className={editMode === 'delete-vertex' ? 'cursor-pointer' : 'cursor-move'}
               onMouseDown={handleVertexMouseDown(idx)}
@@ -297,7 +297,7 @@ export function ToolEditorCanvas({
                 <rect
                   x={dMinX} y={dMinY}
                   width={dMaxX - dMinX} height={dMaxY - dMinY}
-                  fill="none" stroke="rgba(90, 180, 222, 0.3)" strokeWidth={1.5 * s}
+                  fill="none" stroke="rgb(var(--canvas-line-rgb) / 0.8)" strokeWidth={1.5 * s}
                   strokeDasharray={`${6 * s},${4 * s}`}
                   className="pointer-events-none"
                 />
@@ -309,7 +309,7 @@ export function ToolEditorCanvas({
                     <g key={i}>
                       <path
                         d={`M${c.x},${c.y + dy * r} A${r},${r} 0 0 ${dy * dx > 0 ? 1 : 0} ${c.x + dx * r},${c.y}`}
-                        fill="none" stroke="rgba(90, 180, 222, 0.5)" strokeWidth={2 * s}
+                        fill="none" stroke="rgb(var(--canvas-line-rgb))" strokeWidth={2 * s}
                         className="pointer-events-none"
                       />
                       <rect
@@ -369,7 +369,7 @@ export function ToolEditorCanvas({
                     <circle
                       key={i}
                       cx={c.x} cy={c.y} r={handleR}
-                      fill="#1e293b" stroke="rgb(90, 180, 222)" strokeWidth={2 * s}
+                      fill="var(--canvas-handle)" stroke="var(--canvas-line)" strokeWidth={2 * s}
                       className="cursor-nwse-resize"
                       onMouseDown={handleResizeMouseDown(fh.id, i)}
                       onClick={stopClick}
@@ -378,12 +378,12 @@ export function ToolEditorCanvas({
                   <line
                     x1={0} y1={0}
                     x2={0} y2={-hh - 20 * s}
-                    stroke="rgba(90, 180, 222, 0.6)" strokeWidth={2 * s} strokeDasharray={`${6 * s},${5 * s}`}
+                    stroke="rgb(var(--canvas-line-rgb) / 0.6)" strokeWidth={2 * s} strokeDasharray={`${6 * s},${5 * s}`}
                   />
                   <circle
                     cx={0} cy={-hh - 20 * s - hr}
                     r={hr}
-                    fill="rgb(90, 180, 222)" stroke="white" strokeWidth={2 * s}
+                    fill="var(--canvas-line)" stroke="white" strokeWidth={2 * s}
                     className="cursor-rotate"
                     onMouseDown={handleHoleRotateMouseDown(fh.id)}
                     onClick={stopClick}
@@ -403,7 +403,7 @@ export function ToolEditorCanvas({
               <g transform={rotation !== 0 ? `rotate(${rotation} ${x} ${y})` : undefined}>
                 <circle
                   cx={x + resizeOffset} cy={y} r={12 * s}
-                  fill="rgb(90, 180, 222)" stroke="white" strokeWidth={2 * s}
+                  fill="var(--canvas-line)" stroke="white" strokeWidth={2 * s}
                   className="cursor-ew-resize"
                   onMouseDown={handleResizeMouseDown(fh.id)}
                   onClick={stopClick}
@@ -412,12 +412,12 @@ export function ToolEditorCanvas({
                   <line
                     x1={x} y1={y}
                     x2={x} y2={y - topEdge - 20 * s}
-                    stroke="rgba(90, 180, 222, 0.6)" strokeWidth={2 * s} strokeDasharray={`${6 * s},${5 * s}`}
+                    stroke="rgb(var(--canvas-line-rgb) / 0.6)" strokeWidth={2 * s} strokeDasharray={`${6 * s},${5 * s}`}
                   />
                   <circle
                     cx={x} cy={y - topEdge - 20 * s - hr}
                     r={hr}
-                    fill="rgb(90, 180, 222)" stroke="white" strokeWidth={2 * s}
+                    fill="var(--canvas-line)" stroke="white" strokeWidth={2 * s}
                     className="cursor-rotate"
                     onMouseDown={handleHoleRotateMouseDown(fh.id)}
                     onClick={stopClick}

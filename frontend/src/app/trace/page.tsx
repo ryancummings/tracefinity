@@ -23,7 +23,7 @@ export default function CapturePage() {
 
 function CaptureFallback() {
   return (
-    <div className="h-[calc(100vh-44px)] flex flex-col w-full">
+    <div className="h-[calc(100dvh-var(--app-header-height))] flex flex-col w-full">
       <StepBar steps={STEPS} current={0} />
       <div className="flex-1 flex items-center justify-center text-text-muted">
         <Loader2 className="w-5 h-5 animate-spin" />
@@ -355,7 +355,7 @@ function CapturePageContent() {
 
   if (availability === 'failed') {
     return (
-      <div className="h-[calc(100vh-44px)] flex flex-col w-full">
+      <div className="h-[calc(100dvh-var(--app-header-height))] flex flex-col w-full">
         <StepBar steps={STEPS} current={0} />
         <div className="flex-1 flex items-center justify-center p-3">
           <div className="w-full max-w-xs space-y-2">
@@ -363,7 +363,7 @@ function CapturePageContent() {
             <button
               type="button"
               onClick={retryAvailability}
-              className="btn-secondary w-full py-1.5 text-sm inline-flex items-center justify-center"
+              className="btn-secondary h-10 w-full px-3 text-sm"
             >
               Retry
             </button>
@@ -374,14 +374,14 @@ function CapturePageContent() {
   }
 
   return (
-    <div className="h-[calc(100vh-44px)] flex flex-col w-full">
+    <div className="h-[calc(100dvh-var(--app-header-height))] flex flex-col w-full">
       <StepBar steps={STEPS} current={0} />
 
-      <div className="flex-1 flex flex-col md:flex-row min-h-0">
-        <div className="md:w-[240px] md:flex-shrink-0 bg-surface border-b md:border-b-0 md:border-r border-border overflow-y-auto flex flex-col max-h-[40vh] md:max-h-none">
-          <div className="p-3 space-y-3">
-            <div className="glass rounded-[10px] px-3 py-3">
-              <h3 className="text-[10px] font-semibold text-text-muted uppercase tracking-widest mb-2">
+      <div className="flex min-h-0 flex-1 flex-col-reverse md:flex-row">
+        <div className="flex max-h-[42%] flex-shrink-0 flex-col border-border bg-surface max-md:border-t md:max-h-none md:w-72 md:border-r">
+          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4 scrollbar-thin">
+            <div>
+              <h3 className="mb-2 text-lg font-semibold">
                 Capture
               </h3>
               <div className="space-y-2">
@@ -389,7 +389,7 @@ function CapturePageContent() {
                   type="button"
                   onClick={startCamera}
                   disabled={starting || uploading}
-                  className="btn-secondary w-full py-1.5 text-sm inline-flex items-center justify-center gap-1.5"
+                  className="btn-secondary h-10 w-full px-3 text-sm"
                 >
                   {starting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Camera className="w-4 h-4" />}
                   {stream ? 'Restart camera' : 'Start camera'}
@@ -398,7 +398,7 @@ function CapturePageContent() {
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
                   disabled={uploading}
-                  className="btn-secondary w-full py-1.5 text-sm inline-flex items-center justify-center gap-1.5"
+                  className="btn-secondary h-10 w-full px-3 text-sm"
                 >
                   <Upload className="w-4 h-4" />
                   Upload file
@@ -415,7 +415,7 @@ function CapturePageContent() {
                   className="hidden"
                 />
               </div>
-              <p className="mt-2 text-[11px] leading-snug text-text-muted">
+              <p className="mt-2 text-xs leading-snug text-text-secondary">
                 A camera frame carries no EXIF, so the camera distance check is skipped. Keep the camera
                 60 cm or more above the sheet, or thick tools trace oversized.{' '}
                 <a href={PHOTO_GUIDE_URL} target="_blank" rel="noopener noreferrer" className="underline">
@@ -424,8 +424,8 @@ function CapturePageContent() {
               </p>
             </div>
 
-            <div className="glass rounded-[10px] px-3 py-3">
-              <h3 className="text-[10px] font-semibold text-text-muted uppercase tracking-widest mb-2">
+            <div>
+              <h3 className="text-sm font-semibold text-text-primary mb-2">
                 Photo Station
               </h3>
               <select
@@ -433,7 +433,7 @@ function CapturePageContent() {
                 value={stationId || ''}
                 onChange={(e) => setSelectedStationId(e.target.value || null)}
                 disabled={uploading || stationsStatus !== 'ready'}
-                className="w-full h-9 px-2 rounded-[8px] bg-elevated border border-border-subtle text-sm text-text-primary focus:outline-none focus:border-accent"
+                className="field h-10 w-full px-2 text-sm"
               >
                 <option value="">
                   {stationsStatus === 'loading' ? 'Loading stations...' : 'No station'}
@@ -456,7 +456,7 @@ function CapturePageContent() {
                   <button
                     type="button"
                     onClick={loadStations}
-                    className="btn-secondary w-full py-1.5 text-sm inline-flex items-center justify-center"
+                    className="btn-secondary h-10 w-full px-3 text-sm"
                   >
                     Retry
                   </button>
@@ -467,14 +467,14 @@ function CapturePageContent() {
                 {stationGone && <Alert variant="warning">The photo station in this link no longer exists.</Alert>}
               </div>
               {stationId && stationsStatus !== 'failed' && (
-                <p className="mt-1.5 text-[11px] text-text-muted">
+                <p className="mt-1.5 text-xs text-text-secondary">
                   Saved corners and capture area will be reused.
                 </p>
               )}
             </div>
 
-            <div className="glass rounded-[10px] px-3 py-3">
-              <h3 className="text-[10px] font-semibold text-text-muted uppercase tracking-widest mb-2">
+            <div>
+              <h3 className="text-sm font-semibold text-text-primary mb-2">
                 Capture Area
               </h3>
               <div className="space-y-2">
@@ -494,13 +494,13 @@ function CapturePageContent() {
                   type="button"
                   onClick={beginCaptureAreaEdit}
                   disabled={uploading || !stream || Boolean(stationId)}
-                  className="btn-secondary w-full py-1.5 text-sm inline-flex items-center justify-center gap-1.5"
+                  className="btn-secondary h-10 w-full px-3 text-sm"
                 >
                   <Crop className="w-4 h-4" />
                   {shownArea ? 'Edit area' : 'Set area'}
                 </button>
                 {stationId ? (
-                  <p className="text-[11px] text-text-muted">
+                  <p className="text-xs text-text-secondary">
                     The area belongs to the station. Pick No station to draw another.
                   </p>
                 ) : captureArea && (
@@ -511,7 +511,7 @@ function CapturePageContent() {
                       setEditingCaptureArea(false)
                     }}
                     disabled={uploading}
-                    className="btn-secondary w-full py-1.5 text-sm inline-flex items-center justify-center"
+                    className="btn-secondary h-10 w-full px-3 text-sm"
                   >
                     Full frame
                   </button>
@@ -522,13 +522,13 @@ function CapturePageContent() {
             {error && <Alert variant="error">{error}</Alert>}
           </div>
 
-          <div className="p-3 md:mt-auto space-y-2">
+          <div className="flex flex-shrink-0 gap-2 border-t border-border p-3 md:flex-col">
             {canSkipToSave && (
               <button
                 type="button"
                 onClick={() => captureFrame(true)}
                 disabled={uploading || !stream}
-                className="btn-primary w-full py-2 text-sm inline-flex items-center justify-center gap-1.5"
+                className="btn-primary h-11 w-full px-3 text-sm"
               >
                 {quickProcessing || uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <SkipForward className="w-4 h-4" />}
                 {quickProcessing ? quickStatus || 'Processing...' : uploading ? 'Preparing...' : 'Skip to Save'}
@@ -538,7 +538,7 @@ function CapturePageContent() {
               type="button"
               onClick={() => captureFrame()}
               disabled={!stream || uploading}
-              className={`${canSkipToSave ? 'btn-secondary' : 'btn-primary'} w-full py-2 text-sm inline-flex items-center justify-center gap-1.5`}
+              className={`${canSkipToSave ? 'btn-secondary' : 'btn-primary'} h-11 w-full px-3 text-sm`}
             >
               {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Camera className="w-4 h-4" />}
               {uploading ? 'Uploading...' : 'Capture'}
@@ -577,7 +577,7 @@ function CapturePageContent() {
                     <Camera className="w-6 h-6 text-text-secondary" />
                   </div>
                   <p className="text-sm font-semibold text-text-primary">No camera preview</p>
-                  <p className="mt-1 text-xs text-text-muted">Start the camera or upload a photo to continue.</p>
+                  <p className="mt-1 text-xs text-text-secondary">Start the camera or upload a photo to continue.</p>
                 </div>
               )}
               {shownArea && stream && (

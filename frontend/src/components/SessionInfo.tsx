@@ -95,7 +95,7 @@ export function SessionInfo({ session, onUpdate }: Props) {
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="e.g. Wrench set"
-          className="w-full px-3 py-1.5 text-sm border border-border-subtle rounded bg-elevated text-text-primary focus:outline-none focus:ring-2 focus:ring-blue-500"
+          className="w-full px-3 py-1.5 text-sm border border-border-subtle rounded bg-elevated text-text-primary focus:outline-none focus:ring-2 focus:ring-accent"
         />
       </div>
 
@@ -108,7 +108,7 @@ export function SessionInfo({ session, onUpdate }: Props) {
           onChange={(e) => setDescription(e.target.value)}
           placeholder="Optional notes..."
           rows={2}
-          className="w-full px-3 py-1.5 text-sm border border-border-subtle rounded bg-elevated text-text-primary focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+          className="w-full px-3 py-1.5 text-sm border border-border-subtle rounded bg-elevated text-text-primary focus:outline-none focus:ring-2 focus:ring-accent resize-none"
         />
       </div>
 
@@ -123,7 +123,7 @@ export function SessionInfo({ session, onUpdate }: Props) {
             onChange={(e) => setTagInput(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder="Add tag..."
-            className="flex-1 px-3 py-1.5 text-sm border border-border-subtle rounded bg-elevated text-text-primary focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="flex-1 px-3 py-1.5 text-sm border border-border-subtle rounded bg-elevated text-text-primary focus:outline-none focus:ring-2 focus:ring-accent"
           />
           <button
             onClick={addTag}
@@ -141,7 +141,7 @@ export function SessionInfo({ session, onUpdate }: Props) {
                 className="px-2 py-0.5 text-xs bg-elevated text-text-secondary rounded flex items-center gap-1"
               >
                 {tag}
-                <button onClick={() => removeTag(tag)} className="hover:text-red-500">
+                <button onClick={() => removeTag(tag)} className="hover:text-danger">
                   <X className="w-3 h-3" />
                 </button>
               </span>
@@ -153,7 +153,7 @@ export function SessionInfo({ session, onUpdate }: Props) {
       <div className="flex gap-2 pt-2">
         <button
           onClick={handleSave}
-          className="flex-1 py-1.5 text-sm bg-accent text-white rounded hover:bg-accent-hover flex items-center justify-center gap-1"
+          className="flex-1 py-1.5 text-sm bg-accent text-on-accent rounded hover:bg-accent-hover flex items-center justify-center gap-1"
         >
           <Check className="w-4 h-4" />
           Save

@@ -41,7 +41,7 @@ export function BinCutoutInspector({ hole, tool, placedTools, binDepth, maxDepth
 
   return (
     <BinInspectorPanel label="Cutout settings" title={<>Cutout for {tool.name}</>}>
-      <p className="text-[11px] text-text-muted mb-3">Drag the cutout to move it. Drag its edge handle to resize round cutouts.</p>
+      <p className="text-2xs text-text-muted mb-3">Drag the cutout to move it. Drag its edge handle to resize round cutouts.</p>
       <label className="block text-xs text-text-muted mb-3">Shape
         <select aria-label="Selected cutout shape" value={shape} onChange={e => changeShape(e.target.value as CutoutShape)} className="mt-1 w-full rounded bg-elevated px-2 py-1.5 text-xs text-text-primary border border-border-subtle">
           <option value="scoop">Finger scoop</option><option value="circle">Sphere</option><option value="cylinder">Cylinder</option><option value="square">Square</option><option value="rectangle">Rectangle</option><option value="filleted_rectangle">Filleted rectangle</option>
@@ -71,7 +71,7 @@ export function BinCutoutInspector({ hole, tool, placedTools, binDepth, maxDepth
         <label className="flex items-center justify-between text-xs">Depth (mm)
           <NumericInput value={effectiveDepth} min={Math.min(5, maxDepth)} max={maxDepth} step={0.25} onChange={onDepthChange} className={inputClass} />
         </label>
-        {hole.depth_override != null && hole.depth_override > maxDepth && <p className="text-[11px] text-text-muted">Limited by bin depth to {effectiveDepth.toFixed(2)} mm.</p>}
+        {hole.depth_override != null && hole.depth_override > maxDepth && <p className="text-2xs text-text-muted">Limited by bin depth to {effectiveDepth.toFixed(2)} mm.</p>}
         {overlapping.map(t => {
           // the owner's pocket is matched by inheriting its depth, which then
           // follows later changes; another tool's depth is copied
@@ -86,7 +86,7 @@ export function BinCutoutInspector({ hole, tool, placedTools, binDepth, maxDepth
         })}
         {hole.depth_override != null && !ownerOverlaps && <button className="text-xs text-accent" onClick={() => onDepthChange(null)}>Use inherited depth ({inheritedDepth.toFixed(2)} mm)</button>}
       </div>
-      <button onClick={onRemove} data-delete-shortcut aria-label="Remove cutout" className="mt-4 w-full rounded border border-red-800 px-2 py-1.5 text-xs text-red-400 hover:bg-red-900/20">Remove cutout</button>
+      <button onClick={onRemove} data-delete-shortcut aria-label="Remove cutout" className="mt-4 w-full rounded border border-danger-line px-2 py-1.5 text-xs text-danger hover:bg-danger-soft">Remove cutout</button>
     </BinInspectorPanel>
   )
 }

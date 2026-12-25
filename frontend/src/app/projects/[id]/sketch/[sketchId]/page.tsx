@@ -354,7 +354,7 @@ export default function ProjectSketchPage() {
         <button
           type="button"
           onClick={() => router.push(`/projects/${projectId}`)}
-          className="btn-secondary w-full px-2 py-1.5 text-[11px]"
+          className="btn-secondary w-full px-2 py-1.5 text-2xs"
         >
           Back to project
         </button>
@@ -366,30 +366,31 @@ export default function ProjectSketchPage() {
   const selectedBin = selectedPlacement ? binMap.get(selectedPlacement.bin_id) : null
 
   return (
-    <div className="h-[calc(100vh-44px)] flex">
-      {/* sidebar: drawer size, space usage, project bins */}
-      <div className="w-[240px] flex-shrink-0 bg-surface border-r border-border flex flex-col">
-        <div className="flex-1 min-h-0 overflow-y-auto scrollbar-thin p-3 space-y-3">
-          <div className="glass rounded-[10px] px-3 py-3">
-            <div className="mb-2">
-              <EditorNavigation href={`/projects/${project.id}`} label="Back to project" compact pending={pending} saving={saving} saved={saved} error={saveError} />
-            </div>
-            <div className="flex items-center gap-2 mb-3">
-              <Breadcrumb segments={[
-                { label: project.name, href: `/projects/${project.id}` },
-                { label: sketch.name, editable: true, onEdit: handleRename },
-              ]} />
-            </div>
-            {saveError && (
-              <div role="alert" className="mb-3 rounded-[8px] border border-red-800 bg-red-900/20 px-2 py-1.5 text-[11px] text-red-300">
-                Changes are not being saved. Recent edits to this plan will be lost if you leave the page.
-              </div>
-            )}
+    <div className="flex h-[calc(100dvh-var(--app-header-height))] flex-col">
+      <div className="flex min-h-12 flex-shrink-0 items-center gap-2 border-b border-border bg-surface px-2 py-1 lg:px-3">
+        <EditorNavigation href={`/projects/${project.id}`} label="Back to project" pending={pending} saving={saving} saved={saved} error={saveError}>
+          <Breadcrumb segments={[
+            { label: project.name, href: `/projects/${project.id}` },
+            { label: sketch.name, editable: true, onEdit: handleRename },
+          ]} />
+        </EditorNavigation>
+      </div>
 
-            <h3 className="text-[10px] font-semibold text-text-muted uppercase tracking-[1.5px] mb-2">Drawer size</h3>
+      {(saveError || error) && (
+        <div role="alert" className="flex-shrink-0 space-y-2 border-b border-border bg-surface px-3 py-2">
+          {saveError && <Alert variant="error">Changes are not being saved. Recent edits to this plan will be lost if you leave the page.</Alert>}
+          {error && <Alert variant="error">{error}</Alert>}
+        </div>
+      )}
+
+      {/* the plan comes first on a phone, with its controls scrolling underneath */}
+      <div className="flex min-h-0 flex-1 max-lg:flex-col-reverse">
+      <aside aria-label="Drawer settings" className="flex-shrink-0 divide-y divide-border overflow-y-auto border-border bg-surface px-4 scrollbar-thin max-lg:h-[42%] max-lg:border-t lg:w-72 lg:border-r">
+          <section className="py-4">
+            <h3 className="text-sm font-semibold text-text-primary mb-2">Drawer size</h3>
             {hasDrawer ? (
               <div className="space-y-2">
-                <label className="text-[11px] text-text-secondary flex items-center justify-between gap-2">
+                <label className="flex items-center justify-between gap-2 text-xs">
                   Width
                   <NumericInput
                     value={gridX}
@@ -397,10 +398,10 @@ export default function ProjectSketchPage() {
                     max={DRAWER_GRID_MAX}
                     step={0.5}
                     onChange={setDrawerX}
-                    className="w-16 px-1.5 py-1 text-[11px] bg-elevated border border-border-subtle rounded-[7px] text-text-primary outline-none focus:border-accent"
+                    className="field h-8 w-16 px-2 text-right text-xs"
                   />
                 </label>
-                <label className="text-[11px] text-text-secondary flex items-center justify-between gap-2">
+                <label className="flex items-center justify-between gap-2 text-xs">
                   Depth
                   <NumericInput
                     value={gridY}
@@ -408,40 +409,40 @@ export default function ProjectSketchPage() {
                     max={DRAWER_GRID_MAX}
                     step={0.5}
                     onChange={setDrawerY}
-                    className="w-16 px-1.5 py-1 text-[11px] bg-elevated border border-border-subtle rounded-[7px] text-text-primary outline-none focus:border-accent"
+                    className="field h-8 w-16 px-2 text-right text-xs"
                   />
                 </label>
-                <p className="text-[10px] text-text-muted">
+                <p className="text-2xs text-text-muted">
                   {gridX} x {gridY} units · {(gridX * GRID_UNIT).toFixed(0)} x {(gridY * GRID_UNIT).toFixed(0)} mm
                 </p>
                 <button
                   type="button"
                   onClick={handleDisableDrawer}
-                  className="btn-secondary w-full px-2 py-1 text-[11px]"
+                  className="btn-secondary h-9 w-full px-3 text-xs"
                 >
                   Clear drawer size
                 </button>
               </div>
             ) : (
               <div className="space-y-2">
-                <p className="text-[11px] text-text-secondary">
+                <p className="text-2xs text-text-secondary">
                   Optional. Set a drawer size to plan where the project bins go.
                 </p>
                 <button
                   type="button"
                   onClick={handleEnableDrawer}
-                  className="btn-primary w-full px-2 py-1.5 text-[11px]"
+                  className="btn-primary h-9 w-full px-3 text-xs"
                 >
                   Set drawer size
                 </button>
               </div>
             )}
-          </div>
+          </section>
 
           {hasDrawer && (
-            <div className="glass rounded-[10px] px-3 py-3">
-              <h3 className="text-[10px] font-semibold text-text-muted uppercase tracking-[1.5px] mb-2">Space usage</h3>
-              <div className="text-[11px] text-text-secondary space-y-0.5">
+            <section className="py-4">
+              <h3 className="text-sm font-semibold text-text-primary mb-2">Space usage</h3>
+              <div className="space-y-1 text-xs tabular-nums text-text-secondary">
                 <div className="flex justify-between"><span>Used</span><span>{stats.usedUnits} / {stats.drawerUnits} units</span></div>
                 <div className="flex justify-between"><span>Free</span><span>{stats.freeUnits} units</span></div>
                 <div className="flex justify-between"><span>Placements</span><span>{stats.placementCount}</span></div>
@@ -450,8 +451,8 @@ export default function ProjectSketchPage() {
                 <div className="h-full bg-accent" style={{ width: `${Math.min(100, stats.coverage * 100)}%` }} />
               </div>
               {conflictCount > 0 && (
-                <p className="mt-2 text-[10px] text-amber-500 flex items-center gap-1">
-                  <AlertTriangle className="w-3 h-3 flex-shrink-0" />
+                <p className="mt-2 text-2xs text-warning flex items-center gap-1">
+                  <AlertTriangle className="h-4 w-4 flex-shrink-0" />
                   {[
                     overlapping.size > 0 ? `${overlapping.size} overlapping` : null,
                     outOfBounds.size > 0 ? `${outOfBounds.size} outside drawer` : null,
@@ -459,7 +460,7 @@ export default function ProjectSketchPage() {
                 </p>
               )}
               {arrangeNotice && (
-                <div role="status" className="mt-2 flex items-start gap-1 text-[10px] text-amber-500">
+                <div role="status" className="mt-2 flex items-start gap-1 text-2xs text-warning">
                   <span className="flex-1">{arrangeNotice}</span>
                   <button
                     type="button"
@@ -467,7 +468,7 @@ export default function ProjectSketchPage() {
                     className="flex-shrink-0 hover:text-text-primary cursor-pointer"
                     title="Dismiss"
                   >
-                    <X className="w-3 h-3" />
+                    <X className="h-4 w-4" />
                   </button>
                 </div>
               )}
@@ -476,10 +477,10 @@ export default function ProjectSketchPage() {
                   type="button"
                   onClick={handleAutoArrange}
                   disabled={bins.length === 0}
-                  className="btn-secondary flex-1 px-2 py-1 text-[11px] inline-flex items-center justify-center gap-1"
+                  className="btn-secondary h-9 flex-1 px-3 text-xs"
                   title="Repack the current placements, largest bin first"
                 >
-                  <Sparkles className="w-3 h-3" />
+                  <Sparkles className="h-4 w-4" />
                   Auto arrange
                 </button>
                 <button
@@ -487,21 +488,21 @@ export default function ProjectSketchPage() {
                   onClick={() => { setPlacements([]); setSelectedPlacementId(null); setArrangeMisfits(null) }}
                   data-delete-shortcut
                   disabled={placements.length === 0}
-                  className="btn-secondary px-2 py-1 text-[11px]"
+                  className="btn-secondary h-9 px-3 text-xs"
                   title="Remove all bins from the drawer"
                 >
-                  <Trash2 className="w-3 h-3" />
+                  <Trash2 className="h-4 w-4" />
                 </button>
               </div>
-            </div>
+            </section>
           )}
 
-          <div className="glass rounded-[10px] px-3 py-3">
-            <h3 className="text-[10px] font-semibold text-text-muted uppercase tracking-[1.5px] mb-2">
+          <section className="py-4">
+            <h3 className="text-sm font-semibold text-text-primary mb-2">
               Project bins ({bins.length})
             </h3>
             {bins.length === 0 ? (
-              <p className="text-[11px] text-text-muted">
+              <p className="text-2xs text-text-muted">
                 No bins in this project yet. Create bins on the project page first.
               </p>
             ) : (
@@ -519,21 +520,21 @@ export default function ProjectSketchPage() {
                         e.dataTransfer.effectAllowed = 'copy'
                       }}
                       className={cn(
-                        'glass-sm rounded-[7px] px-2 py-1.5 border border-transparent',
+                        'rounded border border-border px-2.5 py-2',
                         hasDrawer ? 'cursor-grab active:cursor-grabbing' : 'cursor-default',
                       )}
                     >
                       <div className="flex items-center gap-2">
                         <span className="min-w-0 flex-1">
-                          <span className="block text-[11px] text-text-primary truncate">{binLabel(bin)}</span>
-                          <span className="block text-[10px] text-text-muted truncate">
+                          <span className="block truncate text-xs font-medium">{binLabel(bin)}</span>
+                          <span className="block text-2xs text-text-muted truncate">
                             {bin.grid_x}x{bin.grid_y} · {bin.height_units}u · {bin.tool_count} tool{bin.tool_count !== 1 ? 's' : ''}
                             {bin.half_grid_base ? ' · ½ grid' : ''}
                           </span>
                         </span>
                         {count > 0 && (
                           <span
-                            className="text-[10px] text-accent bg-accent-muted rounded-full px-1.5 py-px flex-shrink-0"
+                            className="text-2xs text-accent bg-accent-muted rounded-full px-1.5 py-px flex-shrink-0"
                             title={`${count} placed in the drawer`}
                           >
                             {count}x
@@ -545,30 +546,30 @@ export default function ProjectSketchPage() {
                               type="button"
                               onClick={() => setColorPickerBinId(prev => (prev === bin.id ? null : bin.id))}
                               className={cn(
-                                'p-0.5 rounded-[7px] transition-colors cursor-pointer',
-                                colorsOpen ? 'text-accent' : 'text-text-muted hover:text-accent',
+                                'btn-icon touch-target',
+                                colorsOpen ? 'text-accent' : 'text-text-secondary',
                               )}
                               title="Highlight colour"
                             >
-                              <Palette className="w-3 h-3" style={binColor ? { color: binColor } : undefined} />
+                              <Palette className="h-4 w-4" style={binColor ? { color: binColor } : undefined} />
                             </button>
                             <button
                               type="button"
                               onClick={() => handlePlaceInFreeSpot(bin.id)}
-                              className="p-0.5 text-text-muted hover:text-accent rounded-[7px] transition-colors cursor-pointer"
+                              className="btn-icon touch-target"
                               title="Place another copy in the first free spot"
                             >
-                              <Plus className="w-3 h-3" />
+                              <Plus className="h-4 w-4" />
                             </button>
                             {count > 0 && (
                               <button
                                 type="button"
                                 onClick={() => handleRemoveBin(bin.id)}
                                 data-delete-shortcut
-                                className="p-0.5 text-text-muted hover:text-accent rounded-[7px] transition-colors cursor-pointer"
+                                className="btn-icon touch-target"
                                 title="Remove all copies from the drawer"
                               >
-                                <X className="w-3 h-3" />
+                                <X className="h-4 w-4" />
                               </button>
                             )}
                           </span>
@@ -587,30 +588,11 @@ export default function ProjectSketchPage() {
                 })}
               </div>
             )}
-          </div>
-        </div>
-
-        <div className="p-3 flex-shrink-0 space-y-1.5">
-          {error && <Alert variant="error">{error}</Alert>}
-          <button
-            type="button"
-            onClick={async () => {
-              try {
-                await flush()
-                router.push(`/projects/${project.id}`)
-              } catch {
-                // The save error stays visible; keep the unsaved plan open.
-              }
-            }}
-            className="btn-secondary w-full px-2 py-1.5 text-[11px]"
-          >
-            Back to project
-          </button>
-        </div>
-      </div>
+          </section>
+      </aside>
 
       {/* main: 2D / 3D drawer view */}
-      <div className="flex-1 min-w-0 flex flex-col">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div className="flex-shrink-0 bg-surface border-b border-border px-3 py-2 flex items-center justify-between gap-3">
           <div className="flex items-center gap-1">
             {([['2d', '2D top down', LayoutGrid], ['3d', '3D', Box]] as const).map(([mode, label, Icon]) => (
@@ -619,22 +601,22 @@ export default function ProjectSketchPage() {
                 type="button"
                 onClick={() => setView(mode)}
                 className={cn(
-                  'rounded-[7px] px-2.5 py-1 text-[11px] flex items-center gap-1.5 transition-colors cursor-pointer',
-                  view === mode ? 'bg-accent-muted text-accent' : 'glass-sm text-text-secondary hover:bg-glass-hover',
+                  'flex h-9 cursor-pointer items-center gap-1.5 rounded px-3 text-xs font-medium transition-colors',
+                  view === mode ? 'bg-accent-muted text-accent' : 'text-text-secondary hover:bg-hover',
                 )}
               >
-                <Icon className="w-3 h-3" />
+                <Icon className="h-4 w-4" />
                 {label}
               </button>
             ))}
             {view === '3d' && pendingStlCount > 0 && (
-              <span className="ml-1 text-[10px] text-text-muted inline-flex items-center gap-1">
-                <Loader2 className="w-3 h-3 animate-spin" />
+              <span className="ml-1 text-2xs text-text-muted inline-flex items-center gap-1">
+                <Loader2 className="h-4 w-4 animate-spin" />
                 Generating {pendingStlCount} model{pendingStlCount !== 1 ? 's' : ''}
               </span>
             )}
           </div>
-          <p className="text-[11px] text-text-muted truncate">
+          <p className="truncate text-xs text-text-muted max-lg:hidden">
             {hasDrawer
               ? 'Drag bins in · drag to move · R rotates · D duplicates · Delete removes'
               : 'Set a drawer size to start planning'}
@@ -646,7 +628,7 @@ export default function ProjectSketchPage() {
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-text-muted">
               <Grid2x2 className="w-8 h-8" />
               <p className="text-xs">No drawer size set for this project.</p>
-              <button type="button" onClick={handleEnableDrawer} className="btn-primary px-3 py-1.5 text-xs">
+              <button type="button" onClick={handleEnableDrawer} className="btn-primary h-10 px-4 text-sm">
                 Set drawer size
               </button>
             </div>
@@ -679,17 +661,17 @@ export default function ProjectSketchPage() {
 
           {/* floating controls for the selected placement */}
           {hasDrawer && selectedPlacement && selectedBin && (
-            <div className="absolute bottom-3.5 left-3.5 z-20 glass-toolbar px-3 py-2 flex items-center gap-2">
-              <span className="text-[11px] text-text-secondary truncate max-w-[200px]">
+            <div className="absolute bottom-3 left-3 right-3 z-20 toolbar w-fit max-w-[calc(100%-1.5rem)] px-3 py-1.5 flex flex-wrap items-center gap-x-2">
+              <span className="max-w-[200px] truncate text-xs font-medium">
                 {binLabel(selectedBin)}
               </span>
-              <span className="text-[10px] text-text-muted">
+              <span className="text-2xs text-text-muted">
                 {selectedPlacement.x} / {selectedPlacement.y} · {selectedPlacement.rotation}°
               </span>
               <button
                 type="button"
                 onClick={() => handleRotate(selectedPlacement.id)}
-                className="p-1 text-text-muted hover:text-accent rounded-[7px] transition-colors cursor-pointer"
+                className="btn-icon"
                 title="Rotate 90 degrees (R)"
               >
                 <RotateCw className="w-3.5 h-3.5" />
@@ -697,7 +679,7 @@ export default function ProjectSketchPage() {
               <button
                 type="button"
                 onClick={() => handleDuplicate(selectedPlacement.id)}
-                className="p-1 text-text-muted hover:text-accent rounded-[7px] transition-colors cursor-pointer"
+                className="btn-icon"
                 title="Duplicate (D)"
               >
                 <Copy className="w-3.5 h-3.5" />
@@ -706,7 +688,7 @@ export default function ProjectSketchPage() {
                 type="button"
                 onClick={() => handleRemove(selectedPlacement.id)}
                 data-delete-shortcut
-                className="btn-danger-icon"
+                className="btn-icon hover:!text-danger"
                 title="Remove from drawer (Delete)"
               >
                 <Trash2 className="w-3.5 h-3.5" />
@@ -719,6 +701,7 @@ export default function ProjectSketchPage() {
             </div>
           )}
         </div>
+      </div>
       </div>
     </div>
   )
