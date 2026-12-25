@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { centroidOf, rotateGeometry, scaleGeometry, sizeOf } from './geometry'
+import { centroidOf, polygonBounds, rotateGeometry, scaleGeometry, sizeOf, toolSizeLabel } from './geometry'
 
 // guards the contract ToolEditor relies on: rotation must carry interior
 // rings along with the outline and finger holes
@@ -119,5 +119,26 @@ describe('sizeOf', () => {
 
   it('reports no extent for an empty array', () => {
     expect(sizeOf([])).toEqual({ width: 0, height: 0 })
+  })
+})
+
+describe('polygonBounds', () => {
+  it('has no bounds without points', () => {
+    expect(polygonBounds([])).toBeNull()
+  })
+
+  it('covers negative coordinates', () => {
+    expect(polygonBounds([{ x: -5, y: 2 }, { x: 10, y: -3 }])).toEqual({ minX: -5, minY: -3, width: 15, height: 5 })
+  })
+})
+
+describe('toolSizeLabel', () => {
+  it('puts the longest side first either way round', () => {
+    expect(toolSizeLabel([{ x: 0, y: 0 }, { x: 40.4, y: 180.6 }])).toBe('181 × 40 mm')
+    expect(toolSizeLabel([{ x: 0, y: 0 }, { x: 180.6, y: 40.4 }])).toBe('181 × 40 mm')
+  })
+
+  it('has no size without points', () => {
+    expect(toolSizeLabel([])).toBeNull()
   })
 })

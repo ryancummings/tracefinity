@@ -1,167 +1,270 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+@import '@fontsource-variable/atkinson-hyperlegible-next/wght.css';
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-/* ── theme tokens ── */
+/* ── theme tokens ──
+   The look is a two-layer foam drawer insert: charcoal foam on top, a bright
+   green layer showing wherever a tool has been cut out. See docs/visual-design.md. */
 :root,
 [data-theme="dark"] {
-  --color-base: #0c0e12;
-  --color-surface: #161a22;
-  --color-elevated: #1c2230;
-  --color-inset: #0f1218;
-  --color-accent: #3b9ece;
-  --color-accent-hover: #2d8bbd;
-  --color-accent-muted: #0d2a3a;
-  --color-text-primary: #e8eaed;
-  --color-text-secondary: #8b95a5;
-  --color-text-muted: #5a6577;
-  --color-border: #1e2530;
-  --color-border-subtle: #2a3344;
-  --color-glass-bg: rgba(255, 255, 255, 0.035);
-  --color-glass-border: rgba(255, 255, 255, 0.07);
-  --color-glass-hover: rgba(255, 255, 255, 0.055);
-  --color-toolbar-solid-bg: #15181f;
-  --color-toolbar-solid-border: rgba(255, 255, 255, 0.12);
-  --color-tool-fill: #475569;
-  --color-tool-stroke: #8b95a5;
-  --color-bin-preview-fill: #1e293b;
-  --color-bin-preview-grid: rgba(255, 255, 255, 0.08);
+  --color-base: #161b1a;
+  --color-surface: #1e2523;
+  --color-elevated: #28312e;
+  --color-inset: #121716;
+  --color-hover: #2a3431;
+  --color-accent: #35d399;
+  --color-accent-hover: #5fe0b0;
+  --color-accent-muted: #17392d;
+  --color-on-accent: #06231a;
+  --color-text-primary: #eef3f0;
+  --color-text-secondary: #bccac4;
+  --color-text-muted: #97a8a1;
+  --color-border: #2d3734;
+  --color-border-subtle: #42504b;
+
+  --color-header: #101a17;
+  --color-header-text: #eef3f0;
+  --color-header-muted: #a9bab3;
+  --color-header-hover: #20302b;
+
+  --color-foam: #0f1413;
+  --color-foam-grid: rgb(255 255 255 / 0.07);
+  --color-foam-edge: #35403c;
+  --color-foam-text: #d5dfda;
+  --color-pocket: #35d399;
+
+  --color-danger: #ff9b91;
+  --color-danger-soft: #3c1d1b;
+  --color-danger-line: #7a3631;
+  --color-warning: #f5c04e;
+  --color-warning-soft: #37290d;
+  --color-warning-line: #6d541d;
+  --color-success: #35d399;
+  --color-success-soft: #17392d;
+  --color-success-line: #2a6650;
+  --color-info: #a9c8f5;
+  --color-info-soft: #1b2a3f;
+  --color-info-line: #36507a;
+
+  --shadow-card: 0 4px 14px rgb(0 0 0 / 0.35);
+  --shadow-pop: 0 12px 32px rgb(0 0 0 / 0.5);
   color-scheme: dark;
 }
 
 [data-theme="light"] {
-  --color-base: #f4f5f7;
+  --color-base: #e8ece9;
   --color-surface: #ffffff;
-  --color-elevated: #f0f1f3;
-  --color-inset: #eaecef;
-  --color-accent: #2e8ab8;
-  --color-accent-hover: #2578a2;
-  --color-accent-muted: #e6f2fa;
-  --color-text-primary: #1a1d23;
-  --color-text-secondary: #5a6070;
-  --color-text-muted: #8a909e;
-  --color-border: #dde0e6;
-  --color-border-subtle: #cdd1d8;
-  --color-glass-bg: rgba(255, 255, 255, 0.65);
-  --color-glass-border: rgba(0, 0, 0, 0.06);
-  --color-glass-hover: rgba(255, 255, 255, 0.8);
-  --color-toolbar-solid-bg: #ffffff;
-  --color-toolbar-solid-border: rgba(0, 0, 0, 0.08);
-  --color-tool-fill: #64748b;
-  --color-tool-stroke: #334155;
-  --color-bin-preview-fill: #e2e8f0;
-  --color-bin-preview-grid: rgba(15, 23, 42, 0.12);
+  --color-elevated: #edf1ee;
+  --color-inset: #dfe5e1;
+  --color-hover: #e3eae6;
+  --color-accent: #0a7353;
+  --color-accent-hover: #075c42;
+  --color-accent-muted: #d5efe4;
+  --color-on-accent: #ffffff;
+  --color-text-primary: #14201c;
+  --color-text-secondary: #3c4b45;
+  --color-text-muted: #55645e;
+  --color-border: #d3dbd7;
+  --color-border-subtle: #b3bfb9;
+
+  --color-header: #0f3d33;
+  --color-header-text: #ffffff;
+  --color-header-muted: #c3dad1;
+  --color-header-hover: #1c5346;
+
+  --color-foam: #2b3230;
+  --color-foam-grid: rgb(255 255 255 / 0.09);
+  --color-foam-edge: #1d2321;
+  --color-foam-text: #e3eae6;
+  --color-pocket: #35d399;
+
+  --color-danger: #a92318;
+  --color-danger-soft: #fce8e5;
+  --color-danger-line: #e5aaa3;
+  --color-warning: #7d4f00;
+  --color-warning-soft: #fdf0d2;
+  --color-warning-line: #dfbd72;
+  --color-success: #0a7353;
+  --color-success-soft: #d5efe4;
+  --color-success-line: #8ccdb3;
+  --color-info: #1f4f8f;
+  --color-info-soft: #e4edfa;
+  --color-info-line: #a9c3e8;
+
+  --shadow-card: 0 4px 14px rgb(20 32 28 / 0.12);
+  --shadow-pop: 0 12px 32px rgb(20 32 28 / 0.22);
   color-scheme: light;
 }
 
-body {
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
-  background: var(--color-base);
-  color: var(--color-text-primary);
-  font-size: 13px;
+/* drawn over photos and foam, so these stay the same in both themes */
+:root {
+  --color-danger-solid: #b3261e;
+  --color-danger-solid-hover: #951c15;
+  --color-photo-chip: rgb(13 20 18 / 0.85);
+  --color-photo-chip-hover: #0d1412;
+  --color-photo-chip-text: #ffffff;
+  --canvas-line: #1fc48a;
+  --canvas-line-rgb: 31 196 138;
+  --canvas-handle: #14201c;
+  --canvas-add: #ffffff;
+  --canvas-erase: #ef4b3f;
+  --canvas-erase-rgb: 239 75 63;
+  --canvas-erase-edge: #a92318;
+  --canvas-label: #f4e9c9;
+  --canvas-pocket: #27a97b;
+  --canvas-pocket-active: #35d399;
+  --canvas-pocket-edge: #0d4533;
+  --canvas-cutout: #1a7f5c;
+  --canvas-cutout-active: #1e9a6f;
+  --canvas-warning: #f5b32e;
+  /* the second depth of a pocket; blue, as the inspector's help calls it */
+  --canvas-depth: #3f86d8;
+  --app-header-height: 3.25rem;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* focus states */
+body {
+  background: var(--color-base);
+  color: var(--color-text-primary);
+  font-size: 0.875rem;
+  line-height: 1.45;
+  -webkit-tap-highlight-color: transparent;
+}
+
+::selection {
+  background: var(--color-pocket);
+  color: #06231a;
+}
+
 @layer base {
   button:focus-visible,
   [role="button"]:focus-visible,
   a:focus-visible,
   input:focus-visible,
   select:focus-visible,
-  textarea:focus-visible {
-    @apply outline-none ring-2 ring-offset-2;
-    ring-color: var(--color-accent);
-    ring-offset-color: var(--color-base);
+  textarea:focus-visible,
+  summary:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+  header.app-header :focus-visible { outline-color: var(--color-pocket); }
+
+  input::placeholder,
+  textarea::placeholder { color: var(--color-text-muted); opacity: 1; }
+
+  h1, h2, h3 { text-wrap: balance; }
+
+  /* a phone zooms the page when a smaller field takes focus */
+  @media (pointer: coarse) {
+    input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="color"]),
+    select,
+    textarea { font-size: 16px !important; }
   }
 }
 
-/* buttons */
 @layer components {
-  .btn-primary {
-    @apply relative overflow-hidden font-medium rounded-[7px] transition-all duration-150 disabled:opacity-50 cursor-pointer;
-    background: var(--color-accent);
-    color: white;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.2),
-      0 2px 8px rgba(0, 0, 0, 0.3);
-  }
-  .btn-primary:hover:not(:disabled) { background: var(--color-accent-hover); }
-
+  .btn-primary,
   .btn-secondary {
-    @apply relative overflow-hidden font-medium rounded-[7px] transition-all duration-150 cursor-pointer;
-    background: var(--color-glass-bg);
-    color: var(--color-text-secondary);
-    border: 1px solid var(--color-glass-border);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
+    @apply inline-flex items-center justify-center gap-1.5 font-semibold rounded cursor-pointer;
+    border: 1px solid transparent;
+    transition: background-color 150ms, border-color 150ms, color 150ms;
   }
-  .btn-secondary:hover { background: var(--color-glass-hover); color: var(--color-text-primary); }
+  .btn-primary { background: var(--color-accent); color: var(--color-on-accent); }
+  .btn-primary:hover:not(:disabled) { background: var(--color-accent-hover); }
+  .btn-secondary {
+    background: var(--color-surface);
+    color: var(--color-text-primary);
+    border-color: var(--color-border-subtle);
+  }
+  .btn-secondary:hover:not(:disabled) { background: var(--color-hover); }
+  .btn-primary:disabled,
+  .btn-secondary:disabled {
+    background: var(--color-elevated);
+    color: var(--color-text-muted);
+    border-color: var(--color-border);
+    cursor: not-allowed;
+  }
 
   .btn-icon {
-    @apply flex items-center justify-center rounded-[7px] transition-all duration-150 cursor-pointer;
+    @apply flex flex-shrink-0 items-center justify-center rounded cursor-pointer;
     width: 32px;
     height: 32px;
-    background: transparent;
-    color: var(--color-text-muted);
+    color: var(--color-text-secondary);
+    transition: background-color 150ms, color 150ms;
   }
-  .btn-icon:hover { background: var(--color-glass-hover); color: var(--color-text-primary); }
+  .btn-icon:hover:not(:disabled) { background: var(--color-hover); color: var(--color-text-primary); }
   .btn-icon.active { background: var(--color-accent-muted); color: var(--color-accent); }
+  .app-header .btn-icon { width: 40px; height: 40px; color: var(--color-header-muted); }
+  .app-header .btn-icon:hover:not(:disabled) { background: var(--color-header-hover); color: var(--color-header-text); }
 
   .btn-danger-icon {
-    @apply p-1 rounded-[7px] text-text-muted transition-colors cursor-pointer;
+    @apply p-1 rounded text-text-muted transition-colors cursor-pointer;
   }
   .btn-danger-icon:hover {
-    color: #f87171;
-    background: rgba(127, 29, 29, 0.2);
+    color: var(--color-danger);
+    background: var(--color-danger-soft);
+  }
+
+  .field {
+    @apply rounded border border-border-subtle bg-surface text-text-primary;
+    transition: border-color 150ms;
+  }
+  .field:focus { border-color: var(--color-accent); }
+
+  /* pressed or not, such as a filter */
+  .chip {
+    @apply inline-flex flex-shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium cursor-pointer;
+    border-color: var(--color-border-subtle);
+    background: var(--color-surface);
+    color: var(--color-text-secondary);
+    transition: background-color 150ms, color 150ms, border-color 150ms;
+  }
+  .chip:hover { background: var(--color-hover); color: var(--color-text-primary); }
+  .chip[aria-pressed="true"] {
+    background: var(--color-accent-muted);
+    border-color: var(--color-accent);
+    color: var(--color-text-primary);
   }
 }
 
-/* glass panels */
+/* surfaces */
 @layer components {
-  .glass {
-    background: var(--color-glass-bg);
-    border: 1px solid var(--color-glass-border);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+  .panel,
+  .panel-sm {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
   }
-  .glass-sm {
-    background: var(--color-glass-bg);
-    border: 1px solid var(--color-glass-border);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
-  }
-  .glass-toolbar {
-    background: var(--color-glass-bg);
-    border: 1px solid var(--color-glass-border);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+  .toolbar {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
     border-radius: 8px;
   }
-  .editor-photo-active .glass-toolbar {
-    background: var(--color-toolbar-solid-bg);
-    border-color: var(--color-toolbar-solid-border);
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-  }
-  .glass-card {
-    background: var(--color-glass-bg);
-    border: 1px solid var(--color-glass-border);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
+  .card {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
     border-radius: 8px;
-    transition: all 150ms ease;
+    transition: border-color 150ms, box-shadow 150ms;
   }
-  .glass-card:hover {
-    background: var(--color-glass-hover);
-    transform: translateY(-2px);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  .card:hover {
+    border-color: var(--color-border-subtle);
+    box-shadow: var(--shadow-card);
   }
-  [data-theme="light"] .glass-card:hover {
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+  .foam {
+    background-color: var(--color-foam);
+    color: var(--color-foam-text);
   }
+  .skeleton {
+    background: var(--color-elevated);
+    animation: skeleton 1.4s ease-in-out infinite;
+  }
+  .no-scrollbar { scrollbar-width: none; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+}
+
+@keyframes skeleton {
+  50% { opacity: 0.5; }
 }
 
 /* range sliders */
@@ -170,78 +273,54 @@ body {
     @apply appearance-none bg-transparent cursor-pointer;
     height: 28px;
   }
-
   input[type="range"]::-webkit-slider-runnable-track {
-    height: 28px;
-    border-radius: 5px;
+    height: 6px;
+    border-radius: 3px;
     background: linear-gradient(
       to right,
-      var(--color-accent) 0%,
       var(--color-accent) var(--slider-pct, 0%),
-      var(--color-elevated) var(--slider-pct, 0%),
-      var(--color-elevated) 100%
+      var(--color-border-subtle) var(--slider-pct, 0%)
     );
-    opacity: 0.7;
   }
-
   input[type="range"]::-webkit-slider-thumb {
     -webkit-appearance: none;
-    width: 10px;
-    height: 28px;
-    border-radius: 4px;
-    background: var(--color-text-primary);
-    border: 1px solid var(--color-accent);
+    width: 18px;
+    height: 18px;
+    margin-top: -6px;
+    border-radius: 50%;
+    background: var(--color-surface);
+    border: 3px solid var(--color-accent);
     cursor: pointer;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
   }
-
-  input[type="range"]::-webkit-slider-thumb:hover {
-    background: var(--color-text-primary);
-    opacity: 0.9;
-  }
-
   input[type="range"]::-moz-range-track {
-    height: 28px;
-    border-radius: 5px;
+    height: 6px;
+    border-radius: 3px;
     background: linear-gradient(
       to right,
-      var(--color-accent) 0%,
       var(--color-accent) var(--slider-pct, 0%),
-      var(--color-elevated) var(--slider-pct, 0%),
-      var(--color-elevated) 100%
+      var(--color-border-subtle) var(--slider-pct, 0%)
     );
-    opacity: 0.7;
   }
-
   input[type="range"]::-moz-range-thumb {
-    width: 10px;
-    height: 28px;
-    border-radius: 4px;
-    background: var(--color-text-primary);
-    border: 1px solid var(--color-accent);
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    background: var(--color-surface);
+    border: 3px solid var(--color-accent);
     cursor: pointer;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
   }
-
-  input[type="range"]::-moz-range-thumb:hover {
-    opacity: 0.9;
-  }
-
-  input[type="range"]:focus-visible::-webkit-slider-thumb {
-    @apply ring-2 ring-offset-2;
-    ring-color: var(--color-accent);
+  @media (pointer: coarse) {
+    input[type="range"] { height: 44px; }
+    input[type="range"]::-webkit-slider-thumb { width: 26px; height: 26px; margin-top: -10px; }
+    input[type="range"]::-moz-range-thumb { width: 22px; height: 22px; }
   }
 }
 
 /* thin themed scrollbar */
 .scrollbar-thin {
   scrollbar-width: thin;
-  scrollbar-color: var(--color-glass-border) transparent;
+  scrollbar-color: var(--color-border-subtle) transparent;
 }
-.scrollbar-thin::-webkit-scrollbar { width: 6px; }
-.scrollbar-thin::-webkit-scrollbar-track { background: transparent; }
-.scrollbar-thin::-webkit-scrollbar-thumb { background: var(--color-glass-border); border-radius: 3px; }
-.scrollbar-thin::-webkit-scrollbar-thumb:hover { background: var(--color-border-subtle); }
 
 /* hide number input spinners */
 input[type="number"]::-webkit-outer-spin-button,
@@ -261,10 +340,14 @@ input[type="number"] { -moz-appearance: textfield; }
 
 /* larger touch targets on touch devices */
 @media (pointer: coarse) {
-  .touch-target {
+  .touch-target,
+  .btn-icon {
     min-width: 44px;
     min-height: 44px;
   }
+  .btn-primary,
+  .btn-secondary,
+  .chip { min-height: 44px; }
 }
 
 /* upload illustration animations */
@@ -309,5 +392,6 @@ input[type="number"] { -moz-appearance: textfield; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .upload-anim { animation: none !important; }
+  .upload-anim,
+  .skeleton { animation: none !important; }
 }

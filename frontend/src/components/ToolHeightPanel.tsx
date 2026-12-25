@@ -51,7 +51,7 @@ function OptionalNumber({ label, value, placeholder, min, max, onCommit }: Optio
         if (e.key === 'Enter') commit()
         if (e.key === 'Escape') setDraft(null)
       }}
-      className="w-16 h-7 px-2 text-xs text-right border border-border-subtle rounded bg-elevated text-text-primary focus:outline-none focus:border-accent"
+      className="field h-8 w-16 px-2 text-right text-xs coarse:h-11 coarse:w-20"
     />
   )
 }
@@ -72,9 +72,9 @@ export function ToolHeightPanel({ polygons, preview, error, onHeightChange, onDi
   const problem = error ?? preview?.error
 
   return (
-    <div className="glass rounded-[10px] px-3 py-3 space-y-2">
-      <h3 className="text-[10px] font-semibold text-text-muted uppercase tracking-widest">Tool Height</h3>
-      <p className="text-xs text-text-muted">
+    <section className="space-y-2">
+      <h3 className="text-sm font-semibold">Tool height</h3>
+      <p className="text-xs text-text-secondary">
         Thick tools trace too big. Enter how far the top edge is above the paper. For a round handle, enter half its thickness.
       </p>
 
@@ -84,7 +84,7 @@ export function ToolHeightPanel({ polygons, preview, error, onHeightChange, onDi
           return (
             <div key={poly.id} className="text-xs">
               <div className="flex items-center gap-2">
-                <span className="min-w-0 flex-1 truncate text-text-secondary">{poly.label}</span>
+                <span className="min-w-0 flex-1 truncate">{poly.label}</span>
                 <OptionalNumber
                   label={`Height of ${poly.label} in mm`}
                   value={poly.height_mm ?? null}
@@ -96,7 +96,7 @@ export function ToolHeightPanel({ polygons, preview, error, onHeightChange, onDi
                 <span className="w-5 text-text-muted">mm</span>
               </div>
               {size && (
-                <p className="text-[11px] text-text-muted">
+                <p className="text-2xs tabular-nums text-text-secondary">
                   Saves as {size[0].toFixed(1)} × {size[1].toFixed(1)} mm
                 </p>
               )}
@@ -105,9 +105,9 @@ export function ToolHeightPanel({ polygons, preview, error, onHeightChange, onDi
         })}
       </div>
 
-      <div className="border-t border-border-subtle pt-2 text-xs">
+      <div className="border-t border-border pt-3 text-xs">
         <div className="flex items-center gap-2">
-          <span className="min-w-0 flex-1 text-text-secondary">Camera distance</span>
+          <span className="min-w-0 flex-1">Camera distance</span>
           <OptionalNumber
             label="Camera distance in cm"
             value={entered && distance !== null ? Math.round(distance / 10) : null}
@@ -119,7 +119,7 @@ export function ToolHeightPanel({ polygons, preview, error, onHeightChange, onDi
           <span className="w-5 text-text-muted">cm</span>
         </div>
         {preview && !missingDistance && !preview.error && (
-          <p className="mt-1 text-[11px] text-text-muted">
+          <p className="mt-1 text-2xs tabular-nums text-text-secondary">
             {entered
               ? 'Entered by you. Clear it to use the photo’s lens data.'
               : distance !== null
@@ -135,6 +135,6 @@ export function ToolHeightPanel({ polygons, preview, error, onHeightChange, onDi
         </Alert>
       )}
       {problem && <Alert variant="error">{problem}</Alert>}
-    </div>
+    </section>
   )
 }

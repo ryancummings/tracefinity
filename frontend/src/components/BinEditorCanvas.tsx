@@ -6,6 +6,7 @@ import { polygonPathData, smoothPathData, simplifyPolygon, smoothEpsilon } from 
 import { GRID_UNIT, DISPLAY_SCALE } from '@/lib/constants'
 import { CutoutOverlay } from '@/components/CutoutOverlay'
 import { getCutoutDefaults } from '@/lib/settings'
+import { depthDivider, dividerEnds, secondDepthRegion } from '@/lib/depthSplit'
 import { isRectangularCutout } from '@/lib/cutouts'
 
 type Tool = 'select' | 'text' | 'choose-cutout-tool' | 'cutout'
@@ -27,6 +28,7 @@ interface Props {
   wallThickness: number
   placedTools: PlacedTool[]
   oversizedToolIds?: Set<string>
+  cutoutWarnings?: Map<string, Map<string, string>>
   selection: Selection
   textLabels: TextLabel[]
   editingLabelId: string | null
@@ -58,6 +60,7 @@ interface Props {
   handleToolMouseDown: (toolId: string) => (e: React.MouseEvent) => void
   onChooseCutoutTool: (toolId: string, e: React.MouseEvent) => void
   handleRotateMouseDown: (toolId: string) => (e: React.MouseEvent) => void
+  onDividerMouseDown: (toolId: string, e: React.MouseEvent) => void
   handleLabelMouseDown: (labelId: string) => (e: React.MouseEvent) => void
   handleLabelRotateMouseDown: (labelId: string) => (e: React.MouseEvent) => void
   handleLabelDoubleClick: (labelId: string) => (e: React.MouseEvent) => void
@@ -84,6 +87,7 @@ export function BinEditorCanvas({
   wallThickness,
   placedTools,
   oversizedToolIds,
+  cutoutWarnings,
   selection,
   textLabels,
   editingLabelId,
@@ -112,6 +116,7 @@ export function BinEditorCanvas({
   handleToolMouseDown,
   onChooseCutoutTool,
   handleRotateMouseDown,
+  onDividerMouseDown,
   handleLabelMouseDown,
   handleLabelRotateMouseDown,
   handleLabelDoubleClick,
@@ -129,7 +134,7 @@ export function BinEditorCanvas({
   return (
     <>
       {/* SVG area */}
-      <div className="absolute inset-0 bg-inset flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-inset flex items-center justify-center px-4 pt-16 pb-14">
         <svg
           ref={svgRef}
           data-testid="bin-canvas"
@@ -141,7 +146,7 @@ export function BinEditorCanvas({
           onMouseMove={e => { if (activeTool === 'cutout') onCutoutHover(e) }}
           onMouseLeave={() => onCutoutHover(null)}
         >
-          <rect x="0" y="0" width={displayWidth} height={displayHeight} fill="rgb(30, 41, 59)" rx="4" />
+          <rect x="0" y="0" width={displayWidth} height={displayHeight} fill="var(--color-foam)" stroke="var(--color-foam-edge)" strokeWidth={2} rx="16" />
           {/* full-grid lines at every 0.5-unit step up to gridX */}
           {Array.from({ length: Math.floor(gridX * 2) + 1 }).map((_, i) => {
             const pos = i * 0.5
@@ -153,7 +158,7 @@ export function BinEditorCanvas({
                 key={`v${i}`}
                 x1={pos * GRID_UNIT * DISPLAY_SCALE} y1={0}
                 x2={pos * GRID_UNIT * DISPLAY_SCALE} y2={displayHeight}
-                stroke={isFullUnit ? 'rgba(255,255,255,0.1)' : 'rgba(255,255,255,0.05)'}
+                stroke={isFullUnit ? 'rgb(255 255 255 / 0.18)' : 'rgb(255 255 255 / 0.09)'}
                 strokeWidth={1}
                 strokeDasharray={isBoundary ? undefined : '4,4'}
               />
@@ -169,7 +174,7 @@ export function BinEditorCanvas({
                 key={`h${i}`}
                 x1={0} y1={pos * GRID_UNIT * DISPLAY_SCALE}
                 x2={displayWidth} y2={pos * GRID_UNIT * DISPLAY_SCALE}
-                stroke={isFullUnit ? 'rgba(255,255,255,0.1)' : 'rgba(255,255,255,0.05)'}
+                stroke={isFullUnit ? 'rgb(255 255 255 / 0.18)' : 'rgb(255 255 255 / 0.09)'}
                 strokeWidth={1}
                 strokeDasharray={isBoundary ? undefined : '4,4'}
               />
@@ -189,8 +194,8 @@ export function BinEditorCanvas({
                           y={iy * cell}
                           width={cell}
                           height={cell}
-                          fill="rgba(239, 68, 68, 0.22)"
-                          stroke="rgba(239, 68, 68, 0.1)"
+                          fill="rgb(var(--canvas-erase-rgb) / 0.22)"
+                          stroke="rgb(var(--canvas-erase-rgb) / 0.1)"
                           strokeWidth={1}
                           className="pointer-events-none"
                       />
@@ -228,8 +233,8 @@ export function BinEditorCanvas({
                 <path
                   d={pathData}
                   fillRule="evenodd"
-                  fill={isSelected ? 'rgb(51, 65, 85)' : 'rgb(71, 85, 105)'}
-                  stroke={isOversized ? 'rgb(251, 191, 36)' : isSelected ? 'rgb(148, 163, 184)' : 'rgb(100, 116, 139)'}
+                  fill={isSelected ? 'var(--canvas-pocket-active)' : 'var(--canvas-pocket)'}
+                  stroke={isOversized ? 'var(--canvas-warning)' : isSelected ? '#ffffff' : 'var(--canvas-pocket-edge)'}
                   strokeWidth={handleStroke}
                   strokeDasharray={isOversized ? '8,5' : undefined}
                   aria-label={isOversized ? `${tool.name} may be clipped outside the printable area` : undefined}
@@ -237,6 +242,20 @@ export function BinEditorCanvas({
                   onMouseDown={handleToolMouseDown(tool.id)}
                   onClick={activeTool === 'choose-cutout-tool' ? e => onChooseCutoutTool(tool.id, e) : stopClickUnlessText}
                 />
+                {tool.depth_split && (() => {
+                  const region = secondDepthRegion(depthDivider(tool.depth_split, tool))
+                  return (
+                    <g className="pointer-events-none">
+                      <clipPath id={`second-depth-${tool.id}`}>
+                        <polygon points={region.map(p => `${p.x * DISPLAY_SCALE},${p.y * DISPLAY_SCALE}`).join(' ')} />
+                      </clipPath>
+                      <path
+                        data-testid="second-depth" d={pathData} fillRule="evenodd"
+                        fill="var(--canvas-depth)" fillOpacity={0.55} clipPath={`url(#second-depth-${tool.id})`}
+                      />
+                    </g>
+                  )
+                })()}
 
               </g>
             )
@@ -253,15 +272,35 @@ export function BinEditorCanvas({
               defaultCutoutDepth={tool.depth_override ?? defaultCutoutDepth}
               maxCutoutDepth={maxCutoutDepth}
               insertAllowance={insertAllowance}
+              warnings={cutoutWarnings?.get(tool.id)}
               onMouseDown={(holeId, e) => onHoleClick(tool.id, holeId, e)}
               onClick={stopClick}
             />
           ))}
 
+          {/* divider between two pocket depths, draggable while its tool is selected */}
+          {selection?.type === 'tool' && activeTool === 'select' && (() => {
+            const tool = placedTools.find(t => t.id === selection.toolId)
+            if (!tool?.depth_split) return null
+            const divider = depthDivider(tool.depth_split, tool)
+            const [a, b] = dividerEnds(divider, tool.points, 3)
+            const line = { x1: a.x * DISPLAY_SCALE, y1: a.y * DISPLAY_SCALE, x2: b.x * DISPLAY_SCALE, y2: b.y * DISPLAY_SCALE }
+            return (
+              <g>
+                <line {...line} stroke="var(--canvas-depth)" strokeWidth={handleStroke * 1.5} className="pointer-events-none" />
+                <line
+                  {...line} aria-label="Move depth divider" stroke="transparent" strokeWidth={handleR * 1.4}
+                  className={Math.abs(divider.nx) > Math.abs(divider.ny) ? 'cursor-ew-resize' : 'cursor-ns-resize'}
+                  onMouseDown={e => onDividerMouseDown(tool.id, e)} onClick={stopClick}
+                />
+              </g>
+            )
+          })()}
+
           {selection?.type === 'hole' && activeTool === 'select' && (() => {
             const hole = placedTools.find(t => t.id === selection.toolId)?.finger_holes.find(h => h.id === selection.holeId)
             if (!hole || isRectangularCutout(hole.shape)) return null
-            return <circle aria-label="Resize cutout" cx={(hole.x + hole.radius) * DISPLAY_SCALE} cy={hole.y * DISPLAY_SCALE} r={Math.max(7, handleR * 0.45)} fill="rgb(90, 180, 222)" stroke="white" strokeWidth={2} className="cursor-ew-resize" onMouseDown={e => onHoleResizeMouseDown(selection.toolId, hole.id, e)} onClick={stopClick} />
+            return <circle aria-label="Resize cutout" cx={(hole.x + hole.radius) * DISPLAY_SCALE} cy={hole.y * DISPLAY_SCALE} r={Math.max(7, handleR * 0.45)} fill="var(--canvas-line)" stroke="white" strokeWidth={2} className="cursor-ew-resize" onMouseDown={e => onHoleResizeMouseDown(selection.toolId, hole.id, e)} onClick={stopClick} />
           })()}
 
           {activeTool === 'cutout' && cutoutToolId && cutoutHover && cutoutHover.x >= 0 && cutoutHover.y >= 0 && cutoutHover.x <= binWidthMm && cutoutHover.y <= binHeightMm && (
@@ -295,8 +334,8 @@ export function BinEditorCanvas({
                   <text
                     x={x} y={y}
                     textAnchor="middle" dominantBaseline="central"
-                    fill={isSelected ? 'rgb(13, 148, 136)' : 'rgb(20, 184, 166)'}
-                    stroke={isSelected ? 'rgb(13, 148, 136)' : 'none'}
+                    fill={isSelected ? '#ffffff' : 'var(--canvas-label)'}
+                    stroke={isSelected ? '#ffffff' : 'none'}
                     strokeWidth={isSelected ? 0.5 : 0}
                     // the generator cuts regular-weight Arial or its metric twin Liberation Sans
                     fontSize={fontSize} fontWeight="400" fontFamily="Arial, 'Liberation Sans', sans-serif"
@@ -336,7 +375,7 @@ export function BinEditorCanvas({
                 <rect
                   x={dMinX} y={dMinY}
                   width={dMaxX - dMinX} height={dMaxY - dMinY}
-                  fill="none" stroke="rgba(90, 180, 222, 0.3)" strokeWidth={handleStroke}
+                  fill="none" stroke="rgb(255 255 255 / 0.6)" strokeWidth={handleStroke}
                   strokeDasharray={`${handleR * 0.4},${handleR * 0.25}`}
                   className="pointer-events-none"
                 />
@@ -348,7 +387,7 @@ export function BinEditorCanvas({
                     <g key={i}>
                       <path
                         d={`M${c.x},${c.y + dy * arcR} A${arcR},${arcR} 0 0 ${dy * dx > 0 ? 1 : 0} ${c.x + dx * arcR},${c.y}`}
-                        fill="none" stroke="rgba(90, 180, 222, 0.5)" strokeWidth={handleStroke}
+                        fill="none" stroke="rgb(255 255 255 / 0.8)" strokeWidth={handleStroke}
                         className="pointer-events-none"
                       />
                       <rect
@@ -393,7 +432,7 @@ export function BinEditorCanvas({
                 <rect
                   x={bMinX} y={bMinY}
                   width={bMaxX - bMinX} height={bMaxY - bMinY}
-                  fill="none" stroke="rgba(13, 148, 136, 0.4)" strokeWidth={handleStroke}
+                  fill="none" stroke="rgb(255 255 255 / 0.6)" strokeWidth={handleStroke}
                   strokeDasharray={`${handleR * 0.4},${handleR * 0.25}`}
                   className="pointer-events-none"
                 />
@@ -405,7 +444,7 @@ export function BinEditorCanvas({
                     <g key={i}>
                       <path
                         d={`M${c.x},${c.y + dy * arcR} A${arcR},${arcR} 0 0 ${dy * dx > 0 ? 1 : 0} ${c.x + dx * arcR},${c.y}`}
-                        fill="none" stroke="rgba(13, 148, 136, 0.5)" strokeWidth={handleStroke}
+                        fill="none" stroke="rgb(255 255 255 / 0.8)" strokeWidth={handleStroke}
                         className="pointer-events-none"
                       />
                       <rect

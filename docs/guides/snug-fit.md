@@ -1,6 +1,6 @@
 # Get a snug fit
 
-A pocket is your traced outline grown by **Clearance** on every side. If the outline is off, or Clearance does not suit your printer, the tool rattles or will not go in. Check the outline on paper first, then set Clearance from a shallow test print.
+A pocket is your traced outline grown by **Clearance** on every side. If the outline is off, or Clearance does not suit your printer, the tool rattles or will not go in. Check the outline on paper first, then set Clearance from a small test print.
 
 ![Cross-section of a bin pocket with a tool lying in it. The gap between the tool and each pocket wall is labelled Clearance, and the top edge of the pocket is bevelled and labelled Cutout Chamfer. An inset top view shows the pocket edge running outside the outline all the way round.](images/snug-fit/pocket-clearance.svg "Clearance goes on every side, so the pocket is twice the Clearance wider than the outline.")
 
@@ -19,9 +19,11 @@ The play you feel is twice the sum of Clearance and any error in the outline, le
 
 The SVG is the exact shape the pocket starts from before Clearance is added. It follows the tool's **Output: Smooth** or **Output: Accurate** setting. It leaves out cutouts. If black shows round the tool, or the tool overhangs, fix the outline before you touch Clearance ([fix a trace](fix-a-trace.md), [fix the size](cutout-wrong-size.md)). This check suits tools that fit on one sheet.
 
-## 3. Print a shallow test
+## 3. Print a test
 
-Set **Height** to 2 and **Cutout Depth** to 5 mm, its lowest setting. The pocket walls are straight. A tool that fits 5 mm deep fits the same at 20 mm, as long as it is widest within 5 mm of its underside. For a round handle, go by the caliper measurement rather than whether it drops in. The bin is 14 mm to its top surface, not 28 mm. A 1u bin is no use for this: it only has room for a 0.25 mm pocket.
+The quickest check is **Export**, then **Fit test STL**. It prints a frame 2 mm high round each pocket, with the same opening the bin will have. Pass the tool through it, the way up it will lie in the bin. It checks the outline and Clearance, not the depth or any finger cutouts.
+
+To try the tool the way it will sit, print a shallow bin instead. Set **Height** to 2 and **Cutout Depth** to 5 mm, its lowest setting. The pocket walls are straight. A tool that fits 5 mm deep fits the same at 20 mm, as long as it is widest within 5 mm of its underside. For a round handle, go by the caliper measurement rather than whether it drops in. The bin is 14 mm to its top surface, not 28 mm. A 1u bin is no use for this: it only has room for a 0.25 mm pocket.
 
 ![The bin settings sidebar with Height at 2u, Cutout Depth at 5 mm, and the Clearance and Cutout Chamfer sliders below them.](images/snug-fit/test-print-settings@2x.png "A 2u bin with a 5 mm pocket tests the same fit as the full bin.")
 

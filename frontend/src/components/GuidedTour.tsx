@@ -1,5 +1,6 @@
 'use client'
 
+import { X } from 'lucide-react'
 import { PhotoIllustration, CornersIllustration, TraceIllustration, OrganiseIllustration } from './OnboardingIllustrations'
 
 interface Props {
@@ -14,37 +15,38 @@ const STEPS = [
   { Illustration: OrganiseIllustration, label: '4. Organise & export', caption: 'Arrange tools in a gridfinity bin layout and download the STL for 3D printing.' },
 ]
 
+export function HowItWorksSteps({ columns = 'sm:grid-cols-2 lg:grid-cols-4' }: { columns?: string }) {
+  return (
+    <ol className={`grid gap-x-4 gap-y-6 ${columns}`}>
+      {STEPS.map(({ Illustration, label, caption }) => (
+        <li key={label}>
+          <div className="overflow-hidden rounded-lg bg-inset p-3">
+            <Illustration />
+          </div>
+          <p className="mt-2 text-sm font-semibold">{label}</p>
+          <p className="text-xs text-text-secondary">{caption}</p>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
 export function GuidedTour({ open, onClose }: Props) {
   if (!open) return null
 
   return (
     <div role="dialog" aria-modal="true" aria-label="How it works" className="fixed inset-0 z-[100] flex items-center justify-center">
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative bg-surface border border-border rounded-lg shadow-2xl max-w-lg w-full mx-4 p-5 max-h-[90dvh] overflow-y-auto">
+      <div className="absolute inset-0 bg-black/60" onClick={onClose} />
+      <div className="relative bg-surface border border-border rounded-lg shadow-pop max-w-xl w-full mx-4 p-5 max-h-[90dvh] overflow-y-auto">
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-sm font-medium text-text-primary">How it works</h2>
-          <button
-            onClick={onClose}
-            className="text-text-muted hover:text-text-primary text-lg leading-none px-1 transition-colors cursor-pointer"
-          >
-            &times;
+          <h2 className="text-lg font-semibold">How it works</h2>
+          <button onClick={onClose} aria-label="Close" className="btn-icon">
+            <X className="h-4 w-4" />
           </button>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {STEPS.map(({ Illustration, label, caption }) => (
-            <div key={label} className="bg-inset rounded-[10px] overflow-hidden border border-border">
-              <div className="p-3 pb-2">
-                <Illustration />
-              </div>
-              <div className="px-3 pb-3">
-                <p className="text-xs font-medium text-text-secondary">{label}</p>
-                <p className="text-[11px] text-text-muted mt-0.5 leading-relaxed">{caption}</p>
-              </div>
-            </div>
-          ))}
-        </div>
+        <HowItWorksSteps columns="sm:grid-cols-2" />
         <div className="mt-4 flex justify-end">
-          <button onClick={onClose} className="btn-primary px-4 py-1.5 text-xs">
+          <button onClick={onClose} className="btn-primary h-10 px-4 text-sm">
             Got it
           </button>
         </div>

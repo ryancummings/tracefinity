@@ -86,6 +86,8 @@ Reference for AI agents. Check here before suggesting new features or claiming s
 - Text labels with emboss/recess options
 - Label editing (text, font size, emboss depth)
 - Per-tool cutout depth override
+- Two depths in one pocket, either side of a movable divider
+- Warning when a cutout cuts into the bin wall
 - Tool and cutout settings pane on the right collapses to a small tab; the choice is remembered across selections and visits
 - Auto-centre placed tools as a group while auto-size is on
 - Centre view (fit all to viewport)
@@ -96,6 +98,7 @@ Reference for AI agents. Check here before suggesting new features or claiming s
 - 3MF export (for slicers supporting it)
 - ZIP export for split bins and contrast inserts (the parts as separate STLs, or the whole bin, plus the insert STL)
 - Insert STL (separate contrast insert model)
+- Fit test STL (thin frame around each pocket, to check the fit before printing the bin)
 - SVG export (from tool editor)
 - Split preview when bin exceeds bed size
 
@@ -148,7 +151,9 @@ Reference for AI agents. Check here before suggesting new features or claiming s
 
 - Dark/light mode toggle
 - Guided tour / onboarding
+- Library tabs for tools and bins, with search, sort and filters
 - Section collapse (remembered state)
+- Phone layouts for every screen, with one-finger dragging in the editors
 - Help tooltips with keyboard shortcut hints
 - Default bin settings (global via localStorage, per-project via API)
 

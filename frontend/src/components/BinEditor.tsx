@@ -1,11 +1,13 @@
 'use client'
 
 import { useState, useRef, useCallback, useEffect } from 'react'
-import type { CutoutShape, FingerHole, PlacedTool, TextLabel } from '@/types'
+import type { CutoutShape, DepthSplit, FingerHole, PlacedTool, TextLabel } from '@/types'
+import { depthDivider, positionAt } from '@/lib/depthSplit'
 import { snapToGrid as snapToGridUtil } from '@/lib/svg'
 import { GRID_UNIT, DISPLAY_SCALE, SNAP_GRID } from '@/lib/constants'
 import { BinEditorToolbar } from '@/components/BinEditorToolbar'
 import { BinEditorCanvas } from '@/components/BinEditorCanvas'
+import { useTouchDrag } from '@/hooks/useTouchDrag'
 import { useDeleteShortcut } from '@/hooks/useDeleteShortcut'
 import { getCutoutDefaults, getSettings } from '@/lib/settings'
 import { BinCutoutInspector } from '@/components/BinCutoutInspector'
@@ -15,6 +17,8 @@ import { cutoutShapeLabel, resizeRoundCutout } from '@/lib/cutouts'
 interface Props {
   placedTools: PlacedTool[]
   oversizedToolIds?: Set<string>
+  // tool id, then cutout id, to the reason that cutout needs attention
+  cutoutWarnings?: Map<string, Map<string, string>>
   onPlacedToolsChange: (tools: PlacedTool[]) => void
   textLabels: TextLabel[]
   onTextLabelsChange: (labels: TextLabel[]) => void
@@ -50,6 +54,7 @@ type DragState =
   | { type: 'rotate-label'; labelId: string; centerX: number; centerY: number; startAngle: number; origRotation: number }
   | { type: 'hole'; toolId: string; holeId: string; startX: number; startY: number; origX: number; origY: number }
   | { type: 'resize-hole'; toolId: string; holeId: string; centerX: number; centerY: number }
+  | { type: 'divider'; toolId: string }
   | null
 
 // crypto.randomUUID exists only in secure contexts; the LAN deployment is plain HTTP.
@@ -62,6 +67,7 @@ function newCutoutId(): string {
 export function BinEditor({
   placedTools,
   oversizedToolIds,
+  cutoutWarnings,
   onPlacedToolsChange,
   textLabels,
   onTextLabelsChange,
@@ -82,6 +88,7 @@ export function BinEditor({
   onDraggingChange,
 }: Props) {
   const svgRef = useRef<SVGSVGElement>(null)
+  useTouchDrag(svgRef)
   const [selection, setSelection] = useState<Selection>(null)
   const [activeTool, setActiveTool] = useState<Tool>('select')
   const [cutoutShape, setCutoutShape] = useState<CutoutShape>('scoop')
@@ -404,6 +411,10 @@ export function BinEditor({
         onChange(currentTools.map(t => t.id === dragging.toolId ? {
           ...t, finger_holes: t.finger_holes.map(fh => fh.id === dragging.holeId ? { ...fh, radius, bin_override: true } : fh),
         } : t))
+      } else if (dragging.type === 'divider') {
+        onChange(currentTools.map(t => t.id === dragging.toolId && t.depth_split ? {
+          ...t, depth_split: { ...t.depth_split, position: positionAt(depthDivider(t.depth_split, t), pos.x, pos.y) },
+        } : t))
       } else if (dragging.type === 'label') {
         const dx = pos.x - dragging.startX
         const dy = pos.y - dragging.startY
@@ -552,6 +563,10 @@ export function BinEditor({
     ))
   }
 
+  const setDepthSplit = (toolId: string, split: DepthSplit | null) => {
+    onPlacedToolsChange(placedTools.map(t => t.id === toolId ? { ...t, depth_split: split } : t))
+  }
+
   const setHoleDepthOverride = (toolId: string, holeId: string, depth: number | null) => {
     onPlacedToolsChange(placedTools.map(t => {
       if (t.id !== toolId) return t
@@ -607,6 +622,12 @@ export function BinEditor({
     setDragging({ type: 'resize-hole', toolId, holeId, centerX: hole.x, centerY: hole.y })
   }
 
+  const handleDividerMouseDown = (toolId: string, e: React.MouseEvent) => {
+    e.stopPropagation()
+    e.preventDefault()
+    setDragging({ type: 'divider', toolId })
+  }
+
   const handleEditingLabelKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter') commitEditingLabel()
     if (e.key === 'Escape') { setEditingLabelId(null); setEditingText('') }
@@ -620,7 +641,8 @@ export function BinEditor({
   return (
     <div className="h-full w-full relative">
       {/* floating toolbar */}
-      <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 glass-toolbar px-1.5 py-1 flex items-center gap-0.5">
+      <div className="pointer-events-none absolute inset-x-3 top-3 z-20 flex justify-center">
+        <div className="toolbar no-scrollbar pointer-events-auto flex max-w-full items-center gap-0.5 overflow-x-auto px-1.5 py-1">
         <BinEditorToolbar
           activeTool={activeTool}
           setActiveTool={changeActiveTool}
@@ -636,15 +658,17 @@ export function BinEditor({
           cutoutShape={cutoutShape}
           onCutoutShapeChange={setCutoutShape}
         />
+        </div>
       </div>
       {(activeTool === 'choose-cutout-tool' || activeTool === 'cutout') && (
-        <div role="status" className="absolute top-16 left-1/2 -translate-x-1/2 z-20 glass rounded-lg px-3 py-2 text-xs text-text-primary shadow-lg">
+        <div role="status" className="absolute top-16 inset-x-3 mx-auto w-fit z-20 panel rounded-lg px-3 py-2 text-xs text-text-primary shadow-pop">
           {cutoutTool ? <>Placing {cutoutShapeLabel(cutoutShape)} for <strong>{cutoutTool.name}</strong>. Click anywhere in the bin, including beside its outline. Press Select to cancel.</> : 'Click a tool to choose which tool owns the cutout.'}
         </div>
       )}
       {selectedHole && selectedHoleTool && activeTool === 'select' && (
         <BinCutoutInspector
           hole={selectedHole} tool={selectedHoleTool} placedTools={placedTools} binDepth={defaultCutoutDepth} maxDepth={maxCutoutDepth}
+          wallWarning={cutoutWarnings?.get(selectedHoleTool.id)?.get(selectedHole.id)}
           onUpdate={updateSelectedHole} onDepthChange={d => setHoleDepthOverride(selectedHoleTool.id, selectedHole.id, d)} onRemove={removeSelectedHole}
         />
       )}
@@ -653,7 +677,7 @@ export function BinEditor({
           key={selectedTool.id} tool={selectedTool} binDepth={defaultCutoutDepth} maxDepth={maxCutoutDepth}
           smoothed={smoothedToolIds?.has(selectedTool.tool_id) ?? false} smoothLevel={smoothLevels?.get(selectedTool.tool_id) ?? 0.5}
           onToggleSmoothed={onToggleSmoothed} onSmoothLevelChange={onSmoothLevelChange}
-          onDepthChange={d => setCutoutDepthOverride(selectedTool.id, d)} onEdit={onEditTool} onRemove={handleDeleteTool}
+          onDepthChange={d => setCutoutDepthOverride(selectedTool.id, d)} onDepthSplitChange={split => setDepthSplit(selectedTool.id, split)} onEdit={onEditTool} onRemove={handleDeleteTool}
         />
       )}
       <BinEditorCanvas
@@ -667,6 +691,7 @@ export function BinEditor({
         wallThickness={wallThickness}
         placedTools={placedTools}
         oversizedToolIds={oversizedToolIds}
+        cutoutWarnings={cutoutWarnings}
         selection={selection}
         onHoleClick={handleHoleClick}
         textLabels={textLabels}
@@ -696,6 +721,7 @@ export function BinEditor({
         handleToolMouseDown={handleToolMouseDown}
         onChooseCutoutTool={handleChooseCutoutTool}
         handleRotateMouseDown={handleRotateMouseDown}
+        onDividerMouseDown={handleDividerMouseDown}
         handleLabelMouseDown={handleLabelMouseDown}
         handleLabelRotateMouseDown={handleLabelRotateMouseDown}
         handleLabelDoubleClick={handleLabelDoubleClick}

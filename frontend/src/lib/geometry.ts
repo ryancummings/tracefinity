@@ -78,7 +78,12 @@ export function centroidOf(points: Point[]): Point {
 
 // axis-aligned extent of a point array
 export function sizeOf(points: Point[]): { width: number; height: number } {
-  if (points.length === 0) return { width: 0, height: 0 }
+  const { width, height } = polygonBounds(points) ?? { width: 0, height: 0 }
+  return { width, height }
+}
+
+export function polygonBounds(points: Point[]): { minX: number; minY: number; width: number; height: number } | null {
+  if (points.length === 0) return null
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
   for (const p of points) {
     minX = Math.min(minX, p.x)
@@ -86,5 +91,13 @@ export function sizeOf(points: Point[]): { width: number; height: number } {
     maxX = Math.max(maxX, p.x)
     maxY = Math.max(maxY, p.y)
   }
-  return { width: maxX - minX, height: maxY - minY }
+  return { minX, minY, width: maxX - minX, height: maxY - minY }
+}
+
+/** Longest side first, so the same tool reads the same whichever way up it was photographed. */
+export function toolSizeLabel(points: Point[]): string | null {
+  const bounds = polygonBounds(points)
+  if (!bounds) return null
+  const sides = [bounds.width, bounds.height].map(Math.round).sort((a, b) => b - a)
+  return `${sides[0]} × ${sides[1]} mm`
 }

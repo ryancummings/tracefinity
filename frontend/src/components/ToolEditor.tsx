@@ -19,9 +19,9 @@ import { useDeleteShortcut } from '@/hooks/useDeleteShortcut'
 import { ToolEditorToolbar } from '@/components/ToolEditorToolbar'
 import { ToolEditorCanvas } from '@/components/ToolEditorCanvas'
 import type { EditMode, Selection } from '@/components/ToolEditorToolbar'
-import { cn } from '@/lib/utils'
-import { useTheme } from '@/hooks/useTheme'
 import { getCutoutDefaults } from '@/lib/settings'
+import { useTouchDrag } from '@/hooks/useTouchDrag'
+import { sliderFill } from '@/lib/utils'
 
 interface Props {
   points: Point[]
@@ -69,6 +69,7 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
   const svgRef = useRef<SVGSVGElement>(null)
   const [selection, setSelection] = useState<Selection>(null)
   const [editMode, setEditMode] = useState<EditMode>('select')
+  useTouchDrag(svgRef, editMode !== 'erase')
   const [previewSmoothed, setPreviewSmoothed] = useState(false)
   const [dragging, setDragging] = useState<DragState>(null)
   // off by default: outline vertices carry the traced size, a 5mm lattice
@@ -98,7 +99,6 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
 
   const imageTransformRef = useRef<AffineMatrix | null>(sourceImageContext?.transform ?? null)
   const onImageTransformRef = useRef(onImageTransformChange)
-  const { theme } = useTheme()
 
   // undo/redo
   const historyOnChange = useCallback((entry: HistoryEntry) => {
@@ -866,13 +866,13 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
 
   const isCutoutMode = editMode === 'finger-hole' || editMode === 'circle' || editMode === 'cylinder' || editMode === 'square' || editMode === 'rectangle' || editMode === 'filleted_rectangle'
 
-  const cutoutModeIcon = editMode === 'finger-hole' ? <Fingerprint className="w-4.5 h-4.5" />
-    : editMode === 'circle' ? <Circle className="w-4.5 h-4.5" />
-    : editMode === 'cylinder' ? <Disc className="w-4.5 h-4.5" />
-    : editMode === 'square' ? <Square className="w-4.5 h-4.5" />
-    : editMode === 'rectangle' ? <RectangleHorizontal className="w-4.5 h-4.5" />
-    : editMode === 'filleted_rectangle' ? <RectangleHorizontal className="w-4.5 h-4.5" />
-    : <Plus className="w-4.5 h-4.5" />
+  const cutoutModeIcon = editMode === 'finger-hole' ? <Fingerprint className="w-4 h-4" />
+    : editMode === 'circle' ? <Circle className="w-4 h-4" />
+    : editMode === 'cylinder' ? <Disc className="w-4 h-4" />
+    : editMode === 'square' ? <Square className="w-4 h-4" />
+    : editMode === 'rectangle' ? <RectangleHorizontal className="w-4 h-4" />
+    : editMode === 'filleted_rectangle' ? <RectangleHorizontal className="w-4 h-4" />
+    : <Plus className="w-4 h-4" />
 
   const cutoutModeLabel = editMode === 'finger-hole' ? 'Finger scoop'
     : editMode === 'circle' ? 'Circle'
@@ -883,54 +883,10 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
     : 'Cutout'
 
   return (
-    <div className="h-full w-full relative">
-      {/* canvas fills entire area */}
-      <ToolEditorCanvas
-        svgRef={svgRef}
-        zvbX={zvbX}
-        zvbY={zvbY}
-        zvbW={zvbW}
-        zvbH={zvbH}
-        isCutoutMode={isCutoutMode}
-        handleBackgroundClick={handleBackgroundClick}
-        handleSvgMouseDown={handleSvgMouseDown}
-        gridMinX={gridMinX}
-        gridMaxX={gridMaxX}
-        gridMinY={gridMinY}
-        gridMaxY={gridMaxY}
-        gridStep={gridStep}
-        zoom={zoom}
-        displayPoints={displayPoints}
-        smoothed={previewSmoothed}
-        interiorRings={displayRings}
-        points={points}
-        editMode={editMode}
-        selection={selection}
-        handleEdgeClick={handleEdgeClick}
-        handleVertexMouseDown={handleVertexMouseDown}
-        displayHoles={displayHoles}
-        handleHoleMouseDown={handleHoleMouseDown}
-        handleResizeMouseDown={handleResizeMouseDown}
-        handleHoleRotateMouseDown={handleHoleRotateMouseDown}
-        handleRotatePolygonMouseDown={handleRotatePolygonMouseDown}
-        onRingClick={handleFillRing}
-        sourceImageContext={sourceImageContext}
-        showSourceImage={showSourceImage}
-        sourceImageOpacity={sourceImageOpacity}
-        symmetryAxis={mirrorMode ? symmetryAxis : null}
-        onAxisMouseDown={handleAxisMouseDown}
-        eraserBrush={eraser.brush}
-        onEraserPointerDown={eraser.onPointerDown}
-        onEraserPointerMove={eraser.onPointerMove}
-        onEraserPointerLeave={eraser.onPointerLeave}
-      />
-
-      {/* floating toolbar: centred in the free space to the right of the
-          breadcrumb / projects panels (left-[330px]) so it never overlaps and
-          intercepts their clicks. The band is click-through; only the panel
-          itself catches pointer events. */}
-      <div className="absolute top-3.5 left-[330px] right-3.5 z-20 flex justify-center pointer-events-none">
-        <div className="glass-toolbar px-2 py-1 max-w-full pointer-events-auto">
+    <div className="flex h-full w-full flex-col">
+      {/* in the layout rather than over the canvas, so it can never cover the
+          outline or the page's own controls. one scrolling row on a phone */}
+      <div className="no-scrollbar relative z-30 flex-shrink-0 overflow-x-auto border-b border-border bg-surface px-2 py-1 lg:overflow-visible">
         <ToolEditorToolbar
           editMode={editMode}
           setEditMode={setEditMode}
@@ -979,19 +935,59 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
           eraserSize={eraser.size}
           setEraserSize={eraser.setSize}
         />
-        </div>
       </div>
 
+      <div className="relative min-h-0 flex-1">
+      <ToolEditorCanvas
+        svgRef={svgRef}
+        zvbX={zvbX}
+        zvbY={zvbY}
+        zvbW={zvbW}
+        zvbH={zvbH}
+        isCutoutMode={isCutoutMode}
+        handleBackgroundClick={handleBackgroundClick}
+        handleSvgMouseDown={handleSvgMouseDown}
+        gridMinX={gridMinX}
+        gridMaxX={gridMaxX}
+        gridMinY={gridMinY}
+        gridMaxY={gridMaxY}
+        gridStep={gridStep}
+        zoom={zoom}
+        displayPoints={displayPoints}
+        smoothed={previewSmoothed}
+        interiorRings={displayRings}
+        points={points}
+        editMode={editMode}
+        selection={selection}
+        handleEdgeClick={handleEdgeClick}
+        handleVertexMouseDown={handleVertexMouseDown}
+        displayHoles={displayHoles}
+        handleHoleMouseDown={handleHoleMouseDown}
+        handleResizeMouseDown={handleResizeMouseDown}
+        handleHoleRotateMouseDown={handleHoleRotateMouseDown}
+        handleRotatePolygonMouseDown={handleRotatePolygonMouseDown}
+        onRingClick={handleFillRing}
+        sourceImageContext={sourceImageContext}
+        showSourceImage={showSourceImage}
+        sourceImageOpacity={sourceImageOpacity}
+        symmetryAxis={mirrorMode ? symmetryAxis : null}
+        onAxisMouseDown={handleAxisMouseDown}
+        eraserBrush={eraser.brush}
+        onEraserPointerDown={eraser.onPointerDown}
+        onEraserPointerMove={eraser.onPointerMove}
+        onEraserPointerLeave={eraser.onPointerLeave}
+      />
+
       {mirrorNote && (
-        <div className={cn("absolute top-[58px] left-1/2 -translate-x-1/2 z-20 glass-toolbar px-3 py-1.5 text-[11px] max-w-[320px] text-center pointer-events-none", theme === 'dark' ? 'text-amber-300' : 'text-amber-600')}>
+        <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 toolbar px-3 py-1.5 text-2xs max-w-[320px] text-center pointer-events-none text-warning">
           {mirrorNote}
         </div>
       )}
 
       {/* floating properties panel: right edge, shown when hole selected */}
       {selectedHole && (
-        <div className="absolute top-[70px] right-3.5 z-20 w-[200px] glass-toolbar px-3 py-2 text-[11px] text-text-secondary">
-          <div className="font-medium text-text-primary text-[12px] mb-1">Selection</div>
+        <div className="absolute top-3 right-3 z-20 w-[200px] toolbar px-3 py-2 text-2xs text-text-secondary">
+          <div className="font-medium text-text-primary text-xs mb-1">Selection</div>
           <div>
             {cutoutShapeLabel(selectedHole.shape)}
             {isRectangularCutout(selectedHole.shape) && selectedHole.width && selectedHole.height
@@ -1006,24 +1002,24 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
       )}
 
       {/* floating info pill: bottom left */}
-      <div className="absolute bottom-3.5 left-3.5 z-20 glass-toolbar px-3 py-1.5 text-[11px] text-text-secondary">
+      <div className="pointer-events-none absolute bottom-3 left-3 z-20 toolbar px-2.5 py-1 text-xs tabular-nums text-text-secondary max-lg:bottom-16">
         {displayPoints.length} vertices{previewSmoothed ? ` (${points.length} raw)` : ''}, {displayHoles.length} cutout{displayHoles.length !== 1 ? 's' : ''}
         {' \u00b7 '}
         {((bounds.maxX - bounds.minX)).toFixed(1)}&times;{((bounds.maxY - bounds.minY)).toFixed(1)} mm
       </div>
 
       {/* floating zoom controls: bottom right */}
-      <div className="absolute bottom-3.5 right-3.5 z-20 glass-toolbar px-1 py-0.5 flex items-center gap-0.5 text-[11px]">
+      <div className="absolute bottom-3 right-3 z-20 toolbar px-1 py-0.5 flex items-center gap-0.5 text-xs">
         {sourceImageContext && (
           <>
             <button
               onClick={() => onShowSourceImageChange?.(!showSourceImage)}
-              className={`p-1 rounded-[7px] transition-colors ${showSourceImage ? 'text-accent bg-accent-muted' : 'text-text-muted hover:text-text-secondary hover:bg-border/50'}`}
+              className={`cursor-pointer rounded p-2 transition-colors ${showSourceImage ? 'text-accent bg-accent-muted' : 'text-text-secondary hover:bg-hover'}`}
               title={showSourceImage ? 'Hide source photo' : 'Show source photo'}
             >
-              {showSourceImage ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+              {showSourceImage ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
             </button>
-            <ImageIcon className={`w-3.5 h-3.5 mx-0.5 ${showSourceImage ? 'text-text-secondary' : 'text-text-muted opacity-50'}`} />
+            <ImageIcon className={`w-4 h-4 mx-0.5 ${showSourceImage ? 'text-text-secondary' : 'text-text-muted opacity-50'}`} />
             <input
               type="range"
               min={0.1}
@@ -1032,7 +1028,9 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
               value={sourceImageOpacity}
               disabled={!showSourceImage}
               onChange={e => onSourceImageOpacityChange?.(parseFloat(e.target.value))}
-              className="w-16 h-1 accent-accent disabled:opacity-40"
+              aria-label="Source photo opacity"
+              className="w-20 disabled:opacity-40"
+              style={sliderFill(sourceImageOpacity, 0.1, 1)}
               title={`Source photo opacity: ${Math.round(sourceImageOpacity * 100)}%`}
             />
             <div className="h-3.5 w-px bg-border-subtle mx-0.5" />
@@ -1040,24 +1038,27 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
         )}
         <button
           onClick={() => setZoom(z => Math.max(0.5, z / ZOOM_FACTOR))}
-          className="px-2 py-1 rounded-[7px] text-text-muted hover:text-text-primary hover:bg-border/50 transition-colors"
+          aria-label="Zoom out"
+          className="min-h-8 min-w-8 cursor-pointer rounded px-2 font-medium text-text-secondary transition-colors hover:bg-hover hover:text-text-primary coarse:min-h-10 coarse:min-w-10"
         >
           -
         </button>
         <span className="px-1.5 text-text-secondary min-w-[36px] text-center">{Math.round(zoom * 100)}%</span>
         <button
           onClick={() => setZoom(z => Math.min(20, z * ZOOM_FACTOR))}
-          className="px-2 py-1 rounded-[7px] text-text-muted hover:text-text-primary hover:bg-border/50 transition-colors"
+          aria-label="Zoom in"
+          className="min-h-8 min-w-8 cursor-pointer rounded px-2 font-medium text-text-secondary transition-colors hover:bg-hover hover:text-text-primary coarse:min-h-10 coarse:min-w-10"
         >
           +
         </button>
         <div className="h-3.5 w-px bg-border-subtle mx-0.5" />
         <button
           onClick={handleResetZoom}
-          className="px-2 py-1 rounded-[7px] text-text-muted hover:text-text-primary hover:bg-border/50 transition-colors"
+          className="min-h-8 min-w-8 cursor-pointer rounded px-2 font-medium text-text-secondary transition-colors hover:bg-hover hover:text-text-primary coarse:min-h-10 coarse:min-w-10"
         >
           Fit
         </button>
+      </div>
       </div>
     </div>
   )

@@ -5,7 +5,6 @@ import { Canvas, useThree } from '@react-three/fiber'
 import { OrbitControls, GizmoHelper, GizmoViewport, Bounds, useBounds } from '@react-three/drei'
 import * as THREE from 'three'
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js'
-import { Box, RotateCcw, ArrowUp, ArrowRight, CircleDot, Triangle } from 'lucide-react'
 
 interface Props {
   stlUrl: string
@@ -17,7 +16,7 @@ type CameraView = 'home' | 'top' | 'front' | 'right' | 'fit'
 
 type RenderMode = 'solid' | 'edges'
 
-function StlModel({ url, renderMode, color = '#5ab4de', edgeColor = '#1e3d5c' }: { url: string; renderMode: RenderMode; color?: string; edgeColor?: string }) {
+function StlModel({ url, renderMode, color = '#35c793', edgeColor = '#0d4533' }: { url: string; renderMode: RenderMode; color?: string; edgeColor?: string }) {
   const [geometry, setGeometry] = useState<THREE.BufferGeometry | null>(null)
   const [edgesGeometry, setEdgesGeometry] = useState<THREE.EdgesGeometry | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -78,7 +77,7 @@ function StlModel({ url, renderMode, color = '#5ab4de', edgeColor = '#1e3d5c' }:
       ) : (
         <>
           <mesh geometry={geometry}>
-            <meshStandardMaterial color="#27272a" metalness={0} roughness={1} transparent opacity={0.3} />
+            <meshStandardMaterial color="#2b3230" metalness={0} roughness={1} transparent opacity={0.3} />
           </mesh>
           {edgesGeometry && (
             <lineSegments geometry={edgesGeometry}>
@@ -151,13 +150,13 @@ function SplitModels({ urls, renderMode }: { urls: string[]; renderMode: RenderM
                 <meshStandardMaterial color={SPLIT_PIECE_COLORS[i % SPLIT_PIECE_COLORS.length]} metalness={0} roughness={0.7} />
               </mesh>
               <lineSegments geometry={piece.edges}>
-                <lineBasicMaterial color="#1e3d5c" linewidth={1} />
+                <lineBasicMaterial color="#0d4533" linewidth={1} />
               </lineSegments>
             </>
           ) : (
             <>
               <mesh geometry={piece.geo}>
-                <meshStandardMaterial color="#27272a" metalness={0} roughness={1} transparent opacity={0.3} />
+                <meshStandardMaterial color="#2b3230" metalness={0} roughness={1} transparent opacity={0.3} />
               </mesh>
               <lineSegments geometry={piece.edges}>
                 <lineBasicMaterial color={SPLIT_PIECE_COLORS[i % SPLIT_PIECE_COLORS.length]} linewidth={1} />
@@ -222,7 +221,7 @@ function CameraController() {
 function GridFloor() {
   return (
     <gridHelper
-      args={[300, 30, '#3f3f46', '#27272a']}
+      args={[300, 30, '#46524d', '#2b3230']}
       rotation={[0, 0, 0]}
       position={[0, 0, 0]}
     />
@@ -233,18 +232,20 @@ function LoadingFallback() {
   return (
     <mesh>
       <boxGeometry args={[20, 20, 20]} />
-      <meshStandardMaterial color="#3f3f46" wireframe />
+      <meshStandardMaterial color="#46524d" wireframe />
     </mesh>
   )
 }
 
-const viewButtons: { view: CameraView; icon: typeof Box; label: string }[] = [
-  { view: 'home', icon: RotateCcw, label: 'Home' },
-  { view: 'top', icon: ArrowUp, label: 'Top' },
-  { view: 'front', icon: CircleDot, label: 'Front' },
-  { view: 'right', icon: ArrowRight, label: 'Right' },
-  { view: 'fit', icon: Box, label: 'Fit' },
+const viewButtons: { view: CameraView; label: string }[] = [
+  { view: 'home', label: 'Home' },
+  { view: 'top', label: 'Top' },
+  { view: 'front', label: 'Front' },
+  { view: 'right', label: 'Right' },
+  { view: 'fit', label: 'Fit' },
 ]
+
+const VIEW_BUTTON = 'min-h-8 cursor-pointer rounded px-2.5 text-xs font-medium transition-colors coarse:min-h-10'
 
 export function BinPreview3D({ stlUrl, splitUrls, insertUrl }: Props) {
   const [renderMode, setRenderMode] = useState<RenderMode>('solid')
@@ -253,12 +254,12 @@ export function BinPreview3D({ stlUrl, splitUrls, insertUrl }: Props) {
   }, [])
 
   return (
-    <div className="w-full h-full min-h-[400px] relative">
+    <div className="w-full h-full relative">
       <Canvas
         camera={{ position: [0, 250, 250], fov: 50 }}
-        style={{ background: '#0d0d0f' }}
+        style={{ background: '#161b1a' }}
       >
-        <hemisphereLight args={['#e8f8ff', '#8899aa', 1.4]} />
+        <hemisphereLight args={['#f2fbf7', '#83928b', 1.4]} />
         <directionalLight position={[5, 10, 5]} intensity={0.7} />
 
         <Suspense fallback={<LoadingFallback />}>
@@ -287,28 +288,23 @@ export function BinPreview3D({ stlUrl, splitUrls, insertUrl }: Props) {
         />
       </Canvas>
 
-      <div className="absolute top-3 left-3 flex gap-1">
-        {viewButtons.map(({ view, icon: Icon, label }) => (
-          <button
-            key={view}
-            onClick={() => dispatchView(view)}
-            className="p-1.5 rounded bg-surface/80 hover:bg-elevated text-text-secondary hover:text-text-primary transition-colors"
-            title={label}
-          >
-            <Icon className="w-4 h-4" />
+      <div className="toolbar absolute left-3 top-3 flex items-center gap-0.5 p-1">
+        {viewButtons.map(({ view, label }) => (
+          <button key={view} onClick={() => dispatchView(view)} className={`${VIEW_BUTTON} text-text-secondary hover:bg-hover hover:text-text-primary`}>
+            {label}
           </button>
         ))}
-        <div className="w-px bg-border mx-0.5" />
         <button
           onClick={() => setRenderMode(m => m === 'solid' ? 'edges' : 'solid')}
-          className={`p-1.5 rounded transition-colors ${
+          aria-pressed={renderMode === 'edges'}
+          className={`${VIEW_BUTTON} ml-1 ${
             renderMode === 'edges'
               ? 'bg-accent-muted text-accent'
-              : 'bg-surface/80 hover:bg-elevated text-text-secondary hover:text-text-primary'
+              : 'text-text-secondary hover:bg-hover hover:text-text-primary'
           }`}
           title="Toggle edges"
         >
-          <Triangle className="w-4 h-4" />
+          Edges
         </button>
       </div>
     </div>

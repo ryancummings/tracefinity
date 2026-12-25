@@ -599,6 +599,10 @@ export function getBinInsertUrl(binId: string): string {
   return `${API_URL}/api/files/bins/${binId}/bin_insert.stl`
 }
 
+export function getBinFitTestUrl(binId: string): string {
+  return `${API_URL}/api/files/bins/${binId}/bin_fit_test.stl`
+}
+
 // --- authentication and accounts ---
 
 export async function getAuthStatus(): Promise<AuthStatus> {

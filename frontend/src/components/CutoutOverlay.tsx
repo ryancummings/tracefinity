@@ -11,11 +11,13 @@ interface Props {
   defaultCutoutDepth?: number
   maxCutoutDepth?: number
   insertAllowance?: number
+  // cutouts to outline in amber, with the reason as a tooltip
+  warnings?: Map<string, string>
   onMouseDown?: (id: string, e: React.MouseEvent) => void
   onClick?: (e: React.MouseEvent) => void
 }
 
-export function CutoutOverlay({ holes, zoom = 1, interactive, selectedId, editMode, defaultCutoutDepth, maxCutoutDepth, insertAllowance = 0, onMouseDown, onClick }: Props) {
+export function CutoutOverlay({ holes, zoom = 1, interactive, selectedId, editMode, defaultCutoutDepth, maxCutoutDepth, insertAllowance = 0, warnings, onMouseDown, onClick }: Props) {
   return (
     <>
       {holes.filter(fh => !fh.disabled).map(fh => {
@@ -30,9 +32,10 @@ export function CutoutOverlay({ holes, zoom = 1, interactive, selectedId, editMo
         const w = isRectangular && fh.width ? fh.width * DISPLAY_SCALE : r * 2
         const h = isRectangular && fh.height ? fh.height * DISPLAY_SCALE : r * 2
 
-        const fill = isSelected ? 'rgb(30, 41, 59)' : 'rgb(51, 65, 85)'
-        const stroke = isSelected ? 'rgb(90, 180, 222)' : 'rgb(30, 41, 59)'
-        const strokeWidth = (isSelected ? 3 : 1) / zoom
+        const fill = isSelected ? 'var(--canvas-cutout-active)' : 'var(--canvas-cutout)'
+        const warning = warnings?.get(fh.id)
+        const stroke = warning ? 'var(--canvas-warning)' : isSelected ? '#ffffff' : 'var(--canvas-pocket-edge)'
+        const strokeWidth = (isSelected ? 3 : warning ? 2 : 1) / zoom
         const requestedDepth = (fh.depth_override ?? defaultCutoutDepth ?? DEFAULT_CUTOUT_DEPTH) + insertAllowance
         const cutoutDepth = (maxCutoutDepth === undefined ? requestedDepth : Math.min(maxCutoutDepth, Math.max(5, requestedDepth))) * DISPLAY_SCALE
         const filletR = filletedRectangleRadius(w, cutoutDepth)
@@ -44,6 +47,7 @@ export function CutoutOverlay({ holes, zoom = 1, interactive, selectedId, editMo
 
         return (
           <g key={fh.id} transform={rotation !== 0 ? `rotate(${rotation} ${x} ${y})` : undefined}>
+            {warning && <title>{warning}</title>}
             {(shape === 'circle' || shape === 'cylinder' || shape === 'scoop') && (
               <circle
                 cx={x} cy={y} r={r}

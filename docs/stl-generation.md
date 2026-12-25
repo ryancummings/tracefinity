@@ -4,6 +4,14 @@
 
 STL generation uses manifold3d (mesh booleans, 10-100x faster than OCCT B-rep). The gridfinity shell is constructed from first principles using `CrossSection` extrusions and `batch_boolean` operations. Polygon cutouts, finger holes, magnet holes and text labels are subtracted from the bin body in one pass. Filleted rectangle cutouts use a full-depth rounded-bottom cutter profile with a dynamic fillet radius clamped by both one-third of the rectangle width and half the pocket depth. The fillets round the floor into the two side walls along the rectangle's height, so the opening is the full rectangle; the editors draw that rectangle with dashed lines where the flat floor starts. Sphere (circle) cutouts always open to the drawn diameter: a pocket at least as deep as the radius is a hemisphere, which stops at the radius (use the cylinder for deeper holes), and a shallower pocket is the spherical cap of exactly that width and depth. Finger scoops keep the saved radius along straight walls and bevel inward only near the flat floor. The bevel removes at most 30% of the opening radius and is limited by pocket depth.
 
+## Two depths in one pocket
+
+`PlacedTool.depth_split` divides a pocket with a straight line. It is stored relative to the tool (an angle in the tool's own frame and a 0-1 position along the outline), so code that moves, rotates or resizes a placement does not have to touch it. `DepthDivider.from_split` turns it into a line in layout mm from the raw outline; `frontend/src/lib/depthSplit.ts` mirrors that for the editor. The step is taken out of a single full-depth cutter. Joining a shallow and a deep cutter leaves walls that almost line up and exports with cracks.
+
+## Pocket bevels
+
+`cutout_chamfer` cuts a 45-degree bevel. `_bevel_cutter` lofts through the pocket outline offset in 0.25mm steps, so the bevel has the same width along every edge. Do not go back to `scale_top` for outlines: it widens edges in proportion to their distance from the centre. Scaling is exact only for the centred, axis-aligned cutout shapes, which are rotated afterwards. The bevel is limited to 1mm less than the pocket depth (the shallower one, if there are two) and stops at the bin interior, so it cannot thin the wall.
+
 ## Generation concurrency
 
 STL generation has no concurrency limit by default. Set
@@ -105,8 +113,9 @@ Bed splitting uses the **full** `grid_x` / `grid_y` footprint when connect mode 
 
 ### Text labels
 
-Labels are generated on a single floor chosen from the label centre (`wall_top_z` or
-`cutout_floor_z`, depending on whether the centre is inside a tool polygon).
+Labels are generated on a single floor chosen from the label centre: the floor of the
+pocket the centre is in, at that tool's own depth, or `wall_top_z` on the bin surface and on
+islands inside an outline. Where pockets overlap, the deepest one sets the floor.
 When partial bins disable a cell, labels in that cell are skipped entirely.
 
 ## Base geometry (per cell, reverse-engineered from gridfinity-build123d)

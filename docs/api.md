@@ -148,6 +148,7 @@ Response fields:
 - `GET /api/files/{session_id}/bin_parts.zip` - session ZIP, written when the bin is split or has a contrast insert: the parts, or else the whole bin, plus the insert STL
 - `GET /api/files/bins/{bin_id}/bin.stl` - bin STL
 - `GET /api/files/bins/{bin_id}/bin.3mf` - bin 3MF
+- `GET /api/files/bins/{bin_id}/bin_fit_test.stl` - thin frame around each tool pocket, for checking the fit; made from the saved bin on request
 - `GET /api/files/bins/{bin_id}/bin_parts.zip` - bin ZIP, written when the bin is split or has a contrast insert: the parts, or else the whole bin, plus the insert STL
 
 Exports are subject to the retention sweep (`STL_RETENTION_HOURS`, see

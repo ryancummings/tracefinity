@@ -9,8 +9,10 @@ interface Props {
 }
 
 export function StepBar({ steps, current, onStepClick }: Props) {
+  // four names do not fit across a phone
+  const tight = steps.length > 3
   return (
-    <div className="flex items-center justify-center gap-0 px-4 py-2 border-b border-border bg-surface/60 backdrop-blur-md">
+    <div className="flex items-center justify-center gap-0 px-4 py-2 border-b border-border bg-surface">
       {steps.map((label, i) => {
         const completed = i < current
         const active = i === current
@@ -19,7 +21,7 @@ export function StepBar({ steps, current, onStepClick }: Props) {
         return (
           <div key={label} className="flex items-center">
             {i > 0 && (
-              <div className={`w-8 sm:w-12 h-px mx-1 transition-colors duration-300 ${
+              <div className={`w-6 sm:w-12 h-0.5 mx-2 transition-colors duration-300 ${
                 i <= current ? 'bg-accent' : 'bg-border-subtle'
               }`} />
             )}
@@ -31,12 +33,12 @@ export function StepBar({ steps, current, onStepClick }: Props) {
               }`}
             >
               <div className={`
-                w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-semibold transition-all duration-300
-                ${completed ? 'bg-accent text-white' : active ? 'bg-accent text-white shadow-[0_0_0_3px_var(--color-accent-muted)]' : 'bg-elevated text-text-muted border border-border-subtle'}
+                w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold transition-all duration-300
+                ${completed ? 'bg-accent text-on-accent' : active ? 'bg-accent text-on-accent' : 'bg-elevated text-text-muted border border-border-subtle'}
               `}>
                 {completed ? <Check className="w-3 h-3" /> : i + 1}
               </div>
-              <span className={`text-xs font-medium hidden sm:inline transition-colors duration-150 ${
+              <span className={`text-xs font-medium transition-colors duration-150 ${tight && !active ? 'max-sm:sr-only' : ''} ${
                 active ? 'text-text-primary' : completed ? 'text-text-secondary' : 'text-text-muted'
               }`}>
                 {label}
