@@ -41,6 +41,18 @@ The corrected image covers the whole visible frame, not just the sheet, so the a
 
 The estimate treats the image as the whole frame the camera took. A capture crop is undone from the session's `capture_crop`. A photo cropped or resized elsewhere keeps its focal length, so the check is skipped when the EXIF pixel size differs from the file's.
 
+## Tool height correction
+
+`height_correction.py` works in the corrected image at the paper's scale. Three things are easy to break:
+
+- Session polygons stay as traced, so they match the photo. Correction happens in `save-tools` and session `generate`, through the same `correct_session_polygons`. Storing corrected points would apply it twice.
+- The outline is the overlap of the traced shape and that shape shrunk toward the point under the camera. Shrinking alone is only right when the camera is above the tool; at 1.5 m, 5 degrees of tilt shows more than 3 mm of a 40 mm side wall.
+- From far away the sheet's corners barely show a tilt, and one pixel of corner error reads as several degrees. The pose fit therefore includes a prior toward a level camera. A plain `solvePnP` places the camera 60 to 170 mm off to one side of where it was.
+
+A saved tool's `source_image_transform` is scaled for the tool's top edge, because that is what the photo shows. Its scale is smaller than the session's `scale_factor`.
+
+`FocalLengthIn35mmFilm` in iPhone photos already includes digital zoom (an iPhone 6 at 1.97x records 57 mm for its 29 mm lens). Do not multiply it by `DigitalZoomRatio`.
+
 ## Three.js memory leaks
 
 Every `BufferGeometry` and `EdgesGeometry` must be `.dispose()`d on React unmount. STL regeneration creates new geometries each time -- if the old ones aren't disposed, the browser will OOM. Same applies to `Image` objects created in useEffect (use a `cancelled` flag in cleanup).

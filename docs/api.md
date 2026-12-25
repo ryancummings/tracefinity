@@ -58,12 +58,14 @@ administrator session keeps all of it. See [auth.md](auth.md).
 - `POST /api/sessions/{id}/corners` - set corners, apply perspective correction; returns advisory photo warnings (camera too close, paper cut off, extreme perspective)
 - `POST /api/sessions/{id}/trace` - AI trace tool outlines
 - `POST /api/sessions/{id}/trace-mask` - trace from uploaded mask
-- `PUT /api/sessions/{id}/polygons` - save polygon edits
+- `PUT /api/sessions/{id}/polygons` - save polygon edits; `height_mm` on a polygon is how far its outer edge stands above the paper
+- `POST /api/sessions/{id}/height-preview` - camera distance, and height-corrected copies of the given `polygons` with their sizes in mm; saves nothing
+- `PUT /api/sessions/{id}/camera-distance` - set `distance_mm` for the height correction; `null` goes back to the photo's lens data
 - `POST /api/sessions/{id}/trace-region` - trace one object inside a box (`x`, `y`, `width`, `height` in corrected-image pixels); uses the tracer's saliency model on the crop, falling back to OpenCV GrabCut
 - `POST /api/sessions/{id}/polygons/split` - cut one polygon along a stroke (`cut` points); the largest piece keeps the original id and label
 - `POST /api/sessions/{id}/polygons/merge` - union polygons into the first, bridging small gaps
 - `POST /api/sessions/{id}/generate` - generate STL/3MF from traced polygons
-- `POST /api/sessions/{id}/save-tools` - convert traced polygons to library tools
+- `POST /api/sessions/{id}/save-tools` - convert traced polygons to library tools, corrected for `height_mm`; `400` when a height is set and the camera distance is unknown
 - `GET /api/sessions` - list sessions
 - `GET /api/sessions/{id}` - get session state
 - `PATCH /api/sessions/{id}` - update session metadata

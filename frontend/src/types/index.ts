@@ -34,6 +34,17 @@ export interface Polygon {
   label: string
   finger_holes: FingerHole[]
   interior_rings: Point[][]
+  // mm the outer edge stands above the paper; the outline itself stays as traced
+  height_mm?: number | null
+}
+
+export interface HeightPreview {
+  // null when the photo has no lens data and no distance was entered
+  camera_distance_mm: number | null
+  camera_distance_source: 'photo' | 'entered' | null
+  polygons: Polygon[]
+  sizes_mm: Record<string, [number, number]>
+  error: string | null
 }
 
 export interface TextLabel {

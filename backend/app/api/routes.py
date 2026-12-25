@@ -40,6 +40,7 @@ from app.models.schemas import (
     BinProjectUpdateRequest,
     BinSummary,
     BinUpdateRequest,
+    CameraDistanceRequest,
     CaptureCrop,
     CornersRequest,
     CornersResponse,
@@ -47,6 +48,7 @@ from app.models.schemas import (
     FingerHole,
     GenerateRequest,
     GenerateResponse,
+    HeightPreviewResponse,
     MergePolygonsRequest,
     PhotoStation,
     PhotoStationCreateRequest,
@@ -89,6 +91,14 @@ from app.services.bin_service import sync_placed_tools
 from app.services.bin_store import BinStore
 from app.services.generation_lock import generation_lock
 from app.services.geometry import optimal_rotation_angle as _optimal_rotation_angle
+from app.services.height_correction import (
+    HeightCorrectionError,
+    camera_pose,
+    correct_polygon,
+    correct_session_polygons,
+    outline_size_mm,
+    top_plane_transform,
+)
 from app.services.image_ingest import ImageTooLargeError, ingest_image
 from app.services.image_processor import ImageProcessor
 from app.services.image_service import generate_tool_thumbnail
@@ -1479,6 +1489,45 @@ async def update_polygons(request: Request, session_id: str, req: PolygonsReques
     return StatusResponse(status="ok")
 
 
+def _height_preview(session: Session, polygons: list[Polygon]) -> HeightPreviewResponse:
+    try:
+        pose = camera_pose(session)
+    except HeightCorrectionError as e:
+        return HeightPreviewResponse(error=str(e))
+    if pose is None:
+        return HeightPreviewResponse()
+    response = HeightPreviewResponse(
+        camera_distance_mm=pose.height,
+        camera_distance_source="entered" if session.camera_distance_mm else "photo",
+    )
+    for poly in polygons:
+        if not poly.height_mm:
+            continue
+        try:
+            corrected = correct_polygon(poly, pose, session.scale_factor)
+        except HeightCorrectionError as e:
+            response.error = str(e)
+            continue
+        response.polygons.append(corrected)
+        response.sizes_mm[poly.id] = outline_size_mm(corrected, session.scale_factor)
+    return response
+
+
+@router.post("/sessions/{session_id}/height-preview", response_model=HeightPreviewResponse)
+def preview_height_correction(request: Request, session_id: str, req: PolygonsRequest, user_id: str = Depends(get_user_id)):
+    """how the outlines will be saved once corrected for tool height. saves nothing."""
+    return _height_preview(_session_with_image(user_id, session_id), req.polygons)
+
+
+@router.put("/sessions/{session_id}/camera-distance", response_model=StatusResponse)
+async def set_camera_distance(request: Request, session_id: str, req: CameraDistanceRequest, user_id: str = Depends(get_user_id)):
+    session = _session_with_image(user_id, session_id)
+    user_sessions, _, _ = get_stores(user_id)
+    session.camera_distance_mm = req.distance_mm
+    user_sessions.set(session_id, session)
+    return StatusResponse(status="ok")
+
+
 @router.post("/sessions/{session_id}/generate", response_model=GenerateResponse)
 def generate_stl(request: Request, session_id: str, req: GenerateRequest, user_id: str = Depends(get_user_id)):
     user_sessions, _, _ = get_stores(user_id)
@@ -1496,6 +1545,10 @@ def _generate_session_stl(session_id: str, req: GenerateRequest, user_id: str, u
     polygons = req.polygons if req.polygons else session.polygons
     if not polygons:
         raise HTTPException(status_code=400, detail="no polygons to generate from")
+    try:
+        polygons, _ = correct_session_polygons(session, polygons)
+    except HeightCorrectionError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
     input_hash = hashlib.md5(json.dumps(req.model_dump(), sort_keys=True, default=str).encode()).hexdigest()
 
@@ -1852,6 +1905,12 @@ async def save_tools_from_session(request: Request, session_id: str, body: SaveT
         id_set = set(body.polygon_ids)
         polys = [p for p in polys if p.id in id_set]
 
+    # before anything is written, so one bad height does not save half the tools
+    try:
+        corrected_polys, pose = correct_session_polygons(session, polys)
+    except HeightCorrectionError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
     src_img = None
     if session.corrected_image_path:
         try:
@@ -1859,13 +1918,13 @@ async def save_tools_from_session(request: Request, session_id: str, body: SaveT
         except Exception:
             pass
 
-    for poly in polys:
-        centered, fholes, interior_rings = polygon_scaler.scale_and_centre(poly, sf)
+    for poly, corrected in zip(polys, corrected_polys):
+        centered, fholes, interior_rings = polygon_scaler.scale_and_centre(corrected, sf)
         if not centered:
             continue
 
         tool_id = str(uuid.uuid4())
-        source_transform = _polygon_source_transform(poly, sf)
+        source_transform = top_plane_transform(poly, corrected, pose, sf)
 
         thumbnail_path = None
         if src_img:
@@ -1885,7 +1944,7 @@ async def save_tools_from_session(request: Request, session_id: str, body: SaveT
             source_image_width=src_img.width if src_img else None,
             source_image_height=src_img.height if src_img else None,
             source_image_transform=(
-                [sf, 0.0, 0.0, sf, source_transform[0], source_transform[1]]
+                [source_transform[0], 0.0, 0.0, source_transform[0], source_transform[1], source_transform[2]]
                 if source_transform else None
             ),
             thumbnail_path=thumbnail_path,

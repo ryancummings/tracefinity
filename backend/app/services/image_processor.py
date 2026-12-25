@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import math
+from dataclasses import dataclass
 from pathlib import Path
 
 import cv2
@@ -114,6 +115,52 @@ def pick_paper_orientation(
     top = np.linalg.norm(src[1] - src[0])
     left = np.linalg.norm(src[3] - src[0])
     return (height_mm, width_mm) if top > left else (width_mm, height_mm)
+
+
+@dataclass(frozen=True)
+class CorrectionGeometry:
+    """how the photo maps onto the paper."""
+
+    # photo px to paper px at PX_PER_MM, from the paper's top-left corner
+    matrix: np.ndarray
+    # the paper's width and height as it lies in the photo
+    paper_mm: tuple[float, float]
+    # the paper's top-left corner, from the corrected image's
+    origin_mm: tuple[float, float]
+    # size of everything the photo shows, at PX_PER_MM
+    extent: tuple[float, float]
+
+
+def correction_geometry(
+    corners: list[tuple[float, float]], width: int, height: int, sheet_mm: tuple[float, float]
+) -> CorrectionGeometry:
+    """geometry of the perspective correction for a photo of this size."""
+    paper_mm = pick_paper_orientation(corners, *sheet_mm, principal_point=(width / 2, height / 2))
+    paper_w = round(paper_mm[0] * PX_PER_MM)
+    paper_h = round(paper_mm[1] * PX_PER_MM)
+    dst = np.array([[0, 0], [paper_w, 0], [paper_w, paper_h], [0, paper_h]], dtype="float32")
+    matrix = cv2.getPerspectiveTransform(np.array(corners, dtype="float32"), dst)
+
+    # transform full source image corners to find how much area is visible
+    img_corners = np.array(
+        [[0, 0], [width, 0], [width, height], [0, height]], dtype="float32"
+    ).reshape(-1, 1, 2)
+    warped_corners = cv2.perspectiveTransform(img_corners, matrix).reshape(-1, 2)
+
+    # cap to avoid extreme warp artifacts at vanishing points
+    max_extent = max(paper_w, paper_h) * 3
+    warped_corners = np.clip(warped_corners, -max_extent, max_extent)
+
+    min_x = min(0.0, float(warped_corners[:, 0].min()))
+    min_y = min(0.0, float(warped_corners[:, 1].min()))
+    max_x = max(float(paper_w), float(warped_corners[:, 0].max()))
+    max_y = max(float(paper_h), float(warped_corners[:, 1].max()))
+    return CorrectionGeometry(
+        matrix=matrix,
+        paper_mm=paper_mm,
+        origin_mm=(-min_x / PX_PER_MM, -min_y / PX_PER_MM),
+        extent=(max_x - min_x, max_y - min_y),
+    )
 
 
 class ImageProcessor:
@@ -455,61 +502,24 @@ class ImageProcessor:
         oversized tools are captured. paper is used for scale only. the long
         edge is capped at max_dim."""
         img = cv2.imread(image_path)
-        src = np.array(corners, dtype="float32")
-
-        width_mm, height_mm = PAPER_SIZES[paper_size]
         h_img, w_img = img.shape[:2]
-        width_mm, height_mm = pick_paper_orientation(
-            corners, width_mm, height_mm, principal_point=(w_img / 2, h_img / 2)
-        )
-
-        paper_w = round(width_mm * PX_PER_MM)
-        paper_h = round(height_mm * PX_PER_MM)
-
-        dst = np.array(
-            [
-                [0, 0],
-                [paper_w, 0],
-                [paper_w, paper_h],
-                [0, paper_h],
-            ],
-            dtype="float32",
-        )
-
-        M = cv2.getPerspectiveTransform(src, dst)
-
-        # transform full source image corners to find how much area is visible
-        h_src, w_src = img.shape[:2]
-        img_corners = np.array(
-            [[0, 0], [w_src, 0], [w_src, h_src], [0, h_src]],
-            dtype="float32",
-        ).reshape(-1, 1, 2)
-        warped_corners = cv2.perspectiveTransform(img_corners, M).reshape(-1, 2)
-
-        # cap to avoid extreme warp artifacts at vanishing points
-        max_extent = max(paper_w, paper_h) * 3
-        warped_corners = np.clip(warped_corners, -max_extent, max_extent)
-
-        min_x = min(0.0, float(warped_corners[:, 0].min()))
-        min_y = min(0.0, float(warped_corners[:, 1].min()))
-        max_x = max(float(paper_w), float(warped_corners[:, 0].max()))
-        max_y = max(float(paper_h), float(warped_corners[:, 1].max()))
+        geometry = correction_geometry(corners, w_img, h_img, PAPER_SIZES[paper_size])
 
         # translate so all coords are positive
-        tx, ty = -min_x, -min_y
+        tx, ty = (offset * PX_PER_MM for offset in geometry.origin_mm)
         T = np.array([[1, 0, tx], [0, 1, ty], [0, 0, 1]], dtype="float64")
 
         # the visible area grows as the sheet shrinks in the frame; at
         # PX_PER_MM a distant sheet spans hundreds of megapixels. warp
         # straight to the stored size, scaling about the pixel edges
-        extent_w, extent_h = max_x + tx, max_y + ty
+        extent_w, extent_h = geometry.extent
         scale = min(1.0, max_dim / max(extent_w, extent_h))
         offset = (scale - 1) / 2
         S = np.array([[scale, 0, offset], [0, scale, offset], [0, 0, 1]], dtype="float64")
         out_w = round(extent_w * scale)
         out_h = round(extent_h * scale)
 
-        warped = cv2.warpPerspective(img, S @ T @ M, (out_w, out_h))
+        warped = cv2.warpPerspective(img, S @ T @ geometry.matrix, (out_w, out_h))
 
         base = Path(image_path)
         output_dir = base.parent.parent / "processed"
