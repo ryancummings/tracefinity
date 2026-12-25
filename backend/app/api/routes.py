@@ -40,6 +40,7 @@ from app.models.schemas import (
     BinProjectUpdateRequest,
     BinSummary,
     BinUpdateRequest,
+    CameraDistanceRequest,
     CaptureCrop,
     CornersRequest,
     CornersResponse,
@@ -47,6 +48,7 @@ from app.models.schemas import (
     FingerHole,
     GenerateRequest,
     GenerateResponse,
+    HeightPreviewResponse,
     MergePolygonsRequest,
     PhotoStation,
     PhotoStationCreateRequest,
@@ -89,6 +91,14 @@ from app.services.bin_service import sync_placed_tools
 from app.services.bin_store import BinStore
 from app.services.generation_lock import generation_lock
 from app.services.geometry import optimal_rotation_angle as _optimal_rotation_angle
+from app.services.height_correction import (
+    HeightCorrectionError,
+    camera_pose,
+    correct_polygon,
+    correct_session_polygons,
+    outline_size_mm,
+    top_plane_transform,
+)
 from app.services.image_ingest import ImageTooLargeError, ingest_image
 from app.services.image_processor import ImageProcessor
 from app.services.image_service import generate_tool_thumbnail
@@ -115,6 +125,7 @@ from app.services.project_store import ProjectStore
 from app.services.session_store import SessionStore
 from app.services.stl_generator_manifold import STL_GEOMETRY_VERSION, ManifoldSTLGenerator, bin_interior_inset
 from app.services.store_errors import StoreClosedError
+from app.services.tool_layout import bounds, footprint, grid_units, outline_box, pocket_spacing, spread_tools
 from app.services.tool_namer import fallback_label, name_polygons
 from app.services.tool_store import ToolStore
 from app.services.tracer_registry import TRACER_LABELS, tracer_kind, validate_tracer_ids
@@ -610,6 +621,12 @@ def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def _move_placed_tool(tool: PlacedTool, dx: float, dy: float) -> None:
+    tool.points = _translate_points(tool.points, dx, dy)
+    tool.finger_holes = _translate_finger_holes(tool.finger_holes, dx, dy)
+    tool.interior_rings = [_translate_points(ring, dx, dy) for ring in tool.interior_rings]
+
+
 def _build_bin_from_tools(
     bin_id: str,
     name: str | None,
@@ -619,14 +636,12 @@ def _build_bin_from_tools(
     default_config: BinDefaults | None = None,
 ) -> BinModel:
     placed: list[PlacedTool] = []
-    all_points_mm: list[tuple[float, float]] = []
 
     for tool_id in tool_ids:
         tool = user_tools.get(tool_id)
         if not tool:
             raise HTTPException(status_code=404, detail=f"tool {tool_id} not found")
 
-        all_points_mm.extend([(p.x, p.y) for p in tool.points])
         placed.append(PlacedTool(
             id=str(uuid.uuid4()),
             tool_id=tool_id,
@@ -637,25 +652,21 @@ def _build_bin_from_tools(
         ))
 
     bc = BinConfig(**default_config.model_dump(exclude={"text_labels"}), text_labels=[]) if default_config else BinConfig()
-    if all_points_mm:
-        all_xs = [p[0] for p in all_points_mm]
-        all_ys = [p[1] for p in all_points_mm]
-        tool_width = max(all_xs) - min(all_xs)
-        tool_height = max(all_ys) - min(all_ys)
-
-        clearance = bc.cutout_clearance
+    outlined = [pt for pt in placed if pt.points]
+    if outlined:
         inset = bin_interior_inset(bc.wall_thickness, bc.stacking_lip)
-        needed_w = tool_width + 2 * clearance + 2 * inset + 0.5
-        needed_h = tool_height + 2 * clearance + 2 * inset + 0.5
+        margin = 2 * bc.cutout_clearance + 2 * inset + 0.5
+        spread = spread_tools(
+            [outline_box(pt.points) for pt in outlined],
+            [footprint(pt.points, pt.finger_holes) for pt in outlined],
+            pocket_spacing(bc), margin, bc.half_grid_base,
+        )
+        for pt, (dx, dy) in zip(outlined, spread, strict=True):
+            _move_placed_tool(pt, dx, dy)
 
-        # snap to 0.5 units when half-grid is on, whole units otherwise
-        if bc.half_grid_base:
-            half = GF_GRID / 2
-            grid_x = max(1.0, math.ceil(needed_w / half) * 0.5)
-            grid_y = max(1.0, math.ceil(needed_h / half) * 0.5)
-        else:
-            grid_x = max(1.0, math.ceil(needed_w / GF_GRID))
-            grid_y = max(1.0, math.ceil(needed_h / GF_GRID))
+        min_x, min_y, max_x, max_y = bounds([outline_box(pt.points) for pt in outlined])
+        grid_x = grid_units(max_x - min_x, margin, bc.half_grid_base)
+        grid_y = grid_units(max_y - min_y, margin, bc.half_grid_base)
         grid_cells = math.ceil(grid_x) * math.ceil(grid_y)
         if grid_x > MAX_BIN_GRID_UNITS or grid_y > MAX_BIN_GRID_UNITS or grid_cells > MAX_BIN_GRID_CELLS:
             raise HTTPException(
@@ -670,16 +681,10 @@ def _build_bin_from_tools(
         bc.grid_y = grid_y
         bc.partial_bins_values = [True] * (math.ceil(bc.grid_x) * math.ceil(bc.grid_y))
 
-        bin_w = bc.grid_x * GF_GRID
-        bin_h = bc.grid_y * GF_GRID
-        bbox_cx = (min(all_xs) + max(all_xs)) / 2
-        bbox_cy = (min(all_ys) + max(all_ys)) / 2
-        offset_x = bin_w / 2 - bbox_cx
-        offset_y = bin_h / 2 - bbox_cy
-        for pt in placed:
-            pt.points = _translate_points(pt.points, offset_x, offset_y)
-            pt.finger_holes = _translate_finger_holes(pt.finger_holes, offset_x, offset_y)
-            pt.interior_rings = [_translate_points(ring, offset_x, offset_y) for ring in pt.interior_rings]
+        offset_x = bc.grid_x * GF_GRID / 2 - (min_x + max_x) / 2
+        offset_y = bc.grid_y * GF_GRID / 2 - (min_y + max_y) / 2
+        for pt in outlined:
+            _move_placed_tool(pt, offset_x, offset_y)
 
     return BinModel(
         id=bin_id,
@@ -1479,6 +1484,45 @@ async def update_polygons(request: Request, session_id: str, req: PolygonsReques
     return StatusResponse(status="ok")
 
 
+def _height_preview(session: Session, polygons: list[Polygon]) -> HeightPreviewResponse:
+    try:
+        pose = camera_pose(session)
+    except HeightCorrectionError as e:
+        return HeightPreviewResponse(error=str(e))
+    if pose is None:
+        return HeightPreviewResponse()
+    response = HeightPreviewResponse(
+        camera_distance_mm=pose.height,
+        camera_distance_source="entered" if session.camera_distance_mm else "photo",
+    )
+    for poly in polygons:
+        if not poly.height_mm:
+            continue
+        try:
+            corrected = correct_polygon(poly, pose, session.scale_factor)
+        except HeightCorrectionError as e:
+            response.error = str(e)
+            continue
+        response.polygons.append(corrected)
+        response.sizes_mm[poly.id] = outline_size_mm(corrected, session.scale_factor)
+    return response
+
+
+@router.post("/sessions/{session_id}/height-preview", response_model=HeightPreviewResponse)
+def preview_height_correction(request: Request, session_id: str, req: PolygonsRequest, user_id: str = Depends(get_user_id)):
+    """how the outlines will be saved once corrected for tool height. saves nothing."""
+    return _height_preview(_session_with_image(user_id, session_id), req.polygons)
+
+
+@router.put("/sessions/{session_id}/camera-distance", response_model=StatusResponse)
+async def set_camera_distance(request: Request, session_id: str, req: CameraDistanceRequest, user_id: str = Depends(get_user_id)):
+    session = _session_with_image(user_id, session_id)
+    user_sessions, _, _ = get_stores(user_id)
+    session.camera_distance_mm = req.distance_mm
+    user_sessions.set(session_id, session)
+    return StatusResponse(status="ok")
+
+
 @router.post("/sessions/{session_id}/generate", response_model=GenerateResponse)
 def generate_stl(request: Request, session_id: str, req: GenerateRequest, user_id: str = Depends(get_user_id)):
     user_sessions, _, _ = get_stores(user_id)
@@ -1496,6 +1540,10 @@ def _generate_session_stl(session_id: str, req: GenerateRequest, user_id: str, u
     polygons = req.polygons if req.polygons else session.polygons
     if not polygons:
         raise HTTPException(status_code=400, detail="no polygons to generate from")
+    try:
+        polygons, _ = correct_session_polygons(session, polygons)
+    except HeightCorrectionError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
     input_hash = hashlib.md5(json.dumps(req.model_dump(), sort_keys=True, default=str).encode()).hexdigest()
 
@@ -1852,6 +1900,12 @@ async def save_tools_from_session(request: Request, session_id: str, body: SaveT
         id_set = set(body.polygon_ids)
         polys = [p for p in polys if p.id in id_set]
 
+    # before anything is written, so one bad height does not save half the tools
+    try:
+        corrected_polys, pose = correct_session_polygons(session, polys)
+    except HeightCorrectionError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
     src_img = None
     if session.corrected_image_path:
         try:
@@ -1859,13 +1913,13 @@ async def save_tools_from_session(request: Request, session_id: str, body: SaveT
         except Exception:
             pass
 
-    for poly in polys:
-        centered, fholes, interior_rings = polygon_scaler.scale_and_centre(poly, sf)
+    for poly, corrected in zip(polys, corrected_polys):
+        centered, fholes, interior_rings = polygon_scaler.scale_and_centre(corrected, sf)
         if not centered:
             continue
 
         tool_id = str(uuid.uuid4())
-        source_transform = _polygon_source_transform(poly, sf)
+        source_transform = top_plane_transform(poly, corrected, pose, sf)
 
         thumbnail_path = None
         if src_img:
@@ -1885,7 +1939,7 @@ async def save_tools_from_session(request: Request, session_id: str, body: SaveT
             source_image_width=src_img.width if src_img else None,
             source_image_height=src_img.height if src_img else None,
             source_image_transform=(
-                [sf, 0.0, 0.0, sf, source_transform[0], source_transform[1]]
+                [source_transform[0], 0.0, 0.0, source_transform[0], source_transform[1], source_transform[2]]
                 if source_transform else None
             ),
             thumbnail_path=thumbnail_path,

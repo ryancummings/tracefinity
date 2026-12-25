@@ -10,10 +10,12 @@ const mocks = vi.hoisted(() => ({
   listPhotoStationSuggestions: vi.fn(),
   movedCorners: [{ x: 10, y: 10 }, { x: 90, y: 10 }, { x: 93, y: 90 }, { x: 10, y: 90 }],
   push: vi.fn(),
+  previewHeights: vi.fn(),
   redetectCorners: vi.fn(),
   reusePhotoStationCorners: vi.fn(),
   saveToolsFromSession: vi.fn(),
   searchParams: new URLSearchParams(),
+  setCameraDistance: vi.fn(),
   setCorners: vi.fn(),
   traceTools: vi.fn(),
   updatePolygons: vi.fn(),
@@ -34,9 +36,11 @@ vi.mock('@/lib/api', () => ({
   getSession: mocks.getSession,
   listPhotoStations: mocks.listPhotoStations,
   listPhotoStationSuggestions: mocks.listPhotoStationSuggestions,
+  previewHeights: mocks.previewHeights,
   redetectCorners: mocks.redetectCorners,
   reusePhotoStationCorners: mocks.reusePhotoStationCorners,
   saveToolsFromSession: mocks.saveToolsFromSession,
+  setCameraDistance: mocks.setCameraDistance,
   setCorners: mocks.setCorners,
   traceFromMask: vi.fn(),
   traceTools: mocks.traceTools,
@@ -132,6 +136,10 @@ function suggestion(of: ReturnType<typeof station>, warnings: string[] = []) {
   }
 }
 
+function heightPreview(fields: object) {
+  return { camera_distance_mm: 1524, camera_distance_source: 'photo', polygons: [], sizes_mm: {}, error: null, ...fields }
+}
+
 function keys(photoStations: boolean) {
   return {
     google: true,
@@ -167,6 +175,8 @@ beforeEach(() => {
   mocks.listPhotoStations.mockReset().mockResolvedValue([])
   mocks.listPhotoStationSuggestions.mockReset().mockResolvedValue({ suggestions: [], station_count: 0 })
   mocks.push.mockReset()
+  mocks.previewHeights.mockReset().mockResolvedValue(heightPreview({}))
+  mocks.setCameraDistance.mockReset().mockResolvedValue(undefined)
   mocks.redetectCorners.mockReset()
   mocks.reusePhotoStationCorners.mockReset()
   mocks.saveToolsFromSession.mockReset().mockResolvedValue({})
@@ -504,5 +514,67 @@ describe('trace editor station controls', () => {
     })
 
     await waitFor(() => expect([redetect.disabled, select.disabled, proceed.disabled]).toEqual([false, false, false]))
+  })
+})
+
+describe('tool height', () => {
+  const height = () => screen.getByLabelText('Height of hacksaw in mm')
+  const distance = () => screen.getByLabelText('Camera distance in cm') as HTMLInputElement
+
+  it('previews the corrected size and saves the height with the outline', async () => {
+    mocks.previewHeights.mockImplementation(async (_id: string, polygons: { id: string }[]) =>
+      heightPreview({ sizes_mm: Object.fromEntries(polygons.map((p) => [p.id, [75, 70.2]])) }))
+    await renderSaveStep(false, '')
+    await waitFor(() => expect(distance().placeholder).toBe('152'))
+
+    fireEvent.change(height(), { target: { value: '40' } })
+    fireEvent.blur(height())
+
+    expect(await screen.findByText('Saves as 75.0 × 70.2 mm')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'All' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save 1 tool' }))
+    await waitFor(() => expect(mocks.saveToolsFromSession).toHaveBeenCalled())
+    expect(mocks.updatePolygons.mock.lastCall![1][0]).toMatchObject({ id: 'polygon-1', height_mm: 40 })
+  })
+
+  it('treats an emptied or zero height as flat', async () => {
+    mocks.getSession.mockResolvedValue({
+      ...tracedSession, polygons: [{ ...tracedSession.polygons[0], height_mm: 40 }],
+    })
+    render(<TracePage />)
+    await screen.findByRole('heading', { name: 'Select Tools' })
+    fireEvent.change(height(), { target: { value: '0' } })
+    fireEvent.blur(height())
+    await waitFor(() => expect(mocks.updatePolygons.mock.lastCall?.[1][0].height_mm).toBeNull())
+  })
+
+  it('asks for the camera distance when the photo has no lens data', async () => {
+    mocks.previewHeights.mockResolvedValue(heightPreview({ camera_distance_mm: null, camera_distance_source: null }))
+    await renderSaveStep(false, '')
+    await screen.findByText('This photo has no lens data.')
+    fireEvent.change(height(), { target: { value: '40' } })
+    fireEvent.blur(height())
+    await screen.findByText(/Enter how far the camera was/)
+
+    mocks.previewHeights.mockResolvedValue(heightPreview({ camera_distance_source: 'entered', camera_distance_mm: 1500 }))
+    fireEvent.change(distance(), { target: { value: '150' } })
+    fireEvent.blur(distance())
+    await waitFor(() => expect(mocks.setCameraDistance).toHaveBeenCalledWith('session-1', 1500))
+    await waitFor(() => expect(distance().value).toBe('150'))
+    expect(screen.queryByText(/Enter how far the camera was/)).toBeNull()
+  })
+
+  it('stores a distance typed just before saving first', async () => {
+    let stored: () => void = () => {}
+    mocks.setCameraDistance.mockReturnValue(new Promise<void>((resolve) => { stored = resolve }))
+    await renderSaveStep(false, '')
+    fireEvent.click(screen.getByRole('button', { name: 'All' }))
+    fireEvent.change(distance(), { target: { value: '150' } })
+    fireEvent.blur(distance())
+    fireEvent.click(screen.getByRole('button', { name: 'Save 1 tool' }))
+    await waitFor(() => expect(mocks.updatePolygons).toHaveBeenCalled())
+    expect(mocks.saveToolsFromSession).not.toHaveBeenCalled()
+    await act(async () => stored())
+    await waitFor(() => expect(mocks.saveToolsFromSession).toHaveBeenCalled())
   })
 })

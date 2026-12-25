@@ -56,17 +56,27 @@ def _parts(geom) -> list[ShapelyPolygon]:
     return []
 
 
-def _ring_points(coords) -> list[Point]:
+def ring_points(coords) -> list[Point]:
     return [Point(x=float(x), y=float(y)) for x, y in list(coords)[:-1]]
 
 
-def _from_shapely(shape: ShapelyPolygon, id: str, label: str, finger_holes: list[FingerHole]) -> Polygon:
+def largest_part(geom) -> ShapelyPolygon:
+    parts = _parts(geom)
+    if not parts:
+        raise OutlineOpError("nothing is left of the outline")
+    return max(parts, key=lambda p: p.area)
+
+
+def _from_shapely(
+    shape: ShapelyPolygon, id: str, label: str, finger_holes: list[FingerHole], height_mm: float | None = None
+) -> Polygon:
     return Polygon(
         id=id,
-        points=_ring_points(shape.exterior.coords),
+        points=ring_points(shape.exterior.coords),
         label=label,
         finger_holes=finger_holes,
-        interior_rings=[_ring_points(ring.coords) for ring in shape.interiors if len(ring.coords) >= 4],
+        interior_rings=[ring_points(ring.coords) for ring in shape.interiors if len(ring.coords) >= 4],
+        height_mm=height_mm,
     )
 
 
@@ -97,9 +107,9 @@ def split_polygon(poly: Polygon, cut: list[Point], new_label: Callable[[int], st
         idx = min(range(len(pieces)), key=lambda i: pieces[i].distance(centre))
         holes_by_piece[idx].append(hole)
 
-    result = [_from_shapely(pieces[0], poly.id, poly.label, holes_by_piece[0])]
+    result = [_from_shapely(pieces[0], poly.id, poly.label, holes_by_piece[0], poly.height_mm)]
     for n, piece in enumerate(pieces[1:]):
-        result.append(_from_shapely(piece, str(uuid.uuid4()), new_label(n), holes_by_piece[n + 1]))
+        result.append(_from_shapely(piece, str(uuid.uuid4()), new_label(n), holes_by_piece[n + 1], poly.height_mm))
     return result
 
 
@@ -114,6 +124,30 @@ def _connected_within(parts: list[ShapelyPolygon], max_gap: float) -> bool:
                 reached.add(j)
                 frontier.append(j)
     return len(reached) == len(parts)
+
+
+def _close(shape, radius: float):
+    return shape.buffer(radius, join_style="mitre").buffer(-radius, join_style="mitre")
+
+
+def _bridge_only(closed, parts: list[ShapelyPolygon], radius: float):
+    """the parts plus only what joins them. closing also fills slots and holes
+    narrower than the gap; those belong to one part alone, so closing that
+    part by itself finds them."""
+    outlines = unary_union(parts)
+    own = unary_union([_close(part, radius).difference(part) for part in parts])
+    # opening drops hairline strips along traced edges, which would leave the
+    # bridge detached from the outline
+    own = own.buffer(-MERGE_SIMPLIFY_PX / 2).buffer(MERGE_SIMPLIFY_PX / 2, join_style="mitre")
+    joined = unary_union([closed.difference(own), outlines])
+    if len(_parts(joined)) == 1:
+        return joined
+    # one part sits inside another's recess, so that recess is the bridge.
+    # keep only the filled areas that touch more than one part
+    fill = [f for f in _parts(closed.difference(outlines))
+            if sum(f.distance(part) <= MERGE_SIMPLIFY_PX for part in parts) > 1]
+    joined = unary_union([outlines, *fill])
+    return joined if len(_parts(joined)) == 1 else unary_union([closed, outlines])
 
 
 def merge_polygons(polys: list[Polygon]) -> Polygon:
@@ -134,9 +168,11 @@ def merge_polygons(polys: list[Polygon]) -> Polygon:
         while len(_parts(merged)) > 1 and gap <= max_gap:
             # closing: grow then shrink bridges the gap without swelling the
             # outline; mitred joins keep corners sharp instead of adding arcs
-            closed = merged.buffer(gap, join_style="mitre").buffer(-gap, join_style="mitre")
-            merged = unary_union([closed, *shapes])
-            gap *= 2
+            closed = _close(merged, gap)
+            if len(_parts(closed)) > 1:
+                gap *= 2
+                continue
+            merged = _bridge_only(closed, parts, gap)
         # drop the collinear points the union leaves along the old seam
         merged = merged.simplify(MERGE_SIMPLIFY_PX, preserve_topology=True)
     parts = _parts(merged)
@@ -144,7 +180,8 @@ def merge_polygons(polys: list[Polygon]) -> Polygon:
         raise OutlineOpError("those outlines are too far apart to merge")
     first = polys[0]
     holes = [h for p in polys for h in p.finger_holes]
-    return _from_shapely(parts[0], first.id, first.label, holes)
+    height_mm = next((p.height_mm for p in polys if p.height_mm), None)
+    return _from_shapely(parts[0], first.id, first.label, holes, height_mm)
 
 
 def _clamp_rect(rect: tuple[float, float, float, float], w: int, h: int) -> tuple[int, int, int, int]:
