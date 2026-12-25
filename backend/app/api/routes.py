@@ -96,7 +96,7 @@ from app.services.image_service import generate_tool_thumbnail
 from app.services.outline_ops import OutlineOpError, merge_polygons, split_polygon, trace_region
 from app.services.photo_checks import check_photo, extract_focal_length_35mm
 from app.services.photo_station_store import PhotoStationStore
-from app.services.polygon_scaler import PolygonScaler, ScaledFingerHole, ScaledPolygon
+from app.services.polygon_scaler import DepthDivider, PolygonScaler, ScaledFingerHole, ScaledPolygon
 from app.services.project_service import (
     add_bin_to_project,
     add_project_to_tools,
@@ -2393,6 +2393,8 @@ def _scaled_bin_pockets(bin_data: BinModel, user_tools: ToolStore) -> list[Scale
             for ring in pt.interior_rings
         ]
         sp = ScaledPolygon(pt.id, points_mm, pt.name, fholes, interior_rings_mm, depth_override=pt.depth_override)
+        if pt.depth_split and points_mm:
+            sp.depth_divider = DepthDivider.from_split(pt.depth_split, points_mm, pt.rotation)
         source_tool = user_tools.get(pt.tool_id)
         sp = polygon_scaler.prepare_for_generation(
             sp,

@@ -556,6 +556,51 @@ def _resolve_pocket_depth(override: float | None, config, max_depth: float) -> f
     return min(max_depth, max(5, base))
 
 
+def _max_pocket_depth(config) -> float:
+    """Pockets start at the wall top; the lip and raised rim sit above it.
+    Retain the base and 2mm of material beneath every pocket."""
+    return config.height_units * GF_HEIGHT_UNIT - GF_BASE_HEIGHT - 2
+
+
+def _pocket_depths(poly: ScaledPolygon, config, max_depth: float) -> tuple[float, float]:
+    """(shallowest, deepest) depth of a tool pocket; equal without a second depth."""
+    main = _resolve_pocket_depth(poly.depth_override, config, max_depth)
+    if poly.depth_divider is None:
+        return main, main
+    second = _resolve_pocket_depth(poly.depth_divider.depth, config, max_depth)
+    return min(main, second), max(main, second)
+
+
+def _deep_side(poly: ScaledPolygon, config, max_depth: float) -> tuple[float, float, float]:
+    """(nx, ny, offset): the deeper part of a divided pocket is x*nx + y*ny > offset.
+
+    The step is a pocket wall like any other, so it moves out by the clearance."""
+    nx, ny, offset, depth = poly.depth_divider
+    if _resolve_pocket_depth(depth, config, max_depth) < _resolve_pocket_depth(poly.depth_override, config, max_depth):
+        nx, ny, offset = -nx, -ny, -offset
+    return nx, ny, offset - config.cutout_clearance
+
+
+def _shallow_half_plane(poly: ScaledPolygon, config, max_depth: float, offset_x: float, offset_y: float):
+    """Shapely half-plane covering the shallower part, in manifold coordinates."""
+    from shapely.geometry import Polygon as _SPoly
+
+    nx, ny, offset = _deep_side(poly, config, max_depth)
+    reach = 1e4  # far beyond the largest bin
+    corners = [
+        (nx * along - ny * across, ny * along + nx * across)
+        for along, across in [
+            (offset, -reach), (offset, reach), (offset - reach, reach), (offset - reach, -reach),
+        ]
+    ]
+    return _SPoly([(x + offset_x, -(y + offset_y)) for x, y in corners])
+
+
+def _polygon_parts(shape) -> list:
+    """The polygons in a shapely result, dropping stray points and lines."""
+    return [g for g in getattr(shape, "geoms", [shape]) if g.geom_type == "Polygon" and not g.is_empty]
+
+
 def _filleted_rect_radius(width: float, pocket_depth: float) -> float:
     """Bottom fillet radius for the filleted-rectangle cutter profile."""
     return max(0.0, min(width / 3.0, pocket_depth / 2.0))
@@ -861,17 +906,31 @@ def _make_polygon_cutouts(
             if cs.area() <= 0:
                 cs = mf.CrossSection([r[::-1] for r in rings], mf.FillRule.EvenOdd if has_holes else mf.FillRule.Positive)
             if cs.area() > 0:
-                pocket_depth = _resolve_pocket_depth(poly.depth_override, config, max_depth)
-                cutter = mf.Manifold.extrude(cs, pocket_depth + 0.01).translate(
-                    (0.0, 0.0, wall_top_z - pocket_depth)
-                )
-                cutters.append(cutter)
+                shallow, deep = _pocket_depths(poly, config, max_depth)
+                cutter = mf.Manifold.extrude(cs, deep + 0.01)
+                if deep > shallow:
+                    # Take the step out of one full-depth cutter. Joining two
+                    # cutters leaves walls that almost line up, and cracks.
+                    half = _shallow_half_plane(poly, config, max_depth, offset_x, offset_y)
+                    step = _cs(_ensure_ccw(np.array(half.exterior.coords[:-1])))
+                    cutter = cutter - mf.Manifold.extrude(step, deep - shallow + 1).translate((0.0, 0.0, -1.0))
+                cutters.append(cutter.translate((0.0, 0.0, wall_top_z - deep)))
         except Exception as e:
             logger.warning("polygon cutout failed: %s", e)
 
     if not cutters:
         return None
     return mf.Manifold.batch_boolean(cutters, mf.OpType.Add)
+
+
+def _rings_to_shape(rings):
+    """Shapely shape filled by the even-odd rule, as the cross-sections are."""
+    from shapely.geometry import Polygon as _SPoly
+
+    shape = _SPoly()
+    for ring in rings:
+        shape = shape.symmetric_difference(_SPoly(ring))
+    return shape
 
 
 def _bevel_cutter(rings: list[np.ndarray], size: float, surface_z: float):
@@ -885,13 +944,10 @@ def _bevel_cutter(rings: list[np.ndarray], size: float, surface_z: float):
     """
     import manifold3d as mf
     import shapely
-    from shapely.geometry import Polygon as _SPoly
 
     # Take the outline back from the cross-section: it snaps coordinates, and a
     # bevel that starts even slightly off the pocket wall leaves cracks there.
-    pocket = _SPoly()
-    for ring in mf.CrossSection(rings, mf.FillRule.EvenOdd).to_polygons():
-        pocket = pocket.symmetric_difference(_SPoly(ring))
+    pocket = _rings_to_shape(mf.CrossSection(rings, mf.FillRule.EvenOdd).to_polygons())
 
     # carry the slope just past the surface so the boolean leaves no skin
     top = size + 0.01
@@ -972,8 +1028,8 @@ def _make_chamfer_cutouts(
         if len(shifted) < 3:
             continue
 
-        pocket_depth = _resolve_pocket_depth(poly.depth_override, config, max_depth)
-        eff_chamfer = min(chamfer_size, max(0.0, pocket_depth - 1))
+        shallow, _ = _pocket_depths(poly, config, max_depth)
+        eff_chamfer = min(chamfer_size, max(0.0, shallow - 1))
         if eff_chamfer <= 0:
             continue
 
@@ -1249,9 +1305,16 @@ def _pocket_depth_at(
 
     Interior rings are islands that stay at the surface. Where pockets
     overlap, the deepest one sets the floor."""
+    def depth_in(poly: ScaledPolygon) -> float:
+        shallow, deep = _pocket_depths(poly, config, max_depth)
+        if deep == shallow:
+            return shallow
+        nx, ny, offset = _deep_side(poly, config, max_depth)
+        return deep if x * nx + y * ny > offset else shallow
+
     return max(
         (
-            _resolve_pocket_depth(poly.depth_override, config, max_depth)
+            depth_in(poly)
             for poly in polygons
             if _point_in_polygon(x, y, poly.points_mm)
             and not any(_point_in_polygon(x, y, ring) for ring in poly.interior_rings_mm)
@@ -1317,6 +1380,23 @@ def _make_text_labels(
         mf.Manifold.batch_boolean(embossed, mf.OpType.Add) if embossed else None
     )
     return recessed_union, embossed_union
+
+
+def _split_rings(
+    pts: list[tuple], holes: list[list[tuple]], half_plane
+) -> list[tuple[list[tuple], list[list[tuple]]]]:
+    """a ring set cut along the edge of a half-plane, one ring set per piece."""
+    from shapely.geometry import Polygon as _SPoly
+    from shapely.validation import make_valid
+
+    shape = _SPoly(pts, holes=holes)
+    if not shape.is_valid:
+        shape = make_valid(shape)
+    return [
+        (list(p.exterior.coords[:-1]), [list(i.coords[:-1]) for i in p.interiors])
+        for side in (shape.intersection(half_plane), shape.difference(half_plane))
+        for p in _polygon_parts(side)
+    ]
 
 
 def _shrink_rings(
@@ -1442,9 +1522,7 @@ class ManifoldSTLGenerator:
         if config.magnets and not config.half_grid_base:
             cutters.append(_make_magnet_holes(config))
 
-        # Pockets start at the wall top; the lip and raised rim sit above it.
-        # Retain the base and 2mm of material beneath every pocket.
-        max_depth = wall_top_z - GF_BASE_HEIGHT - 2
+        max_depth = _max_pocket_depth(config)
         if polygons:
             t1 = time.monotonic()
             cutouts = _make_polygon_cutouts(polygons, config, wall_top_z, max_depth, offset_x, offset_y)
@@ -1529,6 +1607,7 @@ class ManifoldSTLGenerator:
         # the insert must drop into the pocket cut from the same outline; FDM
         # bias makes pockets undersized and positives oversized, so shrink
         fit_clearance = getattr(config, 'insert_clearance', 0.2)
+        max_depth = _max_pocket_depth(config)
         shapes = []
         failed = 0
         for poly in polygons:
@@ -1549,8 +1628,15 @@ class ManifoldSTLGenerator:
                 if len(shifted_hole) >= 3:
                     shifted_holes.append(shifted_hole)
             ring_sets = [(shifted, shifted_holes)]
+            shallow, deep = _pocket_depths(poly, config, max_depth)
+            if deep > shallow:
+                # each floor gets its own piece; one piece cannot lie on both
+                half = _shallow_half_plane(poly, config, max_depth, offset_x, offset_y)
+                ring_sets = _split_rings(shifted, shifted_holes, half)
             if fit_clearance > 0:
-                ring_sets = _shrink_rings(shifted, shifted_holes, fit_clearance)
+                ring_sets = [
+                    piece for pts, holes in ring_sets for piece in _shrink_rings(pts, holes, fit_clearance)
+                ]
                 if not ring_sets:
                     logger.warning("insert: polygon %s vanished at %.2fmm fit clearance", poly.id, fit_clearance)
                     failed += 1

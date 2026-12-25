@@ -753,6 +753,23 @@ class ProjectHealthResponse(BaseModel):
 
 # --- bins ---
 
+class DepthSplit(BaseModel):
+    """A second depth for the part of a pocket beyond a straight divider.
+
+    Stored relative to the tool, so moving or rotating the placement carries it.
+    """
+    angle: float = 0.0  # degrees from the tool's own x axis to the second-depth side
+    position: float = Field(default=0.5, ge=0, le=1)  # share of the outline's extent along that direction
+    depth: float = Field(gt=0, le=200)  # mm, limited like depth_override
+
+    @field_validator("angle")
+    @classmethod
+    def validate_angle(cls, v: float) -> float:
+        if not math.isfinite(v):
+            raise ValueError("angle must be finite")
+        return v
+
+
 class PlacedTool(BaseModel):
     id: str  # placement instance id
     tool_id: str  # reference to library tool
@@ -762,6 +779,7 @@ class PlacedTool(BaseModel):
     interior_rings: list[list[Point]] = []  # mm, bin-space
     rotation: float = 0.0  # degrees, applied on top of library points
     depth_override: float | None = None  # mm; None = use bin_config.cutout_depth
+    depth_split: DepthSplit | None = None
 
 
 class BinConfig(BinDefaults):
