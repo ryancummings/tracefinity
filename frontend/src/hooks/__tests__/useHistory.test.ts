@@ -20,6 +20,17 @@ describe('useHistory', () => {
     expect(result.current.canRedo).toBe(true)
   })
 
+  it('redoes with Ctrl+Shift+Z, which browsers report as a capital Z', () => {
+    const onChange = vi.fn()
+    const { result } = renderHook(() => useHistory<string>('a', onChange))
+    act(() => result.current.set('b'))
+
+    act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true })) })
+    expect(onChange).toHaveBeenLastCalledWith('a')
+    act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Z', ctrlKey: true, shiftKey: true })) })
+    expect(onChange).toHaveBeenLastCalledWith('b')
+  })
+
   it('records the first edit made after a redo', () => {
     const onChange = vi.fn()
     const { result } = renderHook(() => useHistory<string>('a', onChange))

@@ -125,6 +125,7 @@ from app.services.project_store import ProjectStore
 from app.services.session_store import SessionStore
 from app.services.stl_generator_manifold import STL_GEOMETRY_VERSION, ManifoldSTLGenerator, bin_interior_inset
 from app.services.store_errors import StoreClosedError
+from app.services.tool_layout import bounds, footprint, grid_units, outline_box, pocket_spacing, spread_tools
 from app.services.tool_namer import fallback_label, name_polygons
 from app.services.tool_store import ToolStore
 from app.services.tracer_registry import TRACER_LABELS, tracer_kind, validate_tracer_ids
@@ -620,6 +621,12 @@ def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def _move_placed_tool(tool: PlacedTool, dx: float, dy: float) -> None:
+    tool.points = _translate_points(tool.points, dx, dy)
+    tool.finger_holes = _translate_finger_holes(tool.finger_holes, dx, dy)
+    tool.interior_rings = [_translate_points(ring, dx, dy) for ring in tool.interior_rings]
+
+
 def _build_bin_from_tools(
     bin_id: str,
     name: str | None,
@@ -629,14 +636,12 @@ def _build_bin_from_tools(
     default_config: BinDefaults | None = None,
 ) -> BinModel:
     placed: list[PlacedTool] = []
-    all_points_mm: list[tuple[float, float]] = []
 
     for tool_id in tool_ids:
         tool = user_tools.get(tool_id)
         if not tool:
             raise HTTPException(status_code=404, detail=f"tool {tool_id} not found")
 
-        all_points_mm.extend([(p.x, p.y) for p in tool.points])
         placed.append(PlacedTool(
             id=str(uuid.uuid4()),
             tool_id=tool_id,
@@ -647,25 +652,21 @@ def _build_bin_from_tools(
         ))
 
     bc = BinConfig(**default_config.model_dump(exclude={"text_labels"}), text_labels=[]) if default_config else BinConfig()
-    if all_points_mm:
-        all_xs = [p[0] for p in all_points_mm]
-        all_ys = [p[1] for p in all_points_mm]
-        tool_width = max(all_xs) - min(all_xs)
-        tool_height = max(all_ys) - min(all_ys)
-
-        clearance = bc.cutout_clearance
+    outlined = [pt for pt in placed if pt.points]
+    if outlined:
         inset = bin_interior_inset(bc.wall_thickness, bc.stacking_lip)
-        needed_w = tool_width + 2 * clearance + 2 * inset + 0.5
-        needed_h = tool_height + 2 * clearance + 2 * inset + 0.5
+        margin = 2 * bc.cutout_clearance + 2 * inset + 0.5
+        spread = spread_tools(
+            [outline_box(pt.points) for pt in outlined],
+            [footprint(pt.points, pt.finger_holes) for pt in outlined],
+            pocket_spacing(bc), margin, bc.half_grid_base,
+        )
+        for pt, (dx, dy) in zip(outlined, spread, strict=True):
+            _move_placed_tool(pt, dx, dy)
 
-        # snap to 0.5 units when half-grid is on, whole units otherwise
-        if bc.half_grid_base:
-            half = GF_GRID / 2
-            grid_x = max(1.0, math.ceil(needed_w / half) * 0.5)
-            grid_y = max(1.0, math.ceil(needed_h / half) * 0.5)
-        else:
-            grid_x = max(1.0, math.ceil(needed_w / GF_GRID))
-            grid_y = max(1.0, math.ceil(needed_h / GF_GRID))
+        min_x, min_y, max_x, max_y = bounds([outline_box(pt.points) for pt in outlined])
+        grid_x = grid_units(max_x - min_x, margin, bc.half_grid_base)
+        grid_y = grid_units(max_y - min_y, margin, bc.half_grid_base)
         grid_cells = math.ceil(grid_x) * math.ceil(grid_y)
         if grid_x > MAX_BIN_GRID_UNITS or grid_y > MAX_BIN_GRID_UNITS or grid_cells > MAX_BIN_GRID_CELLS:
             raise HTTPException(
@@ -680,16 +681,10 @@ def _build_bin_from_tools(
         bc.grid_y = grid_y
         bc.partial_bins_values = [True] * (math.ceil(bc.grid_x) * math.ceil(bc.grid_y))
 
-        bin_w = bc.grid_x * GF_GRID
-        bin_h = bc.grid_y * GF_GRID
-        bbox_cx = (min(all_xs) + max(all_xs)) / 2
-        bbox_cy = (min(all_ys) + max(all_ys)) / 2
-        offset_x = bin_w / 2 - bbox_cx
-        offset_y = bin_h / 2 - bbox_cy
-        for pt in placed:
-            pt.points = _translate_points(pt.points, offset_x, offset_y)
-            pt.finger_holes = _translate_finger_holes(pt.finger_holes, offset_x, offset_y)
-            pt.interior_rings = [_translate_points(ring, offset_x, offset_y) for ring in pt.interior_rings]
+        offset_x = bc.grid_x * GF_GRID / 2 - (min_x + max_x) / 2
+        offset_y = bc.grid_y * GF_GRID / 2 - (min_y + max_y) / 2
+        for pt in outlined:
+            _move_placed_tool(pt, offset_x, offset_y)
 
     return BinModel(
         id=bin_id,
