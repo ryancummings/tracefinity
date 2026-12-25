@@ -84,6 +84,11 @@ def test_raised_labels_on_the_top_face_stick_out():
     assert highest(label(emboss=False)).mm < 0
     assert highest(label(x=20, y=20)).mm < 0  # on a pocket's floor
 
+    # the island inside a closed handle is as high as the top face
+    hole = [Point(x=x, y=y) for x, y in ((15, 15), (25, 15), (25, 25), (15, 25))]
+    ringed = BinModel(id="b", placed_tools=[_placed(interior_rings=[hole])], text_labels=[label(x=20, y=20)])
+    assert _over(ringed, t=5)[0].is_label
+
 
 @pytest.fixture
 def plan(tmp_path, monkeypatch):
