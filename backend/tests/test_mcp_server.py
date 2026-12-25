@@ -194,6 +194,12 @@ def test_bin_changes_keep_the_rest_and_report_problems(photo):
             assert any("bin wall" in p for p in fixed["problems"])
             assert any("60 mm pocket" in p for p in fixed["problems"])
 
+            # an insert takes its height out of the 21.25 mm that 4 units allow
+            shallow = {"cutout_depth": 20, "insert_enabled": True, "insert_height": 3}
+            insert = await _call(client, "update_bin", bin_id=bin_id, auto_size=True, config=shallow)
+            assert insert["problems"] == [f"{a['name']} asks for a 20 mm pocket, but this bin allows 18.25 mm"] * 2
+            await _call(client, "update_bin", bin_id=bin_id, config={"insert_enabled": False})
+
             refit = await _call(client, "update_bin", bin_id=bin_id, auto_size=True, config={"cutout_depth": 15},
                                 labels=[{"text": "A", "x": 10, "y": 10}])
             assert refit["problems"] == []
@@ -215,6 +221,8 @@ def test_finger_cutouts_are_cut_into_the_bin(photo):
                 client, "update_tool", tool_id=tool["tool_id"], finger_holes=[{"id": slot["id"], "x": -20, "y": 0}]
             )
             assert tool["finger_holes"] == [{**slot, "x": -20}]
+            twice = [{"id": slot["id"], "x": 0, "y": 0}] * 2
+            assert "twice" in await _refusal(client, "update_tool", tool_id=tool["tool_id"], finger_holes=twice)
             assert "width" in await _refusal(
                 client, "update_tool", tool_id=tool["tool_id"], finger_holes=[{"x": 0, "y": 0, "shape": "rectangle"}]
             )
@@ -255,6 +263,11 @@ def test_a_refused_bin_is_not_left_behind(photo):
             assert "wall thickness" in too_thick
             assert "not found" in await _refusal(client, "create_bin", tool_ids=["missing"])
             await _refusal(client, "create_bin", tool_ids=[tool["tool_id"]], config={"wall": 2})
+            # legal beside the default depth, but these tools need a deeper bin: 25 x 5 is over 100 cells
+            long = await _call(client, "update_tool", tool_id=tool["tool_id"], length_mm=450)
+            assert "cells" in await _refusal(
+                client, "create_bin", tool_ids=[long["tool_id"]], config={"grid_x": 25}
+            )
             assert (await _call(client, "list_bins"))["total"] == 0
 
     asyncio.run(run())
