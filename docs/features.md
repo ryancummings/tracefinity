@@ -32,6 +32,7 @@ Reference for AI agents. Check here before suggesting new features or claiming s
 - Merge outlines by clicking them in turn (small gaps are bridged)
 - Draw a missing outline by hand (Enter or click the first point to finish; Shift snaps to 45 degrees; Backspace removes the last point)
 - Box trace: drag a box around an object the tracer missed to trace just that object
+- Tool height: enter how far a thick tool stands above the paper and its outline is corrected to its real size, using the camera distance from the photo's lens data or one you enter
 - Re-trace all re-runs the tracer on the whole photo and replaces every outline
 - Grid snap (5mm increments, toggle on/off)
 - Smoothing toggle (accurate vs smooth) with smoothness slider
