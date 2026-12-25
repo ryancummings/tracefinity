@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import logging
 import math
 from typing import NamedTuple
@@ -6,6 +8,7 @@ from shapely.geometry import Polygon as ShapelyPolygon
 from shapely.validation import make_valid
 
 from app.models.schemas import DepthSplit, FingerHole, Point, Polygon
+from app.services.tool_shape import Relief
 
 logger = logging.getLogger(__name__)
 
@@ -124,7 +127,7 @@ class DepthDivider(NamedTuple):
 
 
 class ScaledPolygon:
-    def __init__(self, id: str, points_mm: list[tuple[float, float]], label: str, finger_holes: list[ScaledFingerHole] = None, interior_rings_mm: list[list[tuple[float, float]]] = None, depth_override: float | None = None, depth_divider: DepthDivider | None = None):
+    def __init__(self, id: str, points_mm: list[tuple[float, float]], label: str, finger_holes: list[ScaledFingerHole] = None, interior_rings_mm: list[list[tuple[float, float]]] = None, depth_override: float | None = None, depth_divider: DepthDivider | None = None, relief: Relief | None = None):
         self.id = id
         self.points_mm = points_mm
         self.label = label
@@ -132,6 +135,14 @@ class ScaledPolygon:
         self.interior_rings_mm = interior_rings_mm or []
         self.depth_override = depth_override
         self.depth_divider = depth_divider
+        self.relief = relief  # the pocket floor follows this shape
+
+    def reshaped(self, points_mm: list[tuple[float, float]], interior_rings_mm: list[list[tuple[float, float]]]) -> ScaledPolygon:
+        """the same pocket with another outline. single rebuild path, so a new field cannot be dropped."""
+        return ScaledPolygon(
+            self.id, points_mm, self.label, self.finger_holes, interior_rings_mm,
+            depth_override=self.depth_override, depth_divider=self.depth_divider, relief=self.relief,
+        )
 
 
 class PolygonScaler:
@@ -215,7 +226,7 @@ class PolygonScaler:
 
             coords = list(result.exterior.coords)[:-1]
             holes = [list(interior.coords)[:-1] for interior in result.interiors]
-            return ScaledPolygon(polygon.id, coords, polygon.label, polygon.finger_holes, holes, depth_override=polygon.depth_override, depth_divider=polygon.depth_divider)
+            return polygon.reshaped(coords, holes)
 
         except Exception:
             logger.exception("clearance failed for %s; keeping original outline", polygon.id)
@@ -236,7 +247,7 @@ class PolygonScaler:
             if simplified.geom_type == "Polygon" and len(simplified.exterior.coords) >= 4:
                 coords = list(simplified.exterior.coords)[:-1]
                 holes = [list(interior.coords)[:-1] for interior in simplified.interiors]
-                return ScaledPolygon(polygon.id, coords, polygon.label, polygon.finger_holes, holes, depth_override=polygon.depth_override, depth_divider=polygon.depth_divider)
+                return polygon.reshaped(coords, holes)
         except Exception:
             pass
 
@@ -258,7 +269,7 @@ class PolygonScaler:
         ]
         # clean up dense chaikin output — remove near-collinear points that
         # cause clipper2 chord artifacts, while keeping the smooth shape
-        result = ScaledPolygon(polygon.id, smoothed_pts, polygon.label, polygon.finger_holes, smoothed_rings, depth_override=polygon.depth_override, depth_divider=polygon.depth_divider)
+        result = polygon.reshaped(smoothed_pts, smoothed_rings)
         return self.simplify(result, tolerance_mm=0.05)
 
     def prepare_for_generation(

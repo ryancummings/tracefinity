@@ -6,17 +6,20 @@ import math
 import os
 import re
 import shutil
+import tempfile
 import threading
 import time
 import uuid
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Literal
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
 from PIL import Image
+from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 
 logger = logging.getLogger(__name__)
@@ -26,6 +29,7 @@ from app.config import ensure_user_dirs, settings
 from app.constants import GF_GRID, MAX_BIN_GRID_CELLS, MAX_BIN_GRID_UNITS, PAPER_SIZES
 from app.models.schemas import (
     DEFAULT_SKETCH_NAME,
+    MAX_TOOL_HEIGHT_MM,
     BinConfig,
     BinDefaults,
     BinListResponse,
@@ -75,11 +79,16 @@ from app.models.schemas import (
     SessionListResponse,
     SessionSummary,
     SessionUpdateRequest,
+    SidePhotoResponse,
+    SideProfile,
     SplitPolygonRequest,
     StatusResponse,
     Tool,
     ToolDetailResponse,
     ToolListResponse,
+    ToolModelResult,
+    ToolShape,
+    ToolShapeView,
     ToolSummary,
     ToolUpdateRequest,
     TraceRegionRequest,
@@ -127,10 +136,13 @@ from app.services.project_service import (
 from app.services.project_store import ProjectStore
 from app.services.session_store import SessionStore
 from app.services.settings_store import SettingsStore
+from app.services.side_profile import read_profile
 from app.services.stl_generator_manifold import STL_GEOMETRY_VERSION, ManifoldSTLGenerator, bin_interior_inset
 from app.services.store_errors import StoreClosedError
 from app.services.tool_layout import bounds, footprint, grid_units, outline_box, pocket_spacing, spread_tools
+from app.services.tool_model import FittedModel, ToolModelError, fit_model, load_model, tool_from_model
 from app.services.tool_namer import fallback_label, name_polygons
+from app.services.tool_shape import follow_outline, placed_relief, shape_from_profile, view_shape
 from app.services.tool_store import ToolStore
 from app.services.tracer_registry import TRACER_LABELS, tracer_kind, validate_tracer_ids
 
@@ -219,6 +231,8 @@ def _user_path(user_id: str) -> Path:
 
 ALLOWED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic", ".heif"}
 MAX_UPLOAD_DIM = 2048
+MAX_SIDE_PHOTO_DIM = 1000  # about 0.2 mm a pixel, and quick to trace without a model
+ModelUp = Literal["x", "-x", "y", "-y", "z", "-z"]
 CAPTURE_CROP_ORIGIN_TOLERANCE = 0.001
 CAPTURE_CROP_SIZE_TOLERANCE = 0.001
 CAPTURE_CROP_MAX_BOUND = 1.0 + CAPTURE_CROP_SIZE_TOLERANCE
@@ -711,6 +725,15 @@ def _build_bin_from_tools(
     )
 
 
+INSERT_FAILED_WARNING = "Insert generation failed. Try re-tracing the tools or adjusting their placement."
+
+
+def _shaped_insert_warning(scaled: list[ScaledPolygon]) -> str | None:
+    """an insert is a flat sheet, so pockets with a shaped floor go without"""
+    names = [p.label for p in scaled if p.relief is not None]
+    return f"No insert for {', '.join(names)}: it is flat, and the pocket floor is shaped." if names else None
+
+
 def _run_generate(
     scaled: list[ScaledPolygon],
     gen_req: GenerateRequest,
@@ -749,7 +772,9 @@ def _run_generate(
         )
         cached_warning = None
         if getattr(gen_req, 'insert_enabled', False) and not insert_path.exists():
-            cached_warning = "Insert generation failed. Try re-tracing the tools or adjusting their placement."
+            cached_warning = INSERT_FAILED_WARNING
+        if getattr(gen_req, 'insert_enabled', False) and (shaped := _shaped_insert_warning(scaled)):
+            cached_warning = shaped
         return GenerateResponse(
             stl_url=f"/storage/{user_id}/outputs/{entity_id}.stl",
             stl_urls=stl_urls,
@@ -852,13 +877,16 @@ def _generate_uncached(
 
     insert_stl_url = None
     warning = None
-    if getattr(gen_req, 'insert_enabled', False) and scaled:
+    flat_pockets = [p for p in scaled if p.relief is None]
+    if getattr(gen_req, 'insert_enabled', False):
+        warning = _shaped_insert_warning(scaled)
+    if getattr(gen_req, 'insert_enabled', False) and flat_pockets:
         bin_width = gen_req.grid_x * GF_GRID
         bin_depth = gen_req.grid_y * GF_GRID
         offset_x = -bin_width / 2
         offset_y = -bin_depth / 2
         try:
-            success = stl_generator.generate_insert(scaled, gen_req, str(insert_path), offset_x, offset_y)
+            success = stl_generator.generate_insert(flat_pockets, gen_req, str(insert_path), offset_x, offset_y)
         except Exception:
             logger.exception("insert generation crashed")
             success = False
@@ -873,7 +901,7 @@ def _generate_uncached(
                     zf.write(str(insert_path), f"{entity_id}_insert.stl")
                 zip_url = f"/storage/{user_id}/outputs/{entity_id}_parts.zip"
         else:
-            warning = "Insert generation failed. Try re-tracing the tools or adjusting their placement."
+            warning = INSERT_FAILED_WARNING
 
     hash_path.write_text(input_hash)
 
@@ -1779,6 +1807,8 @@ async def list_tools(request: Request, user_id: str = Depends(get_user_id)):
             project_ids=tool.project_ids,
             review_status=tool.review_status,
             needs_cleanup=tool.needs_cleanup,
+            height_mm=tool.height_mm,
+            shape_source=tool.shape.source if tool.shape else None,
         ))
     summaries.sort(key=lambda t: t.created_at or "", reverse=True)
     return ToolListResponse(tools=summaries)
@@ -1790,11 +1820,10 @@ async def get_tool(request: Request, tool_id: str, user_id: str = Depends(get_us
     tool = user_tools.get(tool_id)
     if not tool:
         raise HTTPException(status_code=404, detail="tool not found")
-    data = tool.model_dump()
     image_context, updated = _tool_image_context(tool, user_sessions)
     if updated:
         user_tools.set(tool_id, tool)
-        data = tool.model_dump()
+    data = tool.model_dump()
     data["image_context"] = image_context
     return data
 
@@ -1806,6 +1835,10 @@ async def update_tool(request: Request, tool_id: str, req: ToolUpdateRequest, us
     if not tool:
         raise HTTPException(status_code=404, detail="tool not found")
 
+    if tool.shape and req.points:
+        tool.shape = follow_outline(
+            tool.shape, tool.points, req.points, tool.source_image_transform, req.source_image_transform
+        )
     if req.name is not None:
         tool.name = req.name
     if req.points is not None:
@@ -1820,6 +1853,8 @@ async def update_tool(request: Request, tool_id: str, req: ToolUpdateRequest, us
         tool.smooth_level = req.smooth_level
     if req.source_image_transform is not None:
         tool.source_image_transform = req.source_image_transform
+    if "height_mm" in req.model_fields_set:
+        tool.height_mm = req.height_mm
     if "category" in req.model_fields_set:
         tool.category = req.category
     if "drawer" in req.model_fields_set:
@@ -1833,6 +1868,161 @@ async def update_tool(request: Request, tool_id: str, req: ToolUpdateRequest, us
     if req.needs_cleanup is not None:
         tool.needs_cleanup = req.needs_cleanup
     user_tools.set(tool_id, tool)
+    return StatusResponse(status="ok")
+
+
+async def _read_upload(upload: UploadFile) -> bytes:
+    max_bytes = settings.max_upload_mb * 1024 * 1024
+    content = await upload.read(max_bytes + 1)
+    if len(content) > max_bytes:
+        raise HTTPException(status_code=413, detail=f"file too large (max {settings.max_upload_mb}MB)")
+    return content
+
+
+def _library_tool(user_tools: ToolStore, tool_id: str) -> Tool:
+    tool = user_tools.get(tool_id)
+    if not tool:
+        raise HTTPException(status_code=404, detail="tool not found")
+    if len(tool.points) < 3:
+        raise HTTPException(status_code=400, detail="this tool has no outline")
+    return tool
+
+
+def _set_shape(user_tools: ToolStore, tool: Tool, outline: list[Point], shape: ToolShape) -> None:
+    """store a shape worked out for an outline, unless the outline has changed meanwhile"""
+    current = user_tools.get(tool.id)
+    if not current:
+        raise HTTPException(status_code=404, detail="tool not found")
+    if current.points != outline:
+        raise HTTPException(status_code=409, detail="the tool's outline changed meanwhile; try again")
+    user_tools.set(tool.id, current.model_copy(update={"shape": shape, "height_mm": shape.height_mm}))
+
+
+@router.post("/tools/from-model", response_model=ToolModelResult)
+async def create_tool_from_model(
+    request: Request,
+    model: UploadFile = File(...),
+    name: str | None = Form(None),
+    up: ModelUp | None = Form(None),
+    unit: Literal["mm", "cm", "in", "m"] = Form("mm"),
+    height_mm: float | None = Form(None, gt=0, le=MAX_TOOL_HEIGHT_MM),
+    user_id: str = Depends(get_user_id),
+):
+    """make a library tool from a 3D model at its own size, its silhouette as the outline"""
+    _, user_tools, _ = get_stores(user_id)
+    file_name = Path(model.filename or "")
+    content = await _read_upload(model)
+    try:
+        triangles = await run_in_threadpool(load_model, content, file_name.suffix)
+        fitted, points, holes = await run_in_threadpool(tool_from_model, triangles, up, unit, height_mm)
+    except ToolModelError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    tool = Tool(
+        id=str(uuid.uuid4()),
+        name=(name or file_name.stem).strip()[:200] or "tool",
+        points=points,
+        interior_rings=holes,
+        # a drawn outline has no camera noise to smooth away
+        smoothed=False,
+        height_mm=fitted.shape.height_mm,
+        shape=fitted.shape,
+        created_at=_now_iso(),
+    )
+    user_tools.set(tool.id, tool)
+    return _model_result(tool.id, fitted)
+
+
+def _model_result(tool_id: str, fitted: FittedModel) -> ToolModelResult:
+    return ToolModelResult(
+        tool_id=tool_id, height_mm=fitted.shape.height_mm, up=fitted.up,
+        match=fitted.match, scale=fitted.scale, warnings=fitted.warnings,
+    )
+
+
+@router.post("/tools/{tool_id}/model", response_model=ToolModelResult)
+async def shape_tool_from_model(
+    request: Request,
+    tool_id: str,
+    model: UploadFile = File(...),
+    up: ModelUp | None = Form(None),
+    height_mm: float | None = Form(None, gt=0, le=MAX_TOOL_HEIGHT_MM),
+    user_id: str = Depends(get_user_id),
+):
+    """lay a 3D model on the tool's outline, so its pockets follow the model's underside"""
+    _, user_tools, _ = get_stores(user_id)
+    tool = _library_tool(user_tools, tool_id)
+    outline = tool.points
+    content = await _read_upload(model)
+    try:
+        triangles = await run_in_threadpool(load_model, content, Path(model.filename or "").suffix)
+        fitted = await run_in_threadpool(fit_model, triangles, outline, up, height_mm)
+    except ToolModelError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    _set_shape(user_tools, tool, outline, fitted.shape)
+    return _model_result(tool_id, fitted)
+
+
+@router.post("/tools/{tool_id}/side-photo", response_model=SidePhotoResponse)
+async def read_side_photo(
+    request: Request,
+    tool_id: str,
+    image: UploadFile = File(...),
+    height_mm: float | None = Form(None, gt=0, le=MAX_TOOL_HEIGHT_MM),
+    reverse: bool | None = Form(None),
+    tracer: str | None = Form(None),
+    user_id: str = Depends(get_user_id),
+):
+    """read a height profile from a photo of the tool's side. neither is saved:
+    check the profile, then send it to /side-profile"""
+    _, user_tools, _ = get_stores(user_id)
+    tool = _library_tool(user_tools, tool_id)
+    if not image.content_type or not image.content_type.startswith("image/"):
+        raise HTTPException(status_code=400, detail="file must be an image")
+    ext = Path(image.filename or "image.jpg").suffix.lower() or ".jpg"
+    if ext not in ALLOWED_IMAGE_EXTENSIONS:
+        raise HTTPException(status_code=400, detail="unsupported image format")
+    content = await _read_upload(image)
+    content, ext, _ = await run_in_threadpool(_ingest_with_limits, content, ext, MAX_SIDE_PHOTO_DIM)
+    width, height = _image_dimensions(content)
+    with tempfile.NamedTemporaryFile(suffix=ext) as photo:
+        photo.write(content)
+        photo.flush()
+        try:
+            silhouette = await trace_region(photo.name, (0, 0, width, height), tool.name, _region_saliency(tracer))
+            return read_profile(silhouette.points, (width, height), tool.points, height_mm, reverse)
+        except OutlineOpError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.put("/tools/{tool_id}/side-profile", response_model=StatusResponse)
+async def set_side_profile(request: Request, tool_id: str, req: SideProfile, user_id: str = Depends(get_user_id)):
+    """make the tool's pockets follow heights along its length"""
+    _, user_tools, _ = get_stores(user_id)
+    tool = _library_tool(user_tools, tool_id)
+    try:
+        shape = shape_from_profile(req, tool.points)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    _set_shape(user_tools, tool, tool.points, shape)
+    return StatusResponse(status="ok")
+
+
+@router.get("/tools/{tool_id}/shape", response_model=ToolShapeView)
+def get_tool_shape(request: Request, tool_id: str, user_id: str = Depends(get_user_id)):
+    """the tool's shape as a side view and a picture of its underside"""
+    _, user_tools, _ = get_stores(user_id)
+    tool = _library_tool(user_tools, tool_id)
+    if not tool.shape:
+        raise HTTPException(status_code=404, detail="this tool has no shape")
+    return view_shape(tool)
+
+
+@router.delete("/tools/{tool_id}/shape", response_model=StatusResponse)
+async def delete_tool_shape(request: Request, tool_id: str, user_id: str = Depends(get_user_id)):
+    """go back to flat pocket floors. the tool keeps its height"""
+    _, user_tools, _ = get_stores(user_id)
+    tool = _library_tool(user_tools, tool_id)
+    user_tools.set(tool_id, tool.model_copy(update={"shape": None}))
     return StatusResponse(status="ok")
 
 
@@ -2486,6 +2676,10 @@ def generate_bin_stl(request: Request, bin_id: str, user_id: str = Depends(get_u
         return _generate_bin_stl(bin_id, user_id, user_tools, user_bins, up)
 
 
+def _floor_is_shaped(pt: PlacedTool, source_tool: Tool | None) -> bool:
+    return bool(source_tool and source_tool.shape and pt.shaped_floor and not pt.depth_split)
+
+
 def _scaled_bin_pockets(bin_data: BinModel, user_tools: ToolStore) -> list[ScaledPolygon]:
     """a saved bin's tool pockets as they are cut: smoothed or simplified, then grown by clearance"""
     scaled = []
@@ -2500,6 +2694,8 @@ def _scaled_bin_pockets(bin_data: BinModel, user_tools: ToolStore) -> list[Scale
         if pt.depth_split and points_mm:
             sp.depth_divider = DepthDivider.from_split(pt.depth_split, points_mm, pt.rotation)
         source_tool = user_tools.get(pt.tool_id)
+        if _floor_is_shaped(pt, source_tool):
+            sp.relief = placed_relief(source_tool, pt.points, pt.rotation)
         sp = polygon_scaler.prepare_for_generation(
             sp,
             bin_data.bin_config.cutout_clearance,
@@ -2533,6 +2729,14 @@ def _generate_bin_stl(bin_id: str, user_id: str, user_tools: ToolStore, user_bin
         "text_labels": [tl.model_dump() for tl in bin_data.text_labels],
         "smoothed_flags": smoothed_flags,
     }
+    # the shape lives on the tool, not the placement; bins without one keep their cached files
+    shapes = {
+        pt.tool_id: src.shape.model_dump()
+        for pt in bin_data.placed_tools
+        if (src := user_tools.get(pt.tool_id)) and _floor_is_shaped(pt, src)
+    }
+    if shapes:
+        input_data["shapes"] = shapes
     input_hash = hashlib.md5(json.dumps(input_data, sort_keys=True, default=str).encode()).hexdigest()
 
     scaled = _scaled_bin_pockets(bin_data, user_tools)
