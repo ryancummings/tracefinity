@@ -110,12 +110,18 @@ export function nextToolNumber(labels: string[]): number {
 }
 
 /**
- * Outlines from history with each surviving tool's current name, so undo
- * reverts geometry without reverting a rename made since.
+ * Outlines from history with each surviving tool's current name and height,
+ * so undo reverts geometry without reverting what the sidebar set since.
  */
-export function keepCurrentLabels<T extends { id: string; label: string }>(restored: T[], current: T[]): T[] {
-  const names = new Map(current.map(p => [p.id, p.label]))
-  return restored.map(p => (names.has(p.id) ? { ...p, label: names.get(p.id)! } : p))
+export function keepCurrentLabels<T extends { id: string; label: string; height_mm?: number | null }>(
+  restored: T[],
+  current: T[],
+): T[] {
+  const byId = new Map(current.map(p => [p.id, p]))
+  return restored.map(p => {
+    const now = byId.get(p.id)
+    return now ? { ...p, label: now.label, height_mm: now.height_mm } : p
+  })
 }
 
 // edits replace these arrays, so identity shows whether the shape changed
@@ -127,7 +133,8 @@ function sameShape(before: Polygon, now: Polygon | undefined): now is Polygon {
 /**
  * Swap in split pieces computed from `sources`. A source edited or removed
  * while the request ran is left alone, so the edit is not lost. The first
- * piece keeps the source's current name in case it was renamed meanwhile.
+ * piece keeps the source's current name in case it was renamed meanwhile,
+ * and every piece its current height.
  */
 export function applySplitResults(
   current: Polygon[],
@@ -140,7 +147,8 @@ export function applySplitResults(
     const pieces = results.get(source.id)
     const now = byId.get(source.id)
     if (pieces && pieces.length > 1 && sameShape(source, now)) {
-      fresh.set(source.id, [{ ...pieces[0], label: now.label }, ...pieces.slice(1)])
+      fresh.set(source.id, [{ ...pieces[0], label: now.label }, ...pieces.slice(1)]
+        .map(piece => ({ ...piece, height_mm: now.height_mm })))
     }
   }
   return {
@@ -159,7 +167,11 @@ export function applyMergeResult(current: Polygon[], source: Polygon, target: Po
   if (!sameShape(source, nowSource) || !sameShape(target, nowTarget)) return null
   return current
     .filter(p => p.id !== target.id)
-    .map(p => (p.id === source.id ? { ...merged, label: nowSource.label } : p))
+    .map(p => (p.id === source.id ? {
+      ...merged,
+      label: nowSource.label,
+      height_mm: nowSource.height_mm ?? nowTarget.height_mm,
+    } : p))
 }
 
 export const STALE_TRACE_MESSAGE = 'The photo was re-traced meanwhile; try again'

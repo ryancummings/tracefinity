@@ -8,7 +8,7 @@ import type {
   TraceResponse,
   GenerateResponse,
   Point,
-  Polygon,
+  Polygon, HeightPreview,
   BinDefaults,
   BinConfig,
   Session,
@@ -288,6 +288,22 @@ export async function mergePolygons(sessionId: string, polygons: Polygon[]): Pro
     body: JSON.stringify({ polygons }),
   })
   return res.polygons[0]
+}
+
+/** How outlines will be saved once corrected for tool height. Saves nothing. */
+export async function previewHeights(sessionId: string, polygons: Polygon[]): Promise<HeightPreview> {
+  return fetchApi(`/api/sessions/${sessionId}/height-preview`, {
+    method: 'POST',
+    body: JSON.stringify({ polygons }),
+  })
+}
+
+/** null goes back to the distance worked out from the photo's lens data. */
+export async function setCameraDistance(sessionId: string, distanceMm: number | null): Promise<void> {
+  await fetchApi(`/api/sessions/${sessionId}/camera-distance`, {
+    method: 'PUT',
+    body: JSON.stringify({ distance_mm: distanceMm }),
+  })
 }
 
 export async function traceRegion(
