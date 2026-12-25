@@ -35,6 +35,8 @@ interface Props {
   halfGridBase?: boolean
   onEditTool?: (toolId: string) => void
   smoothedToolIds?: Set<string>
+  // tools with a 3D model or side profile for their pocket floor
+  shapedToolIds?: Set<string>
   onToggleSmoothed?: (toolId: string, smoothed: boolean) => void
   smoothLevels?: Map<string, number>
   onSmoothLevelChange?: (toolId: string, level: number) => void
@@ -84,6 +86,7 @@ export function BinEditor({
   halfGridBase,
   onEditTool,
   smoothedToolIds,
+  shapedToolIds,
   onToggleSmoothed,
   smoothLevels,
   onSmoothLevelChange,
@@ -570,6 +573,10 @@ export function BinEditor({
     onPlacedToolsChange(placedTools.map(t => t.id === toolId ? { ...t, depth_split: split } : t))
   }
 
+  const setShapedFloor = (toolId: string, shaped_floor: boolean) => {
+    onPlacedToolsChange(placedTools.map(t => t.id === toolId ? { ...t, shaped_floor } : t))
+  }
+
   const setHoleDepthOverride = (toolId: string, holeId: string, depth: number | null) => {
     onPlacedToolsChange(placedTools.map(t => {
       if (t.id !== toolId) return t
@@ -681,6 +688,7 @@ export function BinEditor({
         <BinToolInspector
           key={selectedTool.id} tool={selectedTool} binDepth={defaultCutoutDepth} maxDepth={maxCutoutDepth}
           smoothed={smoothedToolIds?.has(selectedTool.tool_id) ?? false} smoothLevel={smoothLevels?.get(selectedTool.tool_id) ?? 0.5}
+          onShapedFloorChange={shapedToolIds?.has(selectedTool.tool_id) ? shaped => setShapedFloor(selectedTool.id, shaped) : undefined}
           onToggleSmoothed={onToggleSmoothed} onSmoothLevelChange={onSmoothLevelChange}
           onDepthChange={d => setCutoutDepthOverride(selectedTool.id, d)} onDepthSplitChange={split => setDepthSplit(selectedTool.id, split)} onEdit={onEditTool} onRemove={handleDeleteTool}
         />

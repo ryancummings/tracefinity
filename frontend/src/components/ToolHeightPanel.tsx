@@ -5,7 +5,7 @@ import { Alert } from '@/components/Alert'
 import type { HeightPreview, Polygon } from '@/types'
 
 // bounds the backend accepts
-const MAX_HEIGHT_MM = 300
+export const MAX_HEIGHT_MM = 300
 const MIN_DISTANCE_CM = 10
 const MAX_DISTANCE_CM = 1000
 
@@ -19,7 +19,7 @@ interface OptionalNumberProps {
 }
 
 /** A number field that may be empty. Commits on Enter or blur. */
-function OptionalNumber({ label, value, placeholder, min, max, onCommit }: OptionalNumberProps) {
+export function OptionalNumber({ label, value, placeholder, min, max, onCommit }: OptionalNumberProps) {
   // text being typed; null shows the stored value
   const [draft, setDraft] = useState<string | null>(null)
   const stored = value === null ? '' : String(value)

@@ -3,12 +3,13 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
-import { Download, Folder, Loader2 } from 'lucide-react'
+import { Box, Download, Folder, Loader2 } from 'lucide-react'
 import { getTool, updateTool, autoRotateTool, getToolSvgUrl, getImageUrl, listProjects } from '@/lib/api'
 import { useDebouncedSave } from '@/hooks/useDebouncedSave'
 import { useProjectSource } from '@/hooks/useProjectSource'
 import { projectNameMap } from '@/lib/projectSelectors'
 import { ToolEditor } from '@/components/ToolEditor'
+import { ToolShapeDialog } from '@/components/ToolShapeDialog'
 import { Alert } from '@/components/Alert'
 import { Breadcrumb } from '@/components/Breadcrumb'
 import { EditorNavigation } from '@/components/EditorNavigation'
@@ -27,6 +28,8 @@ export default function ToolPage() {
   const [autoRotating, setAutoRotating] = useState(false)
   const [sourceImageHidden, setSourceImageHidden] = useState(false)
   const [sourceImageOpacity, setSourceImageOpacity] = useState(0.45)
+
+  const [shapeOpen, setShapeOpen] = useState(false)
 
   const imageContext = tool?.image_context
   const sourceImageContext = useMemo(
@@ -61,7 +64,7 @@ export default function ToolPage() {
     load()
   }, [toolId])
 
-  const { pending, saving, saved, error: saveError, saveCount } = useDebouncedSave(
+  const { pending, saving, saved, error: saveError, saveCount, flush } = useDebouncedSave(
     async () => {
       if (!tool) return
       await updateTool(toolId, {
@@ -178,6 +181,10 @@ export default function ToolPage() {
             </span>
           ) : 'No projects assigned'}
         </nav>
+        <button onClick={() => setShapeOpen(true)} className="btn-secondary h-9 flex-shrink-0 px-3 text-xs">
+          <Box className="h-4 w-4" />
+          {tool.shape ? 'Floor: shaped' : 'Floor: flat'}
+        </button>
         <a href={`${getToolSvgUrl(toolId)}?v=${saveCount}`} download className="btn-secondary h-9 flex-shrink-0 px-3 text-xs">
           <Download className="h-4 w-4" />
           Export SVG
@@ -213,6 +220,15 @@ export default function ToolPage() {
         autoRotating={autoRotating}
       />
       </div>
+
+      {shapeOpen && (
+        <ToolShapeDialog
+          tool={tool}
+          onBeforeFit={flush}
+          onChange={({ shape, height_mm }) => setTool(prev => prev ? { ...prev, shape, height_mm } : null)}
+          onClose={() => setShapeOpen(false)}
+        />
+      )}
     </div>
   )
 }

@@ -80,6 +80,7 @@ export default function BinPage() {
   const abortRef = useRef<AbortController | null>(null)
   const doGenerateRef = useRef<() => void>(() => {})
   const [smoothedToolIds, setSmoothedToolIds] = useState<Set<string>>(new Set())
+  const [shapedToolIds, setShapedToolIds] = useState<Set<string>>(new Set())
   const [smoothLevels, setSmoothLevels] = useState<Map<string, number>>(new Map())
   const smoothLevelTimerRef = useRef<NodeJS.Timeout | null>(null)
 
@@ -160,6 +161,7 @@ export default function BinPage() {
         setAutoSize(data.auto_size)
         setSmoothedToolIds(new Set(tools.filter(t => t.smoothed).map(t => t.id)))
         setSmoothLevels(new Map(tools.map(t => [t.id, t.smooth_level])))
+        setShapedToolIds(new Set(tools.filter(t => t.shape_source).map(t => t.id)))
       } catch {
         setError('Bin not found')
       } finally {
@@ -600,6 +602,7 @@ export default function BinPage() {
                   halfGridBase={config.half_grid_base}
                   onEditTool={(toolId) => router.push(projectSource.scopedHref(`/tools/${toolId}`))}
                   smoothedToolIds={smoothedToolIds}
+                  shapedToolIds={shapedToolIds}
                   onToggleSmoothed={handleToggleSmoothed}
                   smoothLevels={smoothLevels}
                   onSmoothLevelChange={handleSmoothLevelChange}

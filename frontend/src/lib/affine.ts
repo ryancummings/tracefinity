@@ -1,4 +1,4 @@
-import type { AffineMatrix } from '@/types'
+import type { AffineMatrix, Point } from '@/types'
 
 // matrix(a, b, c, d, e, f) maps (x, y) -> (a*x + c*y + e, b*x + d*y + f)
 
@@ -34,4 +34,14 @@ export function scaleAround(m: AffineMatrix, factor: number, cx: number, cy: num
     factor * e + cx * (1 - factor),
     factor * f + cy * (1 - factor),
   ]
+}
+
+export function applyAffine([a, b, c, d, e, f]: AffineMatrix, p: Point): Point {
+  return { x: a * p.x + c * p.y + e, y: b * p.x + d * p.y + f }
+}
+
+export function invertAffine([a, b, c, d, e, f]: AffineMatrix): AffineMatrix | null {
+  const det = a * d - b * c
+  if (Math.abs(det) < 1e-12) return null
+  return [d / det, -b / det, -c / det, a / det, (c * f - d * e) / det, (b * e - a * f) / det]
 }
