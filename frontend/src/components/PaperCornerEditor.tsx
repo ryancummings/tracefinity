@@ -329,8 +329,8 @@ export function PaperCornerEditor({ imageUrl, corners, onCornersChange }: Props)
               points={displayCorners
                 .map((c) => `${c.x * displayScale},${c.y * displayScale}`)
                 .join(' ')}
-              fill="rgba(90, 180, 222, 0.1)"
-              stroke="rgb(90, 180, 222)"
+              fill="rgb(var(--canvas-line-rgb) / 0.1)"
+              stroke="var(--canvas-line)"
               strokeWidth={2 / zoom}
             />
           )}
@@ -350,8 +350,8 @@ export function PaperCornerEditor({ imageUrl, corners, onCornersChange }: Props)
                 cx={corner.x * displayScale}
                 cy={corner.y * displayScale}
                 r={HANDLE_RADIUS / zoom}
-                fill="#27272a"
-                stroke="rgb(90, 180, 222)"
+                fill="var(--canvas-handle)"
+                stroke="var(--canvas-line)"
                 strokeWidth={2 / zoom}
                 className="pointer-events-none"
               />
@@ -361,24 +361,26 @@ export function PaperCornerEditor({ imageUrl, corners, onCornersChange }: Props)
       </div>
 
       {/* zoom controls */}
-      <div className="absolute bottom-3.5 right-3.5 z-20 glass-toolbar px-1 py-0.5 flex items-center gap-0.5 text-[11px]" onMouseDown={e => e.stopPropagation()}>
+      <div className="absolute bottom-3.5 right-3.5 z-20 toolbar px-1 py-0.5 flex items-center gap-0.5 text-2xs" onMouseDown={e => e.stopPropagation()}>
         <button
           onClick={() => setZoom(z => Math.max(0.5, z / ZOOM_FACTOR))}
-          className="px-2 py-1 rounded-[7px] text-text-muted hover:text-text-primary hover:bg-border/50 transition-colors"
+            aria-label="Zoom out"
+          className="min-h-8 min-w-8 cursor-pointer rounded px-2 text-xs font-medium text-text-secondary transition-colors hover:bg-hover hover:text-text-primary coarse:min-h-10 coarse:min-w-10"
         >
           -
         </button>
-        <span className="px-1.5 text-text-secondary min-w-[36px] text-center">{Math.round(zoom * 100)}%</span>
+        <span className="px-1.5 text-text-secondary min-w-10 text-center text-xs tabular-nums">{Math.round(zoom * 100)}%</span>
         <button
           onClick={() => setZoom(z => Math.min(20, z * ZOOM_FACTOR))}
-          className="px-2 py-1 rounded-[7px] text-text-muted hover:text-text-primary hover:bg-border/50 transition-colors"
+            aria-label="Zoom in"
+          className="min-h-8 min-w-8 cursor-pointer rounded px-2 text-xs font-medium text-text-secondary transition-colors hover:bg-hover hover:text-text-primary coarse:min-h-10 coarse:min-w-10"
         >
           +
         </button>
         <div className="h-3.5 w-px bg-border-subtle mx-0.5" />
         <button
           onClick={handleResetZoom}
-          className="px-2 py-1 rounded-[7px] text-text-muted hover:text-text-primary hover:bg-border/50 transition-colors"
+          className="min-h-8 min-w-8 cursor-pointer rounded px-2 text-xs font-medium text-text-secondary transition-colors hover:bg-hover hover:text-text-primary coarse:min-h-10 coarse:min-w-10"
         >
           Fit
         </button>

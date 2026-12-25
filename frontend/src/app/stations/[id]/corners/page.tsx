@@ -8,8 +8,6 @@ import { CornersHint } from '@/components/OnboardingIllustrations'
 import { PaperCornerEditor } from '@/components/PaperCornerEditor'
 import { StepBar } from '@/components/StepBar'
 import { getImageUrl, getPhotoStation, updatePhotoStation } from '@/lib/api'
-import { cn } from '@/lib/utils'
-import { useTheme } from '@/hooks/useTheme'
 import type { PaperSize, PhotoStation, Point } from '@/types'
 import { PAPER_SIZE_OPTIONS } from '@/lib/settings'
 
@@ -45,7 +43,6 @@ export default function StationCornersPage() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const { theme } = useTheme()
 
   // the page stays mounted when the address names another station
   const [prevStationId, setPrevStationId] = useState(stationId)
@@ -99,7 +96,7 @@ export default function StationCornersPage() {
   }
 
   return (
-    <div className="h-[calc(100vh-44px)] flex flex-col w-full">
+    <div className="h-[calc(100dvh-var(--app-header-height))] flex flex-col w-full">
       <StepBar
         steps={STEPS}
         current={1}
@@ -108,31 +105,31 @@ export default function StationCornersPage() {
         }}
       />
 
-      <div className="flex-1 flex flex-col md:flex-row min-h-0">
-        <div className="md:w-[240px] md:flex-shrink-0 bg-surface border-b md:border-b-0 md:border-r border-border overflow-y-auto flex flex-col max-h-[40vh] md:max-h-none">
-          <div className="p-3 space-y-3">
-            <div className="glass rounded-[10px] px-3 py-3">
-              <h3 className="text-[10px] font-semibold text-text-muted uppercase tracking-widest mb-2">
+      <div className="flex min-h-0 flex-1 flex-col-reverse md:flex-row">
+        <div className="flex max-h-[42%] flex-shrink-0 flex-col border-border bg-surface max-md:border-t md:max-h-none md:w-72 md:border-r">
+          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4 scrollbar-thin">
+            <div>
+              <h3 className="mb-2 text-lg font-semibold">
                 Adjust Corners
               </h3>
               <div className="space-y-3">
-                <CornersHint />
-                <p className="text-xs text-text-muted">
+                <div className="max-md:hidden"><CornersHint /></div>
+                <p className="text-xs text-text-secondary">
                   Drag the corner handles to match the paper edges.
                 </p>
 
                 <div>
-                  <span className="text-xs text-text-primary tracking-[0.3px]">Paper Size</span>
-                  <div className="grid grid-cols-2 gap-0.5 rounded-[10px] glass p-0.5 mt-1.5 w-full">
+                  <span className="text-xs text-text-primary">Paper Size</span>
+                  <div className="mt-1.5 grid w-full grid-cols-4 gap-0.5 rounded-lg bg-inset p-0.5 md:grid-cols-2">
                     {PAPER_SIZE_OPTIONS.map((option) => (
                       <button
                         key={option.value}
                         type="button"
                         onClick={() => setPaperSize(option.value)}
-                        className={`h-7 px-2 rounded text-xs font-medium whitespace-nowrap ${
+                        className={`h-8 cursor-pointer whitespace-nowrap rounded px-2 text-xs font-medium coarse:h-10 ${
                           paperSize === option.value
-                            ? 'bg-surface text-text-primary shadow-sm'
-                            : 'text-text-muted hover:text-text-primary'
+                            ? 'bg-surface text-text-primary ring-1 ring-accent'
+                            : 'text-text-secondary hover:text-text-primary'
                         }`}
                       >
                         {option.label}
@@ -142,7 +139,7 @@ export default function StationCornersPage() {
                 </div>
 
                 {station && !station.image_path && (
-                  <p className={cn("text-xs leading-snug", theme === 'dark' ? 'text-amber-300' : 'text-amber-600')}>
+                  <p className="text-xs leading-snug text-warning">
                     Station photo unavailable; showing a grid.
                   </p>
                 )}
@@ -152,12 +149,12 @@ export default function StationCornersPage() {
             {error && <Alert variant="error">{error}</Alert>}
           </div>
 
-          <div className="p-3 md:mt-auto">
+          <div className="flex flex-shrink-0 gap-2 border-t border-border p-3 md:flex-col">
             <button
               type="button"
               onClick={handleSave}
               disabled={!station || loading || saving || corners.length !== 4}
-              className="btn-primary w-full py-2 text-sm inline-flex items-center justify-center gap-1.5"
+              className="btn-primary h-11 w-full px-3 text-sm"
             >
               {saving && <Loader2 className="w-4 h-4 animate-spin" />}
               {saving ? 'Saving...' : 'Save Station'}

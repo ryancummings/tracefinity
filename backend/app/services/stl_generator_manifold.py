@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 from app.constants import GF_GRID
 
 # Bump when geometry changes so saved previews and exports regenerate.
-STL_GEOMETRY_VERSION = 6
+STL_GEOMETRY_VERSION = 7
 
 GF_HALF_GRID = GF_GRID / 2  # 21mm
 GF_HEIGHT_UNIT = 7.0
@@ -42,6 +42,12 @@ MAGNET_INSET = 4.8     # from cell corner to magnet centre
 
 CIRCLE_SEGS = 48        # profile corner resolution (2D)
 ROUND_SEGS = 128        # sphere/cylinder resolution (3D cutters)
+# fit-test frame: stiff enough to handle, quick to print
+FIT_TEST_BORDER_MM = 4.0
+FIT_TEST_HEIGHT_MM = 2.0
+
+BEVEL_SEGS = 32         # corner resolution of pocket bevels, at most 5mm in radius
+BEVEL_STEP_MM = 0.25    # height between the outlines a pocket bevel passes through
 TEXT_DPI = 200          # pixels per inch for text rendering
 
 
@@ -550,6 +556,51 @@ def _resolve_pocket_depth(override: float | None, config, max_depth: float) -> f
     return min(max_depth, max(5, base))
 
 
+def _max_pocket_depth(config) -> float:
+    """Pockets start at the wall top; the lip and raised rim sit above it.
+    Retain the base and 2mm of material beneath every pocket."""
+    return config.height_units * GF_HEIGHT_UNIT - GF_BASE_HEIGHT - 2
+
+
+def _pocket_depths(poly: ScaledPolygon, config, max_depth: float) -> tuple[float, float]:
+    """(shallowest, deepest) depth of a tool pocket; equal without a second depth."""
+    main = _resolve_pocket_depth(poly.depth_override, config, max_depth)
+    if poly.depth_divider is None:
+        return main, main
+    second = _resolve_pocket_depth(poly.depth_divider.depth, config, max_depth)
+    return min(main, second), max(main, second)
+
+
+def _deep_side(poly: ScaledPolygon, config, max_depth: float) -> tuple[float, float, float]:
+    """(nx, ny, offset): the deeper part of a divided pocket is x*nx + y*ny > offset.
+
+    The step is a pocket wall like any other, so it moves out by the clearance."""
+    nx, ny, offset, depth = poly.depth_divider
+    if _resolve_pocket_depth(depth, config, max_depth) < _resolve_pocket_depth(poly.depth_override, config, max_depth):
+        nx, ny, offset = -nx, -ny, -offset
+    return nx, ny, offset - config.cutout_clearance
+
+
+def _shallow_half_plane(poly: ScaledPolygon, config, max_depth: float, offset_x: float, offset_y: float):
+    """Shapely half-plane covering the shallower part, in manifold coordinates."""
+    from shapely.geometry import Polygon as _SPoly
+
+    nx, ny, offset = _deep_side(poly, config, max_depth)
+    reach = 1e4  # far beyond the largest bin
+    corners = [
+        (nx * along - ny * across, ny * along + nx * across)
+        for along, across in [
+            (offset, -reach), (offset, reach), (offset - reach, reach), (offset - reach, -reach),
+        ]
+    ]
+    return _SPoly([(x + offset_x, -(y + offset_y)) for x, y in corners])
+
+
+def _polygon_parts(shape) -> list:
+    """The polygons in a shapely result, dropping stray points and lines."""
+    return [g for g in getattr(shape, "geoms", [shape]) if g.geom_type == "Polygon" and not g.is_empty]
+
+
 def _filleted_rect_radius(width: float, pocket_depth: float) -> float:
     """Bottom fillet radius for the filleted-rectangle cutter profile."""
     return max(0.0, min(width / 3.0, pocket_depth / 2.0))
@@ -855,17 +906,88 @@ def _make_polygon_cutouts(
             if cs.area() <= 0:
                 cs = mf.CrossSection([r[::-1] for r in rings], mf.FillRule.EvenOdd if has_holes else mf.FillRule.Positive)
             if cs.area() > 0:
-                pocket_depth = _resolve_pocket_depth(poly.depth_override, config, max_depth)
-                cutter = mf.Manifold.extrude(cs, pocket_depth + 0.01).translate(
-                    (0.0, 0.0, wall_top_z - pocket_depth)
-                )
-                cutters.append(cutter)
+                shallow, deep = _pocket_depths(poly, config, max_depth)
+                cutter = mf.Manifold.extrude(cs, deep + 0.01)
+                if deep > shallow:
+                    # Take the step out of one full-depth cutter. Joining two
+                    # cutters leaves walls that almost line up, and cracks.
+                    half = _shallow_half_plane(poly, config, max_depth, offset_x, offset_y)
+                    step = _cs(_ensure_ccw(np.array(half.exterior.coords[:-1])))
+                    cutter = cutter - mf.Manifold.extrude(step, deep - shallow + 1).translate((0.0, 0.0, -1.0))
+                cutters.append(cutter.translate((0.0, 0.0, wall_top_z - deep)))
         except Exception as e:
             logger.warning("polygon cutout failed: %s", e)
 
     if not cutters:
         return None
     return mf.Manifold.batch_boolean(cutters, mf.OpType.Add)
+
+
+def _rings_to_shape(rings):
+    """Shapely shape filled by the even-odd rule, as the cross-sections are."""
+    from shapely.geometry import Polygon as _SPoly
+
+    shape = _SPoly()
+    for ring in rings:
+        shape = shape.symmetric_difference(_SPoly(ring))
+    return shape
+
+
+def _bevel_cutter(rings: list[np.ndarray], size: float, surface_z: float):
+    """45-degree bevel of even width around every edge of a pocket outline.
+
+    Lofts through outlines offset by equal steps, so at any height the opening
+    is the pocket grown by the same distance all the way round. Scaling the
+    outline instead widens edges in proportion to their distance from its
+    centre. The steps matter only where two edges are closer together than
+    twice the bevel: they form the ridge left between them.
+    """
+    import manifold3d as mf
+    import shapely
+
+    # Take the outline back from the cross-section: it snaps coordinates, and a
+    # bevel that starts even slightly off the pocket wall leaves cracks there.
+    pocket = _rings_to_shape(mf.CrossSection(rings, mf.FillRule.EvenOdd).to_polygons())
+
+    # carry the slope just past the surface so the boolean leaves no skin
+    top = size + 0.01
+    steps = max(1, math.ceil(top / BEVEL_STEP_MM))
+    heights = [top * i / steps for i in range(steps + 1)]
+    levels = [pocket]
+    for height in heights[1:]:
+        # drop points closer together than the export's vertex welding
+        levels.append(pocket.buffer(height, quad_segs=BEVEL_SEGS // 4).simplify(0.01))
+
+    index: dict[tuple[float, float, float], int] = {}
+    faces: list[list[int]] = []
+
+    def add(region, height_of, flip: bool) -> None:
+        for triangle in shapely.constrained_delaunay_triangles(region).geoms:
+            corners = shapely.geometry.polygon.orient(triangle).exterior.coords[:3]
+            face = [index.setdefault((x, y, height_of(x, y)), len(index)) for x, y in corners]
+            faces.append(face[::-1] if flip else face)
+
+    def points(shape) -> set[tuple[float, float]]:
+        return {(x, y) for x, y in shapely.get_coordinates(shape)}
+
+    add(pocket, lambda x, y: 0.0, flip=True)
+    for i in range(steps):
+        inner = points(levels[i])
+        lower, upper = heights[i], heights[i + 1]
+        add(
+            levels[i + 1].difference(levels[i]),
+            lambda x, y, inner=inner, lower=lower, upper=upper: lower if (x, y) in inner else upper,
+            flip=True,
+        )
+    add(levels[-1], lambda x, y: top, flip=False)
+
+    solid = mf.Manifold(mf.Mesh64(
+        vert_properties=np.array(list(index), dtype=np.float64),
+        tri_verts=np.array(faces, dtype=np.uint64),
+    ))
+    if solid.status() != mf.Error.NoError:
+        raise ValueError(f"bevel mesh is not a solid: {solid.status()}")
+    return solid.translate((0.0, 0.0, surface_z - size))
 
 
 def _make_chamfer_cutouts(
@@ -877,14 +999,11 @@ def _make_chamfer_cutouts(
     offset_x: float,
     offset_y: float,
 ):
-    """Per-polygon frustum cutter for the top-edge chamfer.
-
-    Uses CrossSection.offset() for uniform chamfer width regardless of shape
-    or rotation, then extrudes with scale_top to taper from the offset shape
-    (at the bin surface) down to approximately the original shape.
+    """Per-polygon bevel cutter for the top edge of each pocket.
 
     Chamfer is clamped per-polygon to (pocket_depth - 1) so deep cutouts get
-    their full chamfer and shallow ones don't punch through the floor.
+    their full chamfer and shallow ones don't punch through the floor. It
+    stops at the bin interior, like the pocket, so it never thins the wall.
     """
     import manifold3d as mf
 
@@ -909,61 +1028,24 @@ def _make_chamfer_cutouts(
         if len(shifted) < 3:
             continue
 
-        pocket_depth = _resolve_pocket_depth(poly.depth_override, config, max_depth)
-        eff_chamfer = min(chamfer_size, max(0.0, pocket_depth - 1))
+        shallow, _ = _pocket_depths(poly, config, max_depth)
+        eff_chamfer = min(chamfer_size, max(0.0, shallow - 1))
         if eff_chamfer <= 0:
             continue
 
         try:
             rings = _shapely_to_cross_sections(shifted, shifted_holes)
-            if not rings:
-                continue
-            has_holes = len(rings) > 1
-            cs = mf.CrossSection(rings, mf.FillRule.EvenOdd) if has_holes else mf.CrossSection(rings)
-            if cs.area() <= 0:
-                cs = mf.CrossSection(
-                    [r[::-1] for r in rings],
-                    mf.FillRule.EvenOdd if has_holes else mf.FillRule.Positive,
-                )
-            if cs.area() <= 0:
-                continue
-
-            # offset for uniform chamfer width regardless of shape/rotation.
-            # use the offset bounds to compute scale_top — more accurate
-            # than raw bounding-box math for rotated/irregular shapes.
-            cs_outer = cs.offset(eff_chamfer, mf.JoinType.Round)
-            if cs_outer.is_empty() or cs_outer.area() <= 0:
-                continue
-
-            ob = cs_outer.bounds()
-            ib = cs.bounds()
-            ow = max(ob[2] - ob[0], 1e-6)
-            oh = max(ob[3] - ob[1], 1e-6)
-            iw = max(ib[2] - ib[0], 1e-6)
-            ih = max(ib[3] - ib[1], 1e-6)
-
-            # centre at the original CS bounding-box midpoint so scale_top
-            # expands uniformly from the shape centre
-            icx = (ib[0] + ib[2]) / 2
-            icy = (ib[1] + ib[3]) / 2
-            cs_centred = cs.translate((-icx, -icy))
-
-            # base = original shape (inside pocket), top = wider offset shape
-            # (bin surface). scale_top > 1 creates the taper.
-            cutter = (
-                mf.Manifold.extrude(
-                    cs_centred, eff_chamfer + 0.01,
-                    scale_top=(ow / iw, oh / ih),
-                )
-                .translate((icx, icy, wall_top_z - eff_chamfer))
-            )
-            cutters.append(cutter)
+            if rings:
+                cutters.append(_bevel_cutter(rings, eff_chamfer, wall_top_z))
         except Exception as e:
             logger.warning("chamfer cutout failed: %s", e)
 
     if not cutters:
         return None
-    return mf.Manifold.batch_boolean(cutters, mf.OpType.Add)
+    interior = mf.Manifold.extrude(
+        _cs(_ensure_ccw(np.array(interior_rect.exterior.coords[:-1]))), wall_top_z + 1
+    )
+    return mf.Manifold.batch_boolean(cutters, mf.OpType.Add) ^ interior
 
 
 def _make_finger_holes(
@@ -1099,42 +1181,27 @@ def _make_finger_hole_chamfers(
                 continue
             try:
                 if shape in ('circle', 'cylinder', 'scoop'):
-                    r = fh.radius_mm
-                    cs = mf.CrossSection.circle(r, circular_segments=ROUND_SEGS)
-                    cs_outer = cs.offset(eff_chamfer, mf.JoinType.Round)
+                    w = h = fh.radius_mm * 2
+                    cs = mf.CrossSection.circle(fh.radius_mm, circular_segments=ROUND_SEGS)
                 elif shape == 'square':
-                    size = fh.radius_mm * 2
-                    cs = mf.CrossSection.square((size, size), center=True)
-                    if rotation:
-                        cs = cs.rotate(-rotation)
-                    cs_outer = cs.offset(eff_chamfer, mf.JoinType.Round)
-                elif shape == 'rectangle' or shape == 'filleted_rectangle':
+                    w = h = fh.radius_mm * 2
+                    cs = mf.CrossSection.square((w, h), center=True)
+                elif shape in ('rectangle', 'filleted_rectangle'):
                     w = fh.width_mm if fh.width_mm else fh.radius_mm * 2
                     h = fh.height_mm if fh.height_mm else fh.radius_mm * 2
                     cs = mf.CrossSection.square((w, h), center=True)
-                    if rotation:
-                        cs = cs.rotate(-rotation)
-                    cs_outer = cs.offset(eff_chamfer, mf.JoinType.Round)
                 else:
                     continue
 
-                if cs_outer.is_empty() or cs_outer.area() <= 0:
-                    continue
-
-                # shapes are centred at origin, so scale_top from origin
-                # gives a perfect taper
-                ib = cs.bounds()
-                ob = cs_outer.bounds()
-                iw = max(ib[2] - ib[0], 1e-6)
-                ih = max(ib[3] - ib[1], 1e-6)
-                ow = max(ob[2] - ob[0], 1e-6)
-                oh = max(ob[3] - ob[1], 1e-6)
-
+                # These shapes are centred and axis-aligned, so scaling each
+                # axis offsets every side by the same amount. Rotate afterwards:
+                # scaling a rotated rectangle makes the bevel uneven.
                 cutter = (
                     mf.Manifold.extrude(
                         cs, eff_chamfer + 0.01,
-                        scale_top=(ow / iw, oh / ih),
+                        scale_top=(1 + 2 * eff_chamfer / w, 1 + 2 * eff_chamfer / h),
                     )
+                    .rotate((0.0, 0.0, -rotation))
                     .translate((fh_x, fh_y, wall_top_z - eff_chamfer))
                 )
                 cutters.append(cutter)
@@ -1218,18 +1285,42 @@ def _text_to_cross_section(text: str, font_size_mm: float):
     return cs if cs.area() > 0 else None
 
 
-def _point_in_polygon(px: float, py: float, pts: list) -> bool:
+def _point_in_polygon(px: float, py: float, pts: list[tuple[float, float]]) -> bool:
     """ray-casting point-in-polygon test"""
-    n = len(pts)
     inside = False
-    j = n - 1
-    for i in range(n):
-        xi, yi = pts[i]["x"], pts[i]["y"]
-        xj, yj = pts[j]["x"], pts[j]["y"]
+    for (xi, yi), (xj, yj) in zip(pts, pts[-1:] + pts[:-1]):
         if ((yi > py) != (yj > py)) and (px < (xj - xi) * (py - yi) / (yj - yi) + xi):
             inside = not inside
-        j = i
     return inside
+
+
+def _pocket_depth_at(
+    x: float,
+    y: float,
+    polygons: list[ScaledPolygon],
+    config,
+    max_depth: float,
+) -> float:
+    """Depth of the tool pocket at a layout position, 0 on the bin surface.
+
+    Interior rings are islands that stay at the surface. Where pockets
+    overlap, the deepest one sets the floor."""
+    def depth_in(poly: ScaledPolygon) -> float:
+        shallow, deep = _pocket_depths(poly, config, max_depth)
+        if deep == shallow:
+            return shallow
+        nx, ny, offset = _deep_side(poly, config, max_depth)
+        return deep if x * nx + y * ny > offset else shallow
+
+    return max(
+        (
+            depth_in(poly)
+            for poly in polygons
+            if _point_in_polygon(x, y, poly.points_mm)
+            and not any(_point_in_polygon(x, y, ring) for ring in poly.interior_rings_mm)
+        ),
+        default=0.0,
+    )
 
 
 def _make_text_labels(
@@ -1238,20 +1329,18 @@ def _make_text_labels(
     emboss_only: bool,
     offset_x: float,
     offset_y: float,
-    pocket_depth: float = 0,
-    polygons: list[ScaledPolygon] | None = None,
+    max_depth: float,
+    polygons: list[ScaledPolygon],
 ):
     """Build manifold solids for text labels. Returns (recessed_cutter, embossed_body).
 
-    Labels inside tool cutouts sit at the cutout floor. Labels on the bin
-    surface sit at wall_top_z.
+    A label sits on the floor of the pocket its centre is in, or on the bin
+    surface at wall_top_z.
     """
     import manifold3d as mf
 
     recessed = []
     embossed = []
-    cutout_floor_z = wall_top_z - pocket_depth
-    polys = polygons or []
 
     for tl in (config.text_labels or []):
         if not _label_in_enabled_cell(config, tl.x, tl.y):
@@ -1265,11 +1354,7 @@ def _make_text_labels(
             lx = tl.x + offset_x
             ly = -(tl.y + offset_y)
 
-            in_cutout = any(
-                _point_in_polygon(tl.x, tl.y, p.get("points", []))
-                for p in polys
-            )
-            base_z = cutout_floor_z if in_cutout else wall_top_z
+            base_z = wall_top_z - _pocket_depth_at(tl.x, tl.y, polygons, config, max_depth)
 
             if tl.emboss:
                 solid = (
@@ -1295,6 +1380,23 @@ def _make_text_labels(
         mf.Manifold.batch_boolean(embossed, mf.OpType.Add) if embossed else None
     )
     return recessed_union, embossed_union
+
+
+def _split_rings(
+    pts: list[tuple], holes: list[list[tuple]], half_plane
+) -> list[tuple[list[tuple], list[list[tuple]]]]:
+    """a ring set cut along the edge of a half-plane, one ring set per piece."""
+    from shapely.geometry import Polygon as _SPoly
+    from shapely.validation import make_valid
+
+    shape = _SPoly(pts, holes=holes)
+    if not shape.is_valid:
+        shape = make_valid(shape)
+    return [
+        (list(p.exterior.coords[:-1]), [list(i.coords[:-1]) for i in p.interiors])
+        for side in (shape.intersection(half_plane), shape.difference(half_plane))
+        for p in _polygon_parts(side)
+    ]
 
 
 def _shrink_rings(
@@ -1420,16 +1522,8 @@ class ManifoldSTLGenerator:
         if config.magnets and not config.half_grid_base:
             cutters.append(_make_magnet_holes(config))
 
-        pocket_depth = 5
+        max_depth = _max_pocket_depth(config)
         if polygons:
-            floor_z = GF_BASE_HEIGHT
-            # Pockets start at the wall top; the lip and raised rim sit above it.
-            # Retain the base and 2mm of material beneath every pocket.
-            max_depth = wall_top_z - floor_z - 2
-            # Default pocket_depth still tracks the global cutout_depth; per-cutout
-            # overrides are resolved inside the cutter functions.
-            pocket_depth = _resolve_pocket_depth(None, config, max_depth)
-
             t1 = time.monotonic()
             cutouts = _make_polygon_cutouts(polygons, config, wall_top_z, max_depth, offset_x, offset_y)
             if cutouts:
@@ -1457,19 +1551,14 @@ class ManifoldSTLGenerator:
         text_body = None
         if config.text_labels:
             t1 = time.monotonic()
-            poly_dicts = (
-                [{"points": [{"x": p[0], "y": p[1]} for p in pg.points_mm]} for pg in polygons]
-                if polygons
-                else []
-            )
             recessed, embossed = _make_text_labels(
                 config,
                 wall_top_z,
                 False,
                 offset_x,
                 offset_y,
-                pocket_depth,
-                polygons=poly_dicts,
+                max_depth,
+                polygons or [],
             )
             if recessed:
                 cutters.append(recessed)
@@ -1538,8 +1627,17 @@ class ManifoldSTLGenerator:
                 if len(shifted_hole) >= 3:
                     shifted_holes.append(shifted_hole)
             ring_sets = [(shifted, shifted_holes)]
+            if poly.depth_divider is not None:
+                max_depth = _max_pocket_depth(config)
+                shallow, deep = _pocket_depths(poly, config, max_depth)
+                if deep > shallow:
+                    # each floor gets its own piece; one piece cannot lie on both
+                    half = _shallow_half_plane(poly, config, max_depth, offset_x, offset_y)
+                    ring_sets = _split_rings(shifted, shifted_holes, half)
             if fit_clearance > 0:
-                ring_sets = _shrink_rings(shifted, shifted_holes, fit_clearance)
+                ring_sets = [
+                    piece for pts, holes in ring_sets for piece in _shrink_rings(pts, holes, fit_clearance)
+                ]
                 if not ring_sets:
                     logger.warning("insert: polygon %s vanished at %.2fmm fit clearance", poly.id, fit_clearance)
                     failed += 1
@@ -1572,6 +1670,43 @@ class ManifoldSTLGenerator:
         _export_stl(combined, output_path)
         logger.info("insert: exported %d shapes to %s", len(shapes), output_path)
         return True
+
+    def generate_fit_test(self, polygons: list[ScaledPolygon], config) -> bytes | None:
+        """STL of a thin frame around each tool pocket, for checking the fit.
+
+        The openings are the bin's own pocket outlines, clearance and interior
+        clipping included, cut right through. Islands would be loose pieces and
+        cutouts would open the frame, so both are left out. Returns None when
+        no pocket is inside the bin.
+        """
+        import manifold3d as mf
+        from shapely.geometry import Polygon as _SPoly
+        from shapely.ops import unary_union
+
+        offset_x = -config.grid_x * GF_GRID / 2
+        offset_y = -config.grid_y * GF_GRID / 2
+        interior_rect = _interior_clip_rect(config)
+        openings = []
+        for poly in polygons:
+            shifted = [(p[0] + offset_x, -(p[1] + offset_y)) for p in poly.points_mm]
+            if len(shifted) < 3:
+                continue
+            exterior, _ = _clip_to_interior(shifted, [], interior_rect)
+            if len(exterior) >= 3:
+                openings.append(_SPoly(exterior).buffer(0))
+        if not openings:
+            return None
+
+        # subtract every pocket, so a neighbour's border never intrudes
+        pockets = unary_union(openings)
+        frame = pockets.buffer(FIT_TEST_BORDER_MM, quad_segs=8).difference(pockets)
+        rings = [
+            np.array(ring.coords[:-1], dtype=np.float64)
+            for part in getattr(frame, "geoms", [frame])
+            for ring in (part.exterior, *part.interiors)
+        ]
+        body = mf.Manifold.extrude(mf.CrossSection(rings, mf.FillRule.EvenOdd), FIT_TEST_HEIGHT_MM)
+        return _manifold_to_trimesh(body).export(file_type="stl")
 
     @staticmethod
     def _compute_split_points(total_mm: float, grid_count: float, bed_size: float) -> list[float]:

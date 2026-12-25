@@ -1,6 +1,8 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import type { ReactNode } from 'react'
+import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
 import {
   addToolsToProject,
@@ -23,7 +25,9 @@ import type { BinConfig, BinProject, BinProjectSummary, BinSummary, ProjectHealt
 import { Alert } from '@/components/Alert'
 import { BinConfigurator } from '@/components/BinConfigurator'
 import { ConfirmModal } from '@/components/ConfirmModal'
+import { SearchField } from '@/components/SearchField'
 import { SectionHeader } from '@/components/SectionHeader'
+import { BinFoam } from '@/components/ToolPocket'
 import { ToolSummaryButton, ToolSummaryItem } from '@/components/ToolSummaryItem'
 import { useDeleteConfirmation } from '@/hooks/useDeleteConfirmation'
 import { binDefaultsFromConfig, buildBinConfig, getDefaultBinConfig, getDefaultBinDefaults } from '@/lib/binDefaults'
@@ -37,9 +41,7 @@ import {
   toolProjectLabel,
   type ProjectToolFilter,
 } from '@/lib/projectSelectors'
-import { AlertTriangle, ArrowLeft, CheckSquare, ChevronDown, ChevronRight, LayoutGrid, Loader2, Package, Plus, Search, Square, Trash2, Unlink } from 'lucide-react'
-import { cn } from '@/lib/utils'
-import { useTheme } from '@/hooks/useTheme'
+import { AlertTriangle, Check, ChevronDown, ChevronLeft, LayoutGrid, Loader2, Package, Plus, Trash2, Unlink, X } from 'lucide-react'
 
 const PROJECT_SECTION_COLLAPSE_KEY = 'tracefinity.project.collapsedSections'
 type ProjectSectionId = 'binDefaults' | 'projectTools' | 'linkedBins' | 'sketches'
@@ -63,11 +65,54 @@ function loadProjectSectionCollapseState(): ProjectSectionCollapseState {
   }
 }
 
+const TILE_GRID = 'grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3'
+
+function binSizeLabel(bin: BinSummary) {
+  return `${bin.grid_x} × ${bin.grid_y} units, ${bin.tool_count} tool${bin.tool_count !== 1 ? 's' : ''}`
+}
+
+function CheckIcon({ selected }: { selected: boolean }) {
+  return (
+    <span className={`flex h-5 w-5 flex-shrink-0 items-center justify-center rounded border-2 ${selected ? 'border-accent bg-accent text-on-accent' : 'border-text-muted'}`}>
+      {selected && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
+    </span>
+  )
+}
+
+function SelectMark({ selected, onClick, label }: { selected: boolean; onClick: () => void; label: string }) {
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={selected}
+      aria-label={label}
+      onClick={onClick}
+      className="flex w-11 flex-shrink-0 cursor-pointer items-center justify-center self-stretch rounded-l-lg"
+    >
+      <CheckIcon selected={selected} />
+    </button>
+  )
+}
+
+/** Stays in view at the bottom of a long list while something in it is selected. */
+function SelectionBar({ count, onClear, children }: { count: number; onClear: () => void; children: ReactNode }) {
+  return (
+    <div className="sticky bottom-3 z-20 mt-3 flex items-center gap-2 rounded-lg border border-border-subtle bg-surface p-2 pl-4 shadow-pop">
+      <span role="status" className="text-sm tabular-nums">{count} selected</span>
+      <button onClick={onClear} className="btn-secondary ml-auto h-10 px-3 text-sm">Clear</button>
+      {children}
+    </div>
+  )
+}
+
+function Empty({ children }: { children: ReactNode }) {
+  return <p className="rounded-lg bg-elevated px-4 py-6 text-center text-sm text-text-secondary">{children}</p>
+}
+
 export default function ProjectPage() {
   const params = useParams()
   const router = useRouter()
   const projectId = params.id as string
-  const { theme } = useTheme()
 
   const [project, setProject] = useState<BinProject | null>(null)
   const [projects, setProjects] = useState<BinProjectSummary[]>([])
@@ -412,10 +457,10 @@ export default function ProjectPage() {
 
   if (loading) {
     return (
-      <div className="max-w-6xl mx-auto py-4">
-        <div className="flex items-center gap-2 text-xs text-text-muted">
-          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-          Loading project...
+      <div className="mx-auto max-w-6xl space-y-4 py-4" role="status" aria-label="Loading project">
+        <div className="skeleton h-8 w-56 rounded" />
+        <div className={TILE_GRID}>
+          {Array.from({ length: 6 }, (_, i) => <div key={i} className="skeleton h-20 rounded-lg" />)}
         </div>
       </div>
     )
@@ -429,122 +474,58 @@ export default function ProjectPage() {
     )
   }
 
+  const filtered = filteredProjectTools.length !== projectTools.length || projectSearch.trim() !== ''
+
   return (
-    <div className="max-w-6xl mx-auto py-4 space-y-5">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <button
-            onClick={() => router.push('/')}
-            className="mb-3 glass-sm rounded-[7px] px-2.5 py-1 text-[11px] text-text-secondary flex items-center gap-1.5 hover:bg-glass-hover transition-colors cursor-pointer"
-          >
-            <ArrowLeft className="w-3 h-3" />
-            Dashboard
-          </button>
-          <h1 className="text-xl font-semibold text-text-primary">{project.name}</h1>
+    <div className="mx-auto max-w-6xl space-y-10 py-4">
+      <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
+        <div className="min-w-0">
+          <Link href="/" className="touch-target -ml-1 inline-flex items-center gap-1 rounded pr-2 text-xs text-text-secondary hover:text-accent">
+            <ChevronLeft className="h-4 w-4" />
+            Library
+          </Link>
+          <h1 className="mt-1 text-2xl font-semibold">{project.name}</h1>
           {project.description && (
-            <p className="mt-1 text-xs text-text-secondary">{project.description}</p>
+            <p className="mt-1 max-w-prose text-sm text-text-secondary">{project.description}</p>
           )}
-          <div className="mt-2 flex items-center gap-3 text-[11px] text-text-muted">
-            <span>{projectTools.length} tool{projectTools.length !== 1 ? 's' : ''}</span>
-            <span>{projectBins.length} bin{projectBins.length !== 1 ? 's' : ''}</span>
-            <span>{projectStatusLabels[project.status]}</span>
-          </div>
         </div>
-        <div className="flex items-center gap-2">
+        <label className="flex items-center gap-2 text-xs text-text-secondary">
+          Status
           <select
             value={project.status}
             onChange={e => handleProjectStatusChange(e.target.value as ProjectStatus)}
-            className="h-8 bg-elevated border border-border-subtle rounded-[7px] px-2 text-xs text-text-secondary outline-none focus:border-accent"
+            className="field h-9 px-2 text-xs"
           >
             {Object.entries(projectStatusLabels).map(([value, label]) => (
               <option key={value} value={value}>{label}</option>
             ))}
           </select>
-          <button
-            onClick={handleCreateBin}
-            disabled={creatingBin || selectedBinToolIds.size === 0}
-            className="btn-primary px-3 py-2 text-xs flex items-center gap-1.5"
-          >
-            {creatingBin ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Package className="w-3.5 h-3.5" />}
-            Create bin{selectedBinToolIds.size > 0 ? ` (${selectedBinToolIds.size})` : ''}
-          </button>
-        </div>
-      </div>
+        </label>
+      </header>
 
       {error && <Alert variant="error">{error}</Alert>}
 
-      <section>
-        <SectionHeader
-          title="Bin defaults"
-          collapsed={collapsedSections.binDefaults}
-          onToggleCollapsed={() => setSectionCollapsed('binDefaults', !collapsedSections.binDefaults)}
-        >
-          <span className="text-[11px] text-text-muted">
-            {project.default_bin_config ? 'Project-specific defaults' : 'Using global defaults'}
-          </span>
-          {!collapsedSections.binDefaults && (
-            <>
-              {projectDefaultsStatus && (
-                <span className="text-[10px] text-text-muted">{projectDefaultsStatus}</span>
-              )}
-              <button
-                type="button"
-                onClick={handleClearProjectDefaults}
-                disabled={savingProjectDefaults}
-                className="btn-secondary px-2 py-1 text-[11px]"
-              >
-                Clear
-              </button>
-              <button
-                type="button"
-                onClick={handleSaveProjectDefaults}
-                disabled={savingProjectDefaults}
-                className="btn-primary px-2.5 py-1 text-[11px] inline-flex items-center gap-1"
-              >
-                {savingProjectDefaults && <Loader2 className="w-3 h-3 animate-spin" />}
-                Save defaults
-              </button>
-            </>
-          )}
-        </SectionHeader>
-        {!collapsedSections.binDefaults && (
-          <div className="glass rounded-[8px] px-3 py-3">
-            <div className="max-w-sm">
-              <BinConfigurator config={projectDefaultConfig} onChange={setProjectDefaultConfig} />
-            </div>
-          </div>
-        )}
-      </section>
-
       {healthIssues.length > 0 && (
-        <section className="glass rounded-[8px] px-3 py-2">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <div className={cn("flex items-center gap-2 text-xs", theme === 'dark' ? 'text-amber-300' : 'text-amber-600')}>
-                <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />
-                <span>{healthIssues.length} project health issue{healthIssues.length !== 1 ? 's' : ''}</span>
-              </div>
-              <div className="mt-1 space-y-0.5">
-                {healthIssues.slice(0, 3).map((issue, index) => (
-                  <p key={`${issue.code}-${issue.tool_id || issue.bin_id || index}`} className="text-[11px] text-text-muted truncate">
-                    {issue.message}
-                  </p>
-                ))}
-                {healthIssues.length > 3 && (
-                  <p className="text-[11px] text-text-muted">{healthIssues.length - 3} more issue{healthIssues.length - 3 !== 1 ? 's' : ''}</p>
-                )}
-              </div>
-            </div>
-            {healthIssues.some(issue => issue.repairable) && (
-              <button
-                onClick={handleRepairHealth}
-                disabled={saving}
-                className="btn-secondary px-3 py-1.5 text-xs flex-shrink-0"
-              >
-                Repair links
-              </button>
-            )}
+        <section className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-warning-line bg-warning-soft px-4 py-3">
+          <div className="min-w-0 flex-1">
+            <p className="flex items-center gap-2 text-sm font-semibold text-warning">
+              <AlertTriangle className="h-4 w-4 flex-shrink-0" />
+              {healthIssues.length} project health issue{healthIssues.length !== 1 ? 's' : ''}
+            </p>
+            <ul className="mt-1 space-y-0.5 text-xs text-text-primary">
+              {healthIssues.slice(0, 3).map((issue, index) => (
+                <li key={`${issue.code}-${issue.tool_id || issue.bin_id || index}`}>{issue.message}</li>
+              ))}
+              {healthIssues.length > 3 && (
+                <li>{healthIssues.length - 3} more issue{healthIssues.length - 3 !== 1 ? 's' : ''}</li>
+              )}
+            </ul>
           </div>
+          {healthIssues.some(issue => issue.repairable) && (
+            <button onClick={handleRepairHealth} disabled={saving} className="btn-secondary h-9 px-3 text-xs">
+              Repair links
+            </button>
+          )}
         </section>
       )}
 
@@ -554,218 +535,152 @@ export default function ProjectPage() {
           count={projectTools.length}
           collapsed={collapsedSections.projectTools}
           onToggleCollapsed={() => setSectionCollapsed('projectTools', !collapsedSections.projectTools)}
-        >
-          {!collapsedSections.projectTools && projectTools.length > 0 && (
-            <div className="flex items-center gap-2 flex-wrap justify-end">
-              <div className="relative">
-                <Search className="absolute left-2 top-1/2 -translate-y-1/2 w-3 h-3 text-text-muted" />
-                <input
-                  value={projectSearch}
-                  onChange={e => setProjectSearch(e.target.value)}
-                  placeholder="Find in project..."
-                  className="w-36 pl-6 pr-2 py-1 text-[11px] bg-elevated border border-border-subtle rounded-[7px] text-text-primary outline-none focus:border-accent"
-                />
-              </div>
-              {[
-                ['all', `All ${projectTools.length}`],
-                ['unplaced', `Unplaced ${project.unplaced_tool_ids.length}`],
-                ['placed', `Placed ${project.placed_tool_ids.length}`],
-              ].map(([key, label]) => (
+        />
+        {!collapsedSections.projectTools && (projectTools.length > 0 ? (
+          <>
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+              <SearchField label="Search project tools" value={projectSearch} onChange={setProjectSearch} className="w-full sm:w-52" />
+              {([
+                ['all', 'All', projectTools.length],
+                ['unplaced', 'Needs bin', project.unplaced_tool_ids.length],
+                ['placed', 'Placed', project.placed_tool_ids.length],
+              ] as const).map(([key, label, total]) => (
                 <button
                   key={key}
-                  onClick={() => setStatusFilter(key as ProjectToolFilter)}
-                  className={`glass-sm rounded-[7px] px-2 py-1 text-[11px] transition-colors cursor-pointer ${
-                    statusFilter === key
-                      ? 'bg-accent-muted text-accent'
-                      : 'text-text-secondary hover:bg-glass-hover'
-                  }`}
+                  onClick={() => setStatusFilter(key)}
+                  aria-pressed={statusFilter === key}
+                  className="chip"
                 >
                   {label}
+                  <span className="tabular-nums text-text-muted">{total}</span>
                 </button>
               ))}
-              <span className="text-[11px] text-text-muted">{selectedBinToolIds.size} selected for bin</span>
               <button
-                onClick={() => setSelectedBinToolIds(new Set(project.tool_ids))}
-                className="btn-secondary px-2 py-1 text-[11px]"
+                onClick={() => (filtered ? handleSelectVisible() : setSelectedBinToolIds(new Set(project.tool_ids)))}
+                disabled={filteredProjectTools.length === 0}
+                className="btn-secondary h-8 px-3 text-xs sm:ml-auto"
               >
-                Select all
-              </button>
-              {(filteredProjectTools.length !== projectTools.length || projectSearch.trim()) && (
-                <button
-                  onClick={handleSelectVisible}
-                  className="btn-secondary px-2 py-1 text-[11px]"
-                >
-                  Select visible ({actionableVisibleToolIds.length})
-                </button>
-              )}
-              <button
-                onClick={() => setSelectedBinToolIds(new Set())}
-                className="btn-secondary px-2 py-1 text-[11px]"
-              >
-                Select none
+                {filtered ? `Select these ${actionableVisibleToolIds.length}` : 'Select all'}
               </button>
             </div>
-          )}
-        </SectionHeader>
-        {!collapsedSections.projectTools && (
-          projectTools.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-              {filteredProjectTools.map(tool => {
-                const isSelectedForBin = selectedBinToolIds.has(tool.id)
-                const projectLabel = toolProjectLabel(tool.project_ids, projectNameById)
-                const binsForTool = toolBins.get(tool.id) || []
-                const metadataItems = [
-                  ...(projectLabel ? [{ key: 'project', label: projectLabel, title: projectLabel, className: 'text-text-secondary' }] : []),
-                  ...(binsForTool.length > 0
-                    ? binsForTool.slice(0, 2).map(bin => ({
-                      key: bin.id,
-                      label: binLabel(bin),
-                      title: binLabel(bin),
-                      className: 'text-text-secondary',
-                    }))
-                    : [{ key: 'needs-bin', label: 'Needs bin', title: 'Needs bin', className: theme === 'dark' ? 'text-amber-300' : 'text-amber-600' }]),
-                ]
-                return (
-                <div key={tool.id} className="glass rounded-[8px] px-3 py-2 min-h-[72px] flex items-start justify-between gap-2">
-                  <button
-                    onClick={() => toggleBinTool(tool.id)}
-                    className="mt-5 text-text-muted hover:text-accent transition-colors cursor-pointer flex-shrink-0"
-                    title={isSelectedForBin ? 'Exclude from next bin' : 'Include in next bin'}
-                  >
-                    {isSelectedForBin ? (
-                      <CheckSquare className="w-4 h-4 text-accent" />
-                    ) : (
-                      <Square className="w-4 h-4" />
-                    )}
-                  </button>
-                  <button
-                    onClick={() => router.push(projectScopedHref(project.id, `/tools/${tool.id}`))}
-                    className="min-w-0 flex-1 flex items-start gap-2 text-left cursor-pointer"
-                  >
-                    <ToolSummaryItem tool={tool} className="flex-1 items-start">
-                      <span className="mt-0.5 flex min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap">
-                        {metadataItems.map((item, index) => (
-                          <span key={item.key} className="min-w-0 contents">
-                            {index > 0 && <span className="text-[10px] text-text-muted flex-shrink-0">·</span>}
-                            <span className={`min-w-0 text-[10px] truncate ${item.className}`} title={item.title}>
-                              {item.label}
-                            </span>
+            {selectedBinToolIds.size === 0 && (
+              <p className="mb-3 text-xs text-text-secondary">Select the tools that share a bin, then create it.</p>
+            )}
+            {filteredProjectTools.length > 0 ? (
+              <ul className={TILE_GRID}>
+                {filteredProjectTools.map(tool => {
+                  const isSelectedForBin = selectedBinToolIds.has(tool.id)
+                  const binsForTool = toolBins.get(tool.id) || []
+                  const binNames = binsForTool.map(binLabel).join(', ')
+                  return (
+                    <li key={tool.id} className={`card flex items-center pr-1 ${isSelectedForBin ? '!border-accent bg-accent-muted' : ''}`}>
+                      <SelectMark
+                        selected={isSelectedForBin}
+                        onClick={() => toggleBinTool(tool.id)}
+                        label={`Include ${tool.name} in the next bin`}
+                      />
+                      <Link
+                        href={projectScopedHref(project.id, `/tools/${tool.id}`)}
+                        className="min-w-0 flex-1 rounded py-2"
+                      >
+                        <ToolSummaryItem tool={tool}>
+                          <span
+                            className={`mt-0.5 block truncate text-2xs ${binNames ? 'text-text-muted' : 'font-medium text-warning'}`}
+                            title={binNames || undefined}
+                          >
+                            {binNames ? `In ${binNames}` : 'Needs bin'}
                           </span>
-                        ))}
-                      </span>
-                    </ToolSummaryItem>
-                  </button>
-                  <button
-                    onClick={() => handleRemoveTool(tool.id)}
-                    data-delete-shortcut
-                    disabled={saving}
-                    className="btn-danger-icon flex-shrink-0"
-                    title="Remove from project"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-                )
-              })}
-              {filteredProjectTools.length === 0 && (
-                <div className="glass rounded-[8px] p-6 text-center sm:col-span-2 lg:col-span-3">
-                  <p className="text-xs text-text-muted">No tools match this filter.</p>
-                </div>
-              )}
-            </div>
-          ) : (
-            <div className="glass rounded-[8px] p-6 text-center">
-              <p className="text-xs text-text-muted">No tools assigned.</p>
-            </div>
-          )
-        )}
+                        </ToolSummaryItem>
+                      </Link>
+                      <button
+                        onClick={() => handleRemoveTool(tool.id)}
+                        data-delete-shortcut
+                        disabled={saving}
+                        className="btn-icon"
+                        title="Remove from project"
+                        aria-label={`Remove ${tool.name} from project`}
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            ) : (
+              <Empty>No tools match this filter.</Empty>
+            )}
+            {selectedBinToolIds.size > 0 && (
+              <SelectionBar count={selectedBinToolIds.size} onClear={() => setSelectedBinToolIds(new Set())}>
+                <button onClick={handleCreateBin} disabled={creatingBin} className="btn-primary h-10 px-4 text-sm">
+                  {creatingBin ? <Loader2 className="h-4 w-4 animate-spin" /> : <Package className="h-4 w-4" />}
+                  Create bin
+                </button>
+              </SelectionBar>
+            )}
+          </>
+        ) : (
+          <Empty>No tools in this project yet. Add some from your library below.</Empty>
+        ))}
       </section>
 
       <section>
-        <div className="flex h-[32px] items-center justify-between gap-3 mb-3">
-          <button
-            onClick={() => setAddToolsOpenPersisted(!addToolsOpen)}
-            className="flex items-center gap-1.5 text-[10px] font-semibold text-text-muted uppercase tracking-[1.5px] hover:text-text-secondary transition-colors cursor-pointer"
-          >
-            {addToolsOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-            Add tools
-            <span className="tracking-normal normal-case font-normal">({availableTools.length})</span>
-          </button>
+        <SectionHeader
+          title="Add tools"
+          count={availableTools.length}
+          collapsed={!addToolsOpen}
+          onToggleCollapsed={() => setAddToolsOpenPersisted(!addToolsOpen)}
+        >
           {addToolsOpen && (
-            <div className="flex items-center gap-2 flex-wrap justify-end">
-              <div className="relative">
-                <Search className="absolute left-2 top-1/2 -translate-y-1/2 w-3 h-3 text-text-muted" />
-                <input
-                  value={search}
-                  onChange={e => setSearch(e.target.value)}
-                  placeholder="Filter tools..."
-                  className="w-40 pl-6 pr-2 py-1 text-[11px] bg-elevated border border-border-subtle rounded-[7px] text-text-primary outline-none focus:border-accent"
-                />
-              </div>
+            <>
+              <SearchField label="Search library tools" value={search} onChange={setSearch} />
               <button
                 onClick={() => setSelected(new Set(availableTools.map(tool => tool.id)))}
                 disabled={availableTools.length === 0}
-                className="btn-secondary px-2 py-1 text-[11px]"
+                className="btn-secondary h-9 px-3 text-xs"
               >
                 Select all
               </button>
-              <button
-                onClick={() => setSelected(new Set())}
-                disabled={selected.size === 0}
-                className="btn-secondary px-2 py-1 text-[11px]"
-              >
-                Select none
-              </button>
-              <button
-                onClick={handleAddSelected}
-                disabled={saving || selected.size === 0}
-                className="btn-secondary px-3 py-1.5 text-xs flex items-center gap-1.5"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                Add {selected.size || ''}
-              </button>
-            </div>
+            </>
           )}
-        </div>
-        {addToolsOpen && (
+        </SectionHeader>
+        {addToolsOpen && (availableTools.length > 0 ? (
           <>
-            {availableTools.length > 0 ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                {availableTools.map(tool => {
-                  const isSelected = selected.has(tool.id)
-                  const projectLabel = toolProjectLabel(tool.project_ids, projectNameById)
-                  return (
+            <ul className={TILE_GRID}>
+              {availableTools.map(tool => {
+                const isSelected = selected.has(tool.id)
+                const projectLabel = toolProjectLabel(tool.project_ids, projectNameById)
+                return (
+                  <li key={tool.id}>
                     <button
-                      key={tool.id}
                       onClick={() => toggleSelected(tool.id)}
-                      className="glass rounded-[8px] px-3 py-2 h-[72px] flex items-center gap-2 text-left hover:bg-glass-hover transition-colors cursor-pointer"
+                      aria-pressed={isSelected}
+                      className={`card flex w-full cursor-pointer items-center py-2 pr-3 text-left ${isSelected ? '!border-accent bg-accent-muted' : ''}`}
                     >
-                      {isSelected ? (
-                        <CheckSquare className="w-4 h-4 text-accent flex-shrink-0" />
-                      ) : (
-                        <Square className="w-4 h-4 text-text-muted flex-shrink-0" />
-                      )}
+                      <span className="flex w-11 flex-shrink-0 justify-center"><CheckIcon selected={isSelected} /></span>
                       <ToolSummaryItem tool={tool} className="flex-1">
                         {projectLabel && (
-                          <span
-                            className="mt-0.5 block max-w-[160px] text-[10px] text-text-secondary truncate"
-                            title={projectLabel}
-                          >
+                          <span className="mt-0.5 block truncate text-2xs text-text-muted" title={projectLabel}>
                             {projectLabel}
                           </span>
                         )}
                       </ToolSummaryItem>
                     </button>
-                  )
-                })}
-              </div>
-            ) : (
-              <div className="glass rounded-[8px] p-6 text-center">
-                <p className="text-xs text-text-muted">No available tools.</p>
-              </div>
+                  </li>
+                )
+              })}
+            </ul>
+            {selected.size > 0 && (
+              <SelectionBar count={selected.size} onClear={() => setSelected(new Set())}>
+                <button onClick={handleAddSelected} disabled={saving} className="btn-primary h-10 px-4 text-sm">
+                  <Plus className="h-4 w-4" />
+                  Add to project
+                </button>
+              </SelectionBar>
             )}
           </>
-        )}
+        ) : (
+          <Empty>{search.trim() ? 'No tools match this search.' : 'Every tool in your library is in this project.'}</Empty>
+        ))}
       </section>
 
       <section>
@@ -775,18 +690,21 @@ export default function ProjectPage() {
           collapsed={collapsedSections.linkedBins}
           onToggleCollapsed={() => setSectionCollapsed('linkedBins', !collapsedSections.linkedBins)}
         >
-          <button
-            onClick={() => setAddBinsOpen(prev => !prev)}
-            className="btn-secondary px-2 py-1 text-[11px] inline-flex items-center gap-1"
-          >
-            <Plus className="w-3 h-3" />
-            Add existing bin
-          </button>
+          {!collapsedSections.linkedBins && (
+            <button
+              onClick={() => setAddBinsOpen(prev => !prev)}
+              aria-expanded={addBinsOpen}
+              className="btn-secondary h-9 px-3 text-xs"
+            >
+              <Plus className="h-4 w-4" />
+              Add existing bin
+            </button>
+          )}
         </SectionHeader>
         {!collapsedSections.linkedBins && addBinsOpen && (
-          <div className="glass rounded-[8px] px-3 py-2 mb-3 space-y-2">
-            <div className="flex items-center gap-3 flex-wrap">
-              <label className="flex items-center gap-1.5 text-[11px] text-text-secondary">
+          <div className="mb-4 space-y-3 rounded-lg bg-elevated p-4">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+              <label className="flex min-h-8 items-center gap-2 text-xs">
                 <input
                   type="checkbox"
                   checked={importExistingBinTools}
@@ -794,7 +712,7 @@ export default function ProjectPage() {
                 />
                 Import bin tools
               </label>
-              <label className="flex items-center gap-1.5 text-[11px] text-text-secondary">
+              <label className="flex min-h-8 items-center gap-2 text-xs">
                 <input
                   type="checkbox"
                   checked={allowReassignBins}
@@ -805,13 +723,13 @@ export default function ProjectPage() {
               <button
                 onClick={handleAddExistingBins}
                 disabled={saving || selectedExistingBinIds.size === 0}
-                className="btn-primary px-3 py-1.5 text-xs"
+                className="btn-primary h-9 px-4 text-xs sm:ml-auto"
               >
-                Add {selectedExistingBinIds.size || ''}
+                Add{selectedExistingBinIds.size > 0 ? ` ${selectedExistingBinIds.size}` : ' selected'}
               </button>
             </div>
             {existingBinOptions.length > 0 ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              <div className={TILE_GRID}>
                 {existingBinOptions.map(bin => {
                   const selectedExisting = selectedExistingBinIds.has(bin.id)
                   return (
@@ -823,127 +741,112 @@ export default function ProjectPage() {
                         else next.add(bin.id)
                         return next
                       })}
-                      className="glass-sm rounded-[7px] px-2 py-1.5 text-left flex items-center gap-2 hover:bg-glass-hover transition-colors"
+                      aria-pressed={selectedExisting}
+                      className="flex cursor-pointer items-center gap-3 rounded border border-border-subtle bg-surface px-3 py-2 text-left transition-colors hover:bg-hover"
                     >
-                      {selectedExisting ? <CheckSquare className="w-3.5 h-3.5 text-accent" /> : <Square className="w-3.5 h-3.5 text-text-muted" />}
+                      <CheckIcon selected={selectedExisting} />
                       <span className="min-w-0 flex-1">
-                        <span className="block text-[11px] text-text-primary truncate">{binLabel(bin)}</span>
-                        <span className="block text-[10px] text-text-muted">{bin.grid_x}x{bin.grid_y} · {bin.tool_count} tool{bin.tool_count !== 1 ? 's' : ''}</span>
+                        <span className="block truncate text-xs font-medium">{binLabel(bin)}</span>
+                        <span className="block text-2xs text-text-secondary">{binSizeLabel(bin)}</span>
                       </span>
                     </button>
                   )
                 })}
               </div>
             ) : (
-              <p className="text-[11px] text-text-muted">No available bins to add.</p>
+              <p className="text-xs text-text-secondary">No available bins to add.</p>
             )}
           </div>
         )}
-        {!collapsedSections.linkedBins && (
-          projectBins.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-              {projectBins.map(bin => {
-                const isExpanded = expandedBinIds.has(bin.id)
-                const binTools = getUniqueBinTools(bin, toolById)
-                const outsideTools = binTools.filter(tool => !projectToolIds.has(tool.id))
-                const projectToolsInBin = binTools.filter(tool => projectToolIds.has(tool.id))
-                const stillNeedsTools = projectTools.filter(tool => unplacedToolIds.has(tool.id))
-                return (
-                <div
-                  key={bin.id}
-                  className="glass rounded-[8px] px-3 py-2"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <button
-                      onClick={() => toggleExpandedBin(bin.id)}
-                      className="p-1 text-text-muted hover:text-accent rounded-[7px] transition-colors cursor-pointer flex-shrink-0"
-                      title={isExpanded ? 'Hide tools' : 'Show tools'}
+        {!collapsedSections.linkedBins && (projectBins.length > 0 ? (
+          <ul className={`${TILE_GRID} items-start`}>
+            {projectBins.map(bin => {
+              const isExpanded = expandedBinIds.has(bin.id)
+              const binTools = getUniqueBinTools(bin, toolById)
+              const outsideTools = binTools.filter(tool => !projectToolIds.has(tool.id))
+              const projectToolsInBin = binTools.filter(tool => projectToolIds.has(tool.id))
+              return (
+                <li key={bin.id} className="card">
+                  <div className="flex items-center gap-3 p-2 pr-1">
+                    <Link
+                      href={projectScopedHref(project.id, `/bins/${bin.id}`)}
+                      className="flex min-w-0 flex-1 items-center gap-3 rounded"
                     >
-                      {isExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-                    </button>
-                    <button
-                      onClick={() => router.push(projectScopedHref(project.id, `/bins/${bin.id}`))}
-                      className="min-w-0 flex-1 text-left cursor-pointer"
-                    >
-                      <span className="min-w-0">
-                        <span className="block text-xs text-text-primary truncate">{binLabel(bin)}</span>
-                        <span className="block text-[10px] text-text-muted">{bin.grid_x}x{bin.grid_y} · {bin.tool_count} tool{bin.tool_count !== 1 ? 's' : ''}</span>
+                      <span className="h-14 w-14 flex-shrink-0">
+                        <BinFoam gridX={bin.grid_x} gridY={bin.grid_y} tools={bin.preview_tools} />
                       </span>
-                    </button>
-                    <div className="flex items-center gap-1 flex-shrink-0">
-                      {outsideTools.length > 0 && (
-                        <AlertTriangle className={cn("w-4 h-4", theme === 'dark' ? 'text-amber-300' : 'text-amber-600')} />
-                      )}
-                      <Package className="w-4 h-4 text-text-muted" />
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-semibold" title={binLabel(bin)}>{binLabel(bin)}</span>
+                        <span className="block text-2xs text-text-secondary">{binSizeLabel(bin)}</span>
+                        {outsideTools.length > 0 && (
+                          <span className="block text-2xs font-medium text-warning">{outsideTools.length} from outside this project</span>
+                        )}
+                      </span>
+                    </Link>
+                    <span className="flex flex-shrink-0">
                       <button
                         onClick={() => handleDetachBin(bin.id)}
                         disabled={saving}
-                        className="p-1 text-text-muted hover:text-accent hover:bg-accent-muted rounded-[7px] transition-colors cursor-pointer"
+                        className="btn-icon"
                         title="Detach bin"
+                        aria-label={`Detach ${binLabel(bin)}`}
                       >
-                        <Unlink className="w-3.5 h-3.5" />
+                        <Unlink className="h-4 w-4" />
                       </button>
                       <button
                         onClick={() => requestBinDelete(bin.id)}
                         data-delete-shortcut
                         disabled={saving}
-                        className="btn-danger-icon"
+                        className="btn-icon hover:!bg-danger-soft hover:!text-danger"
                         title="Delete bin"
+                        aria-label={`Delete ${binLabel(bin)}`}
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 className="h-4 w-4" />
                       </button>
-                    </div>
+                      <button
+                        onClick={() => toggleExpandedBin(bin.id)}
+                        aria-expanded={isExpanded}
+                        className="btn-icon"
+                        title={isExpanded ? 'Hide tools' : 'Show tools'}
+                        aria-label={`${isExpanded ? 'Hide' : 'Show'} the tools in ${binLabel(bin)}`}
+                      >
+                        <ChevronDown className={`h-4 w-4 transition-transform duration-150 ${isExpanded ? 'rotate-180' : ''}`} />
+                      </button>
+                    </span>
                   </div>
                   {isExpanded && (
-                    <div className="mt-2 space-y-1 border-t border-border-subtle pt-2">
-                      {outsideTools.length > 0 && (
-                        <div className="glass-sm rounded-[7px] border border-border-subtle px-2 py-1">
-                          <p className={cn("text-[10px]", theme === 'dark' ? 'text-amber-300' : 'text-amber-600')}>{outsideTools.length} outside-project tool{outsideTools.length !== 1 ? 's' : ''} in this bin</p>
-                        </div>
-                      )}
-                      <p className="text-[10px] text-text-muted px-1">In this bin</p>
-                      {projectToolsInBin.length > 0 ? (
-                        projectToolsInBin.map(tool => (
-                          <ToolSummaryButton
-                            key={tool.id}
-                            tool={tool}
-                            onClick={() => router.push(projectScopedHref(project.id, `/tools/${tool.id}`))}
-                            size="sm"
-                          />
-                        ))
-                      ) : (
-                        <p className="text-[10px] text-text-muted px-1">No tools in this bin.</p>
+                    <div className="space-y-1 border-t border-border p-2">
+                      {projectToolsInBin.map(tool => (
+                        <ToolSummaryButton
+                          key={tool.id}
+                          tool={tool}
+                          onClick={() => router.push(projectScopedHref(project.id, `/tools/${tool.id}`))}
+                        />
+                      ))}
+                      {projectToolsInBin.length === 0 && (
+                        <p className="px-1 text-2xs text-text-secondary">No project tools in this bin.</p>
                       )}
                       {outsideTools.length > 0 && (
                         <>
-                          <p className="text-[10px] text-text-muted px-1 pt-1">Outside project</p>
+                          <p className="px-1 pt-2 text-2xs font-medium text-warning">Outside project</p>
                           {outsideTools.map(tool => (
                             <ToolSummaryButton
                               key={tool.id}
                               tool={tool}
                               onClick={() => router.push(projectScopedHref(project.id, `/tools/${tool.id}`))}
-                              size="xs"
                             />
                           ))}
                         </>
                       )}
-                      {stillNeedsTools.length > 0 && (
-                        <p className="text-[10px] text-text-muted px-1 pt-1">
-                          {stillNeedsTools.length} project tool{stillNeedsTools.length !== 1 ? 's' : ''} still need bin
-                        </p>
-                      )}
                     </div>
                   )}
-                </div>
-                )
-              })}
-            </div>
-          ) : (
-            <div className="glass rounded-[8px] p-6 text-center">
-              <p className="text-xs text-text-muted">No linked bins yet.</p>
-            </div>
-          )
-        )}
+                </li>
+              )
+            })}
+          </ul>
+        ) : (
+          <Empty>No bins yet. Select project tools above to create one.</Empty>
+        ))}
       </section>
 
       <section>
@@ -953,56 +856,80 @@ export default function ProjectPage() {
           collapsed={collapsedSections.sketches}
           onToggleCollapsed={() => setSectionCollapsed('sketches', !collapsedSections.sketches)}
         >
-          <button
-            onClick={handleCreateSketch}
-            disabled={creatingSketch}
-            className="btn-secondary px-2 py-1 text-[11px] inline-flex items-center gap-1"
-          >
-            {creatingSketch ? <Loader2 className="w-3 h-3 animate-spin" /> : <Plus className="w-3 h-3" />}
-            New plan
-          </button>
+          {!collapsedSections.sketches && (
+            <button onClick={handleCreateSketch} disabled={creatingSketch} className="btn-secondary h-9 px-3 text-xs">
+              {creatingSketch ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+              New plan
+            </button>
+          )}
         </SectionHeader>
-        {!collapsedSections.sketches && (
-          project.sketches.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-              {project.sketches.map(sketch => {
-                const placedBinIds = new Set(sketch.bin_layout.map(placement => placement.bin_id))
-                const sized = sketch.target_grid_x !== null && sketch.target_grid_y !== null
-                return (
-                  <div key={sketch.id} className="glass rounded-[8px] px-3 py-2 flex items-center gap-2">
-                    <button
-                      onClick={() => router.push(`/projects/${project.id}/sketch/${sketch.id}`)}
-                      className="min-w-0 flex-1 text-left cursor-pointer"
-                    >
-                      <span className="block text-xs text-text-primary truncate">{sketch.name}</span>
-                      <span className="block text-[10px] text-text-muted">
-                        {sized ? `${sketch.target_grid_x}x${sketch.target_grid_y} units` : 'No drawer size'}
-                        {' · '}
-                        {sketch.bin_layout.length} placement{sketch.bin_layout.length !== 1 ? 's' : ''}
-                        {placedBinIds.size > 0 ? ` · ${placedBinIds.size} of ${projectBins.length} bins` : ''}
-                      </span>
-                    </button>
-                    <LayoutGrid className="w-4 h-4 text-text-muted flex-shrink-0" />
-                    <button
-                      onClick={() => requestSketchDelete(sketch.id)}
-                      data-delete-shortcut
-                      disabled={saving}
-                      className="btn-danger-icon flex-shrink-0"
-                      title="Delete drawer plan"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                )
-              })}
+        {!collapsedSections.sketches && (project.sketches.length > 0 ? (
+          <ul className={TILE_GRID}>
+            {project.sketches.map(sketch => {
+              const placedBinIds = new Set(sketch.bin_layout.map(placement => placement.bin_id))
+              const sized = sketch.target_grid_x !== null && sketch.target_grid_y !== null
+              return (
+                <li key={sketch.id} className="card flex items-center gap-3 p-3 pr-1">
+                  <LayoutGrid className="h-5 w-5 flex-shrink-0 text-text-muted" />
+                  <Link href={`/projects/${project.id}/sketch/${sketch.id}`} className="min-w-0 flex-1 rounded">
+                    <span className="block truncate text-sm font-semibold">{sketch.name}</span>
+                    <span className="block text-2xs text-text-secondary">
+                      {sized ? `${sketch.target_grid_x} × ${sketch.target_grid_y} units` : 'No drawer size'}
+                      {`, ${placedBinIds.size} of ${projectBins.length} bins placed`}
+                    </span>
+                  </Link>
+                  <button
+                    onClick={() => requestSketchDelete(sketch.id)}
+                    data-delete-shortcut
+                    disabled={saving}
+                    className="btn-icon hover:!bg-danger-soft hover:!text-danger"
+                    title="Delete drawer plan"
+                    aria-label={`Delete ${sketch.name}`}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        ) : (
+          <Empty>No drawer plans yet. Create one to arrange this project&apos;s bins in a drawer.</Empty>
+        ))}
+      </section>
+
+      <section>
+        <SectionHeader
+          title="Bin defaults"
+          collapsed={collapsedSections.binDefaults}
+          onToggleCollapsed={() => setSectionCollapsed('binDefaults', !collapsedSections.binDefaults)}
+        >
+          <span className="text-xs text-text-secondary">
+            {projectDefaultsStatus || (project.default_bin_config ? 'Project-specific defaults' : 'Using global defaults')}
+          </span>
+        </SectionHeader>
+        {!collapsedSections.binDefaults && (
+          <div className="max-w-md">
+            <BinConfigurator config={projectDefaultConfig} onChange={setProjectDefaultConfig} />
+            <div className="mt-4 flex gap-2">
+              <button
+                type="button"
+                onClick={handleSaveProjectDefaults}
+                disabled={savingProjectDefaults}
+                className="btn-primary h-10 px-4 text-sm"
+              >
+                {savingProjectDefaults && <Loader2 className="h-4 w-4 animate-spin" />}
+                Save defaults
+              </button>
+              <button
+                type="button"
+                onClick={handleClearProjectDefaults}
+                disabled={savingProjectDefaults}
+                className="btn-secondary h-10 px-4 text-sm"
+              >
+                Use global defaults
+              </button>
             </div>
-          ) : (
-            <div className="glass rounded-[8px] p-6 text-center">
-              <p className="text-xs text-text-muted">
-                No drawer plans yet. Create one to arrange this project&apos;s bins in a drawer.
-              </p>
-            </div>
-          )
+          </div>
         )}
       </section>
 

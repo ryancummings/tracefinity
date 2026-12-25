@@ -29,14 +29,14 @@ export class ErrorBoundary extends Component<Props, State> {
       }
 
       return (
-        <div className="p-4 bg-red-900/20 border border-red-800 rounded-lg">
-          <h2 className="text-red-200 font-medium mb-2">Something went wrong</h2>
-          <p className="text-red-400 text-sm">
+        <div className="p-4 bg-danger-soft border border-danger-line rounded-lg">
+          <h2 className="text-danger font-medium mb-2">Something went wrong</h2>
+          <p className="text-danger text-sm">
             {this.state.error?.message || 'An unexpected error occurred'}
           </p>
           <button
             onClick={() => this.setState({ hasError: false, error: null })}
-            className="mt-3 px-3 py-1 text-sm bg-red-800 text-red-200 rounded hover:bg-red-700"
+            className="mt-3 px-3 py-1 text-sm bg-danger-solid text-danger rounded hover:bg-danger-solid-hover"
           >
             Try again
           </button>

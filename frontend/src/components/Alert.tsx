@@ -2,7 +2,6 @@
 
 import { AlertTriangle, Info, CheckCircle, XCircle } from 'lucide-react'
 import { ReactNode } from 'react'
-import { useTheme } from '@/hooks/useTheme'
 
 interface Props {
   variant?: 'error' | 'warning' | 'info' | 'success'
@@ -10,70 +9,20 @@ interface Props {
   className?: string
 }
 
-const variantsDark = {
-  error: {
-    container: 'bg-red-900/15 border-red-800/40',
-    icon: 'text-red-400',
-    text: 'text-red-200',
-    Icon: XCircle,
-  },
-  warning: {
-    container: 'bg-amber-900/15 border-amber-800/40',
-    icon: 'text-amber-400',
-    text: 'text-amber-200',
-    Icon: AlertTriangle,
-  },
-  info: {
-    container: 'bg-blue-900/15 border-blue-800/40',
-    icon: 'text-blue-400',
-    text: 'text-blue-200',
-    Icon: Info,
-  },
-  success: {
-    container: 'bg-green-900/15 border-green-800/40',
-    icon: 'text-green-400',
-    text: 'text-green-200',
-    Icon: CheckCircle,
-  },
-}
-
-const variantsLight = {
-  error: {
-    container: 'bg-red-500/15 border-red-400/40',
-    icon: 'text-red-600',
-    text: 'text-red-600',
-    Icon: XCircle,
-  },
-  warning: {
-    container: 'bg-amber-500/15 border-amber-400/40',
-    icon: 'text-amber-600',
-    text: 'text-amber-600',
-    Icon: AlertTriangle,
-  },
-  info: {
-    container: 'bg-blue-500/15 border-blue-400/40',
-    icon: 'text-blue-600',
-    text: 'text-blue-600',
-    Icon: Info,
-  },
-  success: {
-    container: 'bg-green-500/15 border-green-400/40',
-    icon: 'text-green-600',
-    text: 'text-green-600',
-    Icon: CheckCircle,
-  },
+const variants = {
+  error: { container: 'bg-danger-soft border-danger-line', icon: 'text-danger', Icon: XCircle },
+  warning: { container: 'bg-warning-soft border-warning-line', icon: 'text-warning', Icon: AlertTriangle },
+  info: { container: 'bg-info-soft border-info-line', icon: 'text-info', Icon: Info },
+  success: { container: 'bg-success-soft border-success-line', icon: 'text-success', Icon: CheckCircle },
 }
 
 export function Alert({ variant = 'info', children, className = '' }: Props) {
-  const { theme } = useTheme()
-  const variants = theme === 'dark' ? variantsDark : variantsLight
-  const v = variants[variant]
-  const Icon = v.Icon
+  const { container, icon, Icon } = variants[variant]
 
   return (
-    <div className={`flex items-center justify-start gap-2.5 p-3 border rounded-[10px] backdrop-blur-sm ${v.container} ${className}`}>
-      <Icon className={`w-4 h-4 flex-shrink-0 mt-0.5 ${v.icon}`} />
-      <div className={`text-xs ${v.text}`}>{children}</div>
+    <div className={`flex items-start gap-2.5 rounded-lg border p-3 ${container} ${className}`}>
+      <Icon className={`mt-0.5 h-4 w-4 flex-shrink-0 ${icon}`} />
+      <div className="text-xs text-text-primary">{children}</div>
     </div>
   )
 }

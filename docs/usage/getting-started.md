@@ -46,9 +46,9 @@ In-progress traces are saved automatically. If you close the browser or navigate
 
 Click the gear icon in the top bar to open settings. Currently this lets you set your default printer bed size (150-500mm). Bins wider than this threshold are automatically split into printable pieces on export.
 
-## Collapsible sections
+## Finding your way around the library
 
-The home page sections (Projects, Tools, Bins) can be collapsed and expanded by clicking the section header. Collapse state is remembered between sessions.
+The home page lists projects first, then your library. Switch the library between **Tools** and **Bins** with its tabs, and search, sort or filter the list below them. Click the Projects heading to fold that section away; the choice is remembered between sessions.
 
 ## Dark and light mode
 

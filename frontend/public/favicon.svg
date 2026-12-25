@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect x="56" y="56" width="400" height="400" rx="64" stroke="#3b9ece" stroke-width="22" fill="#0c0e12"/>
+  <rect x="56" y="56" width="400" height="400" rx="64" stroke="#35d399" stroke-width="22" fill="#2b3230"/>
 
   <!-- polygon edges -->
   <g stroke="#e8eaed" stroke-width="10" stroke-linecap="round" opacity="0.55">
@@ -17,9 +17,9 @@
   </g>
 
   <!-- vertex nodes -->
-  <circle cx="170" cy="180" r="16" fill="#3b9ece"/>
+  <circle cx="170" cy="180" r="16" fill="#35d399"/>
   <circle cx="300" cy="160" r="14" fill="#e8eaed"/>
   <circle cx="350" cy="280" r="14" fill="#e8eaed"/>
   <circle cx="260" cy="340" r="14" fill="#e8eaed"/>
-  <circle cx="160" cy="300" r="16" fill="#3b9ece"/>
+  <circle cx="160" cy="300" r="16" fill="#35d399"/>
 </svg>

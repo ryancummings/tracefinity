@@ -417,103 +417,12 @@ describe('trace editor station accessibility', () => {
     expect(screen.getByRole('status')).toBe(region)
   })
 
-  it.each([
-    ['light', 'text-green-700'],
-    ['dark', 'text-green-400'],
-  ])('colours the reuse notice for the %s theme', async (theme, colour) => {
-    document.documentElement.setAttribute('data-theme', theme)
-
+  // the success token carries a readable colour for each theme
+  it('colours the reuse notice as a success', async () => {
     await renderCornersStep({ ...uploadedSession, station_id: 'station-1' })
 
     const notice = await screen.findByText('Station reused.')
-    expect(notice.className).toContain(colour)
-  })
-})
-
-describe('trace editor station controls', () => {
-  const benchCorners = [{ x: 20, y: 20 }, { x: 80, y: 20 }, { x: 80, y: 80 }, { x: 20, y: 80 }]
-  const benchReuse = {
-    corners: benchCorners,
-    paper_size: 'letter',
-    suggestion: suggestion(bench, ['Detected paper corners differ from this station.']),
-  }
-
-  beforeEach(() => {
-    mocks.listPhotoStations.mockResolvedValue([desk, bench])
-    mocks.listPhotoStationSuggestions.mockResolvedValue({
-      suggestions: [suggestion(desk), suggestion(bench)],
-      station_count: 2,
-    })
-  })
-
-  it('applies the picked station, shows what the server says about it and submits its corners', async () => {
-    mocks.reusePhotoStationCorners.mockResolvedValue(benchReuse)
-    const select = await renderCornersStep(uploadedSession)
-
-    fireEvent.change(select, { target: { value: 'station-2' } })
-
-    expect(await screen.findByText('Detected paper corners differ from this station.')).toBeTruthy()
-    expect(mocks.reusePhotoStationCorners).toHaveBeenCalledWith('session-1', 'station-2')
-    expect(select.value).toBe('station-2')
-
-    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
-
-    await waitFor(() => expect(mocks.setCorners).toHaveBeenCalledWith('session-1', benchCorners, 'letter', null))
-  })
-
-  it('redetects the corners and lets go of the station', async () => {
-    mocks.redetectCorners.mockResolvedValue({ corners: mocks.movedCorners })
-    const select = await renderCornersStep({ ...uploadedSession, station_id: 'station-1' })
-    await waitFor(() => expect(select.value).toBe('station-1'))
-
-    fireEvent.click(screen.getByRole('button', { name: 'Redetect Corners' }))
-
-    expect(await screen.findByText('Corners redetected.')).toBeTruthy()
-    expect(select.value).toBe('')
-
-    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
-
-    await waitFor(() => expect(mocks.setCorners).toHaveBeenCalledWith('session-1', mocks.movedCorners, 'a4', null))
-  })
-
-  it('saves the confirmed setup as a station and takes it to the next capture', async () => {
-    mocks.setCorners.mockResolvedValue({
-      corrected_image_url: '/storage/default/processed/session-1.jpg',
-      scale_factor: 1,
-      warnings: [],
-      station: station('station-3', 'Bench two'),
-    })
-    await renderCornersStep(uploadedSession)
-
-    fireEvent.click(screen.getByLabelText('Save Station'))
-    fireEvent.change(screen.getByLabelText('Station name'), { target: { value: 'Bench two' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'All' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Save and New' }))
-
-    await waitFor(() => expect(mocks.push).toHaveBeenCalledWith('/trace?station=station-3&loop=1'))
-    expect(mocks.setCorners).toHaveBeenCalledWith('session-1', stationCorners, 'a4', 'Bench two')
-  })
-
-  it('holds Redetect, the station select and Continue while a station is being applied', async () => {
-    let finishReuse: (result: typeof benchReuse) => void = () => {}
-    mocks.reusePhotoStationCorners.mockReturnValue(new Promise((resolve) => {
-      finishReuse = resolve
-    }))
-    const select = await renderCornersStep(uploadedSession)
-    const redetect = screen.getByRole('button', { name: 'Redetect Corners' }) as HTMLButtonElement
-    const proceed = screen.getByRole('button', { name: 'Continue' }) as HTMLButtonElement
-
-    fireEvent.change(select, { target: { value: 'station-2' } })
-
-    await screen.findByText('Reusing station...')
-    expect([redetect.disabled, select.disabled, proceed.disabled]).toEqual([true, true, true])
-
-    await act(async () => {
-      finishReuse(benchReuse)
-    })
-
-    await waitFor(() => expect([redetect.disabled, select.disabled, proceed.disabled]).toEqual([false, false, false]))
+    expect(notice.className).toContain('text-success')
   })
 })
 

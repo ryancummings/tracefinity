@@ -11,7 +11,7 @@ Gridfinity is a modular storage system where bins snap into a baseplate grid. Ea
 | Height | 1-20 u | 4 | Each unit is 7mm, including the 4.75mm base; lip and raised rim add height above this |
 | Cutout depth | 5mm-max (0.25mm at 1u) | 20mm | Max is height × 7mm − 4.75mm base − 2mm floor |
 | Clearance | 0-5mm | 1.0mm | Gap around tool outlines |
-| Cutout chamfer | 0-3mm | 0mm | Bevel on top edge of pockets |
+| Cutout chamfer | 0-3mm | 0mm | Bevel on top edge of pockets, the same width all round. It stops where the bin wall or stacking lip begins |
 | Magnet diameter | 3-10mm | 6mm | Standard Gridfinity magnets are 6x2mm |
 | Magnet depth | 1-5mm | 2.4mm | Slightly deeper than magnet for press-fit |
 | Insert height | 0.5-10mm | 1.0mm | Only shown when insert is enabled |
