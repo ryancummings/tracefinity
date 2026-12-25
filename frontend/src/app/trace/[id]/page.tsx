@@ -315,6 +315,8 @@ export default function TracePage() {
   const [paperSize, setPaperSize] = useState<PaperSize>('a4')
   const [correctedImageUrl, setCorrectedImageUrl] = useState<string>('')
   const [polygons, setPolygons] = useState<Polygon[]>([])
+  // counts whole-photo results; keys the editor so its undo history starts at each one
+  const [outlineSet, setOutlineSet] = useState(0)
   const [photoWarnings, setPhotoWarnings] = useState<PhotoWarning[]>([])
   const [warningsDismissed, setWarningsDismissed] = useState(false)
 
@@ -510,6 +512,7 @@ export default function TracePage() {
             tid,
           )
           setPolygons(traceResult.polygons)
+          setOutlineSet(n => n + 1)
           if (traceResult.mask_url) {
             setMaskUrl(traceResult.mask_url)
             setMaskVersion(v => v + 1)
@@ -562,6 +565,7 @@ export default function TracePage() {
         tid || undefined,
       )
       setPolygons(result.polygons)
+      setOutlineSet(n => n + 1)
       if (result.mask_url) {
         setMaskUrl(result.mask_url)
         setMaskVersion((v) => v + 1)
@@ -587,6 +591,7 @@ export default function TracePage() {
     try {
       const result = await traceFromMask(sessionId, file)
       setPolygons(result.polygons)
+      setOutlineSet(n => n + 1)
       if (result.mask_url) {
         setMaskUrl(result.mask_url)
         setMaskVersion((v) => v + 1)
@@ -635,10 +640,14 @@ export default function TracePage() {
   }, [markPolygonsDirty])
 
   const handleSplit = useCallback(
-    (polygon: Polygon, cut: Point[], labelStart: number) => splitPolygon(sessionId, polygon, cut, labelStart),
-    [sessionId],
+    (polygon: Polygon, cut: Point[], labelStart: number) =>
+      traceGeneration.guard(() => splitPolygon(sessionId, polygon, cut, labelStart)),
+    [sessionId, traceGeneration],
   )
-  const handleMerge = useCallback((selected: Polygon[]) => mergePolygons(sessionId, selected), [sessionId])
+  const handleMerge = useCallback(
+    (selected: Polygon[]) => traceGeneration.guard(() => mergePolygons(sessionId, selected)),
+    [sessionId, traceGeneration],
+  )
   const handleTraceRegion = useCallback(
     (rect: { x: number; y: number; width: number; height: number }, labelStart: number) =>
       traceGeneration.guard(() => traceRegion(sessionId, rect, labelStart, selectedTracer ?? undefined)),
@@ -1235,7 +1244,7 @@ export default function TracePage() {
 
         {(step === 'trace' || step === 'edit') && correctedImageUrl && (
           <PolygonEditor
-            key={`${correctedImageUrl}-${imageVersion}`}
+            key={`${correctedImageUrl}-${imageVersion}-${outlineSet}`}
             imageUrl={`${getImageUrl(correctedImageUrl)}?v=${imageVersion}`}
             polygons={polygons}
             onPolygonsChange={handlePolygonsChange}

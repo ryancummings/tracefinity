@@ -8,11 +8,11 @@ Two models run simultaneously: a tracer for tool outlines and U2-Net Portable fo
 |-|-|-|
 | IS-Net (default) | ~0.5GB | ~2GB |
 | InSPyReNet | ~4GB | ~6GB |
-| BiRefNet Lite | ~12.5GB | ~13GB |
+| BiRefNet Lite | ~6.5GB | ~7GB |
 | Gemini API | none (remote) | ~2GB |
 | Replicate / fal | none (remote) | ~2GB |
 
-The figures for local tracers are peaks measured in Linux containers (linux/arm64) with U2-Net and that one tracer loaded. BiRefNet Lite grows over its first two traces and then holds steady, with 4 CPUs or 14.
+The figures for local tracers are backend peaks with U2-Net and that one tracer loaded. IS-Net and InSPyReNet were measured in Linux containers (linux/arm64), BiRefNet Lite on linux/amd64 over 12 traces in a row. BiRefNet Lite reaches its peak while a trace runs and drops back to under 1GB between traces, because the ONNX models run without ONNX Runtime's memory arena.
 
 U2-Net loads at startup. Each tracer loads the first time someone traces with it and stays loaded until the container restarts, so memory adds up across the tracers used. With `TRACERS` unset and no API keys, the trace page offers IS-Net, BiRefNet Lite and InSPyReNet. On a host with less memory than a model needs, leave that model out of `TRACERS`.
 
@@ -58,7 +58,7 @@ docker run --memory=3g -e TRACERS=isnet -p 3000:3000 -v ./data:/app/storage ghcr
 docker run --memory=8g -e TRACERS=inspyrenet -p 3000:3000 -v ./data:/app/storage ghcr.io/tracefinity/tracefinity
 
 # BiRefNet Lite
-docker run --memory=16g -e TRACERS=birefnet-lite -p 3000:3000 -v ./data:/app/storage ghcr.io/tracefinity/tracefinity
+docker run --memory=10g -e TRACERS=birefnet-lite -p 3000:3000 -v ./data:/app/storage ghcr.io/tracefinity/tracefinity
 ```
 
 Headroom above the model figures accounts for OpenCV image processing, STL generation, and the Node.js frontend server.
@@ -92,7 +92,7 @@ resources:
     memory: "3Gi"
 ```
 
-For BiRefNet Lite, request 14Gi with a limit of 16Gi. The 128Mi placeholder in early Helm values is not viable for any configuration.
+For BiRefNet Lite, request 8Gi with a limit of 10Gi. The 128Mi placeholder in early Helm values is not viable for any configuration.
 
 ## Volume Permissions
 
