@@ -11,6 +11,7 @@ const tool = (id: string): ToolSummary => ({
   points: [],
   interior_rings: [],
   smoothed: false,
+  height_mm: null,
   smooth_level: 0,
   thumbnail_url: null,
   image_transform: null,
@@ -34,7 +35,11 @@ const bin = (toolIds: string[]): BinSummary => ({
   grid_x: 2,
   grid_y: 2,
   height_units: 4,
+  stacking_lip: true,
+  rim_units: 0,
   half_grid_base: false,
+  stick_out: null,
+  tools_without_height: [],
   preview_tools: [],
 })
 

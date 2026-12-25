@@ -97,7 +97,7 @@ Unless `PHOTO_STATIONS` is on, these routes return `404`, as does a request that
 ## Tools (library)
 - `GET /api/tools` - list tools
 - `GET /api/tools/{id}` - get tool
-- `PUT /api/tools/{id}` - update tool (name, points, finger_holes)
+- `PUT /api/tools/{id}` - update tool (name, points, finger_holes, `height_mm`: full thickness as it lies, 0-300 or null)
 - `POST /api/tools/{id}/auto-rotate` - compute optimal rotation angle (degrees) to minimise bounding box
 - `DELETE /api/tools/{id}` - delete tool
 
@@ -128,11 +128,11 @@ bypass this queue.
 - `POST /api/bin-projects/{id}/create-bin` - create a new bin from selected project tools, with the same stacking of defaults as `POST /api/bins`
 - `GET /api/bin-projects/{id}/health` - report project/tool/bin link mismatches
 - `POST /api/bin-projects/{id}/repair` - repair safe project/tool/bin link mismatches
-- `POST /api/bin-projects/{id}/sketches` - add a drawer plan (optional `name`, `target_grid_x`, `target_grid_y`)
-- `PATCH /api/bin-projects/{id}/sketches/{sketch_id}` - update a plan's name, drawer grid or `bin_layout`
+- `POST /api/bin-projects/{id}/sketches` - add a drawer plan (optional `name`, `target_grid_x`, `target_grid_y`, `target_height_mm`, `base_height_mm`)
+- `PATCH /api/bin-projects/{id}/sketches/{sketch_id}` - update a plan's name, drawer grid, height limit or `bin_layout`
 - `DELETE /api/bin-projects/{id}/sketches/{sketch_id}` - delete a plan; bins and tools are untouched
 
-A project holds any number of drawer plans in `sketches`, each `{id, name, target_grid_x, target_grid_y, bin_layout, created_at, updated_at}` with its own grid of 1-40 units. Records written before multiple plans existed are migrated on load: their project-level grid and layout become a single sketch. `bin_layout` is a list of `{id, bin_id, x, y, rotation, color}` placements on the project drawer grid. `x`/`y` are gridfinity units from the top-left in 0.5 steps, `rotation` is 0, 90, 180 or 270, and `color` is an optional `#rrggbb` highlight. Every placement must reference a bin linked to the project; the same bin may be placed several times, so placement ids must be unique (the server generates one when omitted). Placements are dropped automatically when a bin is detached or deleted. `GET /api/bins` reports `grid_x`, `grid_y`, `height_units`, `half_grid_base` and `preview_tools` so a drawer plan can draw bin footprints, their contents and the snap step each bin allows.
+A project holds any number of drawer plans in `sketches`, each `{id, name, target_grid_x, target_grid_y, target_height_mm, base_height_mm, bin_layout, created_at, updated_at}` with its own grid of 1-40 units. Records written before multiple plans existed are migrated on load: their project-level grid and layout become a single sketch. `bin_layout` is a list of `{id, bin_id, x, y, rotation, color, on}` placements on the project drawer grid. `x`/`y` are gridfinity units from the top-left in 0.5 steps, `rotation` is 0, 90, 180 or 270, and `color` is an optional `#rrggbb` highlight. `on` is the id of the placement a bin is stacked on, or null on the drawer floor; one bin can stand on another, and a stack cannot loop. When a bin leaves the plan, those above it come down. `target_height_mm` is the drawer's inside height (10-1000, null for no limit) and `base_height_mm` is what the baseplate takes under the bins (0-100). Every placement must reference a bin linked to the project; the same bin may be placed several times, so placement ids must be unique (the server generates one when omitted). Placements are dropped automatically when a bin is detached or deleted. `GET /api/bins` reports `grid_x`, `grid_y`, `height_units`, `stacking_lip`, `rim_units`, `half_grid_base`, `stick_out`, `tools_without_height` and `preview_tools` so a drawer plan can draw bin footprints, their contents and the snap step each bin allows. `stick_out` is `{name, mm, is_label}` for the tool or raised label that stands highest above the bin's top face, negative when everything sits below it.
 
 ## API Keys and tracer status
 - `GET /api/api-keys` - returns current provider and available tracers

@@ -97,7 +97,34 @@ def validate_bin_layout(
             )
         seen.add(placement.id)
         layout.append(placement)
+    _check_stacks(layout)
     return layout
+
+
+def _check_stacks(layout: list[ProjectBinPlacement]) -> None:
+    """Every stack stands on the drawer floor and holds one bin per level."""
+    below = {placement.id: placement.on for placement in layout}
+    supports = [on for on in below.values() if on is not None]
+    if any(on not in below for on in supports):
+        raise HTTPException(status_code=400, detail="a stacked bin must stand on another bin in the plan")
+    if len(set(supports)) != len(supports):
+        raise HTTPException(status_code=400, detail="only one bin can stand on another")
+    for start in below:
+        current, steps = below[start], 0
+        while current is not None:
+            current, steps = below[current], steps + 1
+            if steps > len(below):
+                raise HTTPException(status_code=400, detail="a bin cannot stand on itself")
+
+
+def _without_placements(layout: list[ProjectBinPlacement], gone: set[str]) -> list[ProjectBinPlacement]:
+    """The layout without these placements; bins stacked on them come down a level."""
+    below = {placement.id: placement.on for placement in layout}
+    remaining = [placement for placement in layout if placement.id not in gone]
+    for placement in remaining:
+        while placement.on in gone:
+            placement.on = below[placement.on]
+    return remaining
 
 
 def get_sketch(project: BinProject, sketch_id: str) -> ProjectSketch:
@@ -111,9 +138,9 @@ def drop_bins_from_layout(project: BinProject, bin_ids: set[str]) -> bool:
     """Remove placements for bins that left the project. Returns True when changed."""
     changed = False
     for sketch in project.sketches:
-        remaining = [p for p in sketch.bin_layout if p.bin_id not in bin_ids]
-        if len(remaining) != len(sketch.bin_layout):
-            sketch.bin_layout = remaining
+        gone = {placement.id for placement in sketch.bin_layout if placement.bin_id in bin_ids}
+        if gone:
+            sketch.bin_layout = _without_placements(sketch.bin_layout, gone)
             changed = True
     return changed
 

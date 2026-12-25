@@ -130,6 +130,7 @@ from app.services.project_service import (
 from app.services.project_store import ProjectStore
 from app.services.session_store import SessionStore
 from app.services.settings_store import SettingsStore
+from app.services.stacking import bin_stick_out
 from app.services.stl_generator_manifold import STL_GEOMETRY_VERSION, ManifoldSTLGenerator, bin_interior_inset
 from app.services.store_errors import StoreClosedError
 from app.services.tool_layout import bounds, footprint, grid_units, outline_box, pocket_spacing, spread_tools
@@ -1781,6 +1782,7 @@ async def list_tools(request: Request, user_id: str = Depends(get_user_id)):
             interior_rings=tool.interior_rings,
             smoothed=tool.smoothed,
             smooth_level=tool.smooth_level,
+            height_mm=tool.height_mm,
             thumbnail_url=thumb_url,
             image_transform=tool.source_image_transform,
             image_context=image_context,
@@ -1829,6 +1831,8 @@ async def update_tool(request: Request, tool_id: str, req: ToolUpdateRequest, us
         tool.smoothed = req.smoothed
     if req.smooth_level is not None:
         tool.smooth_level = req.smooth_level
+    if "height_mm" in req.model_fields_set:
+        tool.height_mm = req.height_mm
     if req.source_image_transform is not None:
         tool.source_image_transform = req.source_image_transform
     if "category" in req.model_fields_set:
@@ -2180,6 +2184,8 @@ async def create_project_sketch(
         name=name,
         target_grid_x=req.target_grid_x,
         target_grid_y=req.target_grid_y,
+        target_height_mm=req.target_height_mm,
+        base_height_mm=req.base_height_mm,
         created_at=now,
         updated_at=now,
     )
@@ -2219,6 +2225,10 @@ async def update_project_sketch(
         sketch.target_grid_x = req.target_grid_x
     if "target_grid_y" in req.model_fields_set:
         sketch.target_grid_y = req.target_grid_y
+    if "target_height_mm" in req.model_fields_set:
+        sketch.target_height_mm = req.target_height_mm
+    if req.base_height_mm is not None:
+        sketch.base_height_mm = req.base_height_mm
     if layout is not None:
         sketch.bin_layout = layout
 
@@ -2377,10 +2387,11 @@ async def create_bin_from_project(
 
 @router.get("/bins", response_model=BinListResponse)
 async def list_bins(request: Request, user_id: str = Depends(get_user_id)):
-    _, _, user_bins = get_stores(user_id)
+    _, user_tools, user_bins = get_stores(user_id)
     all_bins = user_bins.all()
     summaries = []
     for bid, bin_data in all_bins.items():
+        stick_out, tools_without_height = bin_stick_out(bin_data, user_tools)
         summaries.append(BinSummary(
             id=bid,
             name=bin_data.name,
@@ -2392,7 +2403,11 @@ async def list_bins(request: Request, user_id: str = Depends(get_user_id)):
             grid_x=bin_data.bin_config.grid_x,
             grid_y=bin_data.bin_config.grid_y,
             height_units=bin_data.bin_config.height_units,
+            stacking_lip=bin_data.bin_config.stacking_lip,
+            rim_units=bin_data.bin_config.rim_units,
             half_grid_base=bin_data.bin_config.half_grid_base,
+            stick_out=stick_out,
+            tools_without_height=tools_without_height,
             preview_tools=[BinPreviewTool(points=pt.points, interior_rings=pt.interior_rings) for pt in bin_data.placed_tools],
         ))
     summaries.sort(key=lambda b: b.created_at or "", reverse=True)

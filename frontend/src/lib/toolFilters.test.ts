@@ -11,6 +11,7 @@ const tool = (id: string, projectIds: string[] = []): ToolSummary => ({
   points: [],
   interior_rings: [],
   smoothed: false,
+  height_mm: null,
   smooth_level: 0,
   thumbnail_url: null,
   image_transform: null,
