@@ -22,6 +22,12 @@ Internally uses trimesh for the 3MF scene assembly. The bin and text manifolds a
 
 Available when **Contrast Insert** is enabled in the bin configuration. This is a separate STL of just the insert piece, intended for printing in a contrasting colour. Download it from the export menu alongside the main bin STL.
 
+### Fit test STL
+
+A frame 2 mm high and 4 mm wide around each tool pocket, open in the middle. Print it to check that the tools drop in before you print the whole bin. The openings are the same as the bin's pockets, Clearance included. Finger cutouts and islands inside an outline are left out.
+
+The frames keep the bin's layout. They are not split for the bed, so for a layout larger than your printer, separate them in your slicer.
+
 ## Tool export
 
 From the tool editor, download the outline as an SVG file. Useful for laser cutting, CNC routing, or importing into CAD software.

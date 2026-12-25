@@ -42,6 +42,10 @@ MAGNET_INSET = 4.8     # from cell corner to magnet centre
 
 CIRCLE_SEGS = 48        # profile corner resolution (2D)
 ROUND_SEGS = 128        # sphere/cylinder resolution (3D cutters)
+# fit-test frame: stiff enough to handle, quick to print
+FIT_TEST_BORDER_MM = 4.0
+FIT_TEST_HEIGHT_MM = 2.0
+
 BEVEL_SEGS = 32         # corner resolution of pocket bevels, at most 5mm in radius
 BEVEL_STEP_MM = 0.25    # height between the outlines a pocket bevel passes through
 TEXT_DPI = 200          # pixels per inch for text rendering
@@ -1579,6 +1583,43 @@ class ManifoldSTLGenerator:
         _export_stl(combined, output_path)
         logger.info("insert: exported %d shapes to %s", len(shapes), output_path)
         return True
+
+    def generate_fit_test(self, polygons: list[ScaledPolygon], config) -> bytes | None:
+        """STL of a thin frame around each tool pocket, for checking the fit.
+
+        The openings are the bin's own pocket outlines, clearance and interior
+        clipping included, cut right through. Islands would be loose pieces and
+        cutouts would open the frame, so both are left out. Returns None when
+        no pocket is inside the bin.
+        """
+        import manifold3d as mf
+        from shapely.geometry import Polygon as _SPoly
+        from shapely.ops import unary_union
+
+        offset_x = -config.grid_x * GF_GRID / 2
+        offset_y = -config.grid_y * GF_GRID / 2
+        interior_rect = _interior_clip_rect(config)
+        openings = []
+        for poly in polygons:
+            shifted = [(p[0] + offset_x, -(p[1] + offset_y)) for p in poly.points_mm]
+            if len(shifted) < 3:
+                continue
+            exterior, _ = _clip_to_interior(shifted, [], interior_rect)
+            if len(exterior) >= 3:
+                openings.append(_SPoly(exterior).buffer(0))
+        if not openings:
+            return None
+
+        # subtract every pocket, so a neighbour's border never intrudes
+        pockets = unary_union(openings)
+        frame = pockets.buffer(FIT_TEST_BORDER_MM, quad_segs=8).difference(pockets)
+        rings = [
+            np.array(ring.coords[:-1], dtype=np.float64)
+            for part in getattr(frame, "geoms", [frame])
+            for ring in (part.exterior, *part.interiors)
+        ]
+        body = mf.Manifold.extrude(mf.CrossSection(rings, mf.FillRule.EvenOdd), FIT_TEST_HEIGHT_MM)
+        return _manifold_to_trimesh(body).export(file_type="stl")
 
     @staticmethod
     def _compute_split_points(total_mm: float, grid_count: float, bed_size: float) -> list[float]:

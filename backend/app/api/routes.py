@@ -12,6 +12,7 @@ import uuid
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
@@ -2381,6 +2382,28 @@ def generate_bin_stl(request: Request, bin_id: str, user_id: str = Depends(get_u
         return _generate_bin_stl(bin_id, user_id, user_tools, user_bins, up)
 
 
+def _scaled_bin_pockets(bin_data: BinModel, user_tools: ToolStore) -> list[ScaledPolygon]:
+    """a saved bin's tool pockets as they are cut: smoothed or simplified, then grown by clearance"""
+    scaled = []
+    for pt in bin_data.placed_tools:
+        points_mm = [(p.x, p.y) for p in pt.points]
+        fholes = [ScaledFingerHole.from_finger_hole(fh) for fh in pt.finger_holes]
+        interior_rings_mm = [
+            [(p.x, p.y) for p in ring]
+            for ring in pt.interior_rings
+        ]
+        sp = ScaledPolygon(pt.id, points_mm, pt.name, fholes, interior_rings_mm, depth_override=pt.depth_override)
+        source_tool = user_tools.get(pt.tool_id)
+        sp = polygon_scaler.prepare_for_generation(
+            sp,
+            bin_data.bin_config.cutout_clearance,
+            smoothed=bool(source_tool and source_tool.smoothed),
+            smooth_level=source_tool.smooth_level if source_tool else 0.5,
+        )
+        scaled.append(sp)
+    return scaled
+
+
 def _generate_bin_stl(bin_id: str, user_id: str, user_tools: ToolStore, user_bins: BinStore, up: Path):
     bin_data = user_bins.get(bin_id)
     if not bin_data:
@@ -2406,23 +2429,7 @@ def _generate_bin_stl(bin_id: str, user_id: str, user_tools: ToolStore, user_bin
     }
     input_hash = hashlib.md5(json.dumps(input_data, sort_keys=True, default=str).encode()).hexdigest()
 
-    scaled = []
-    for pt in bin_data.placed_tools:
-        points_mm = [(p.x, p.y) for p in pt.points]
-        fholes = [ScaledFingerHole.from_finger_hole(fh) for fh in pt.finger_holes]
-        interior_rings_mm = [
-            [(p.x, p.y) for p in ring]
-            for ring in pt.interior_rings
-        ]
-        sp = ScaledPolygon(pt.id, points_mm, pt.name, fholes, interior_rings_mm, depth_override=pt.depth_override)
-        source_tool = user_tools.get(pt.tool_id)
-        sp = polygon_scaler.prepare_for_generation(
-            sp,
-            bc.cutout_clearance,
-            smoothed=bool(source_tool and source_tool.smoothed),
-            smooth_level=source_tool.smooth_level if source_tool else 0.5,
-        )
-        scaled.append(sp)
+    scaled = _scaled_bin_pockets(bin_data, user_tools)
 
     gen_req = GenerateRequest(
         grid_x=bc.grid_x,
@@ -2537,6 +2544,24 @@ async def download_bin_insert(request: Request, bin_id: str, user_id: str = Depe
         str(insert_path),
         media_type="application/sla",
         filename=fname,
+    )
+
+
+@router.get("/files/bins/{bin_id}/bin_fit_test.stl")
+def download_bin_fit_test(request: Request, bin_id: str, user_id: str = Depends(get_user_id)):
+    """thin frame around each pocket. made from the saved bin on request, so nothing is stored"""
+    _, user_tools, user_bins = get_stores(user_id)
+    bin_data = user_bins.get(bin_id)
+    if not bin_data:
+        raise HTTPException(status_code=404, detail="bin not found")
+    stl = stl_generator.generate_fit_test(_scaled_bin_pockets(bin_data, user_tools), bin_data.bin_config)
+    if stl is None:
+        raise HTTPException(status_code=400, detail="bin has no tool pockets to test")
+    return Response(
+        stl,
+        media_type="application/sla",
+        # bin names can hold any letter, headers only latin-1
+        headers={"Content-Disposition": f"attachment; filename*=utf-8''{quote(_bin_stem(bin_data))}-fit-test.stl"},
     )
 
 

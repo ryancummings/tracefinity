@@ -6,7 +6,7 @@ import { BinEditor } from '@/components/BinEditor'
 import { BinConfigurator, calcMaxCutoutDepth } from '@/components/BinConfigurator'
 import { BinPreview3D } from '@/components/BinPreview3D'
 import { ToolBrowser } from '@/components/ToolBrowser'
-import { getBin, updateBin, generateBinStl, getBinStlUrl, getBinZipUrl, getBinThreemfUrl, getBinInsertUrl, getImageUrl, listTools, updateTool } from '@/lib/api'
+import { getBin, updateBin, generateBinStl, getBinStlUrl, getBinZipUrl, getBinThreemfUrl, getBinInsertUrl, getBinFitTestUrl, getImageUrl, listTools, updateTool } from '@/lib/api'
 import { buildBinConfig, createPartialBinsValues, getDefaultBinConfig, resetDefaultBinConfig, saveDefaultBinConfig } from '@/lib/binDefaults'
 import { binExportLabels } from '@/lib/binExports'
 import { downloadExport } from '@/lib/download'
@@ -394,6 +394,10 @@ export default function BinPage() {
     handleExport(getBinInsertUrl(binId))
   }
 
+  function handleDownloadFitTest() {
+    handleExport(getBinFitTestUrl(binId))
+  }
+
   function showDefaultsStatus(message: string) {
     if (defaultsStatusTimeoutRef.current) clearTimeout(defaultsStatusTimeoutRef.current)
     setDefaultsStatus(message)
@@ -554,6 +558,14 @@ export default function BinPage() {
                       Insert STL
                     </button>
                   )}
+                  <button
+                    onClick={() => { handleDownloadFitTest(); setExportOpen(false) }}
+                    title="A 2 mm frame around each pocket. Print it to check the fit before the whole bin."
+                    className="w-full text-left px-3 py-1.5 text-[11px] text-text-secondary hover:bg-glass-hover hover:text-text-primary transition-colors cursor-pointer flex items-center gap-2"
+                  >
+                    <Package className="w-3 h-3" />
+                    Fit test STL
+                  </button>
                 </div>
               )}
             </div>

@@ -94,6 +94,7 @@ Reference for AI agents. Check here before suggesting new features or claiming s
 - 3MF export (for slicers supporting it)
 - ZIP export for split bins and contrast inserts (the parts as separate STLs, or the whole bin, plus the insert STL)
 - Insert STL (separate contrast insert model)
+- Fit test STL (thin frame around each pocket, to check the fit before printing the bin)
 - SVG export (from tool editor)
 - Split preview when bin exceeds bed size
 
