@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 from app.constants import GF_GRID
 
 # Bump when geometry changes so saved previews and exports regenerate.
-STL_GEOMETRY_VERSION = 5
+STL_GEOMETRY_VERSION = 6
 
 GF_HALF_GRID = GF_GRID / 2  # 21mm
 GF_HEIGHT_UNIT = 7.0
@@ -1689,7 +1689,10 @@ class ManifoldSTLGenerator:
         pieces = []
         remainder = part
 
-        for cut in cut_points:
+        # split_by_plane returns the far side first. Working from the far end
+        # leaves everything still to be cut in the remainder; the near end
+        # would hand over all later pieces as one part.
+        for cut in sorted(cut_points, reverse=True):
             top, bottom = remainder.split_by_plane(normal, cut)
             if not top.is_empty():
                 pieces.append(top)
