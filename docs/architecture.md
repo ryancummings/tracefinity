@@ -81,6 +81,7 @@ tracefinity/
 │   │       ├── api.ts                 # API client
 │   │       ├── constants.ts           # shared constants
 │   │       ├── drawerLayout.ts        # drawer grid math (footprints, packing)
+│   │       ├── stacking.ts            # stacked bin heights and clearance
 │   │       └── svg.ts                 # polygon path, smoothing, snap
 │   └── package.json
 ├── .github/workflows/
@@ -98,7 +99,7 @@ tracefinity/
 - **Bin**: bin config + placed tools + text labels. Used for STL generation (`bins.json`).
 - **Settings**: what new work starts with. A new bin stacks the built-in values, these, its project's overrides and the request, in that order (`settings.json`).
 - **BinProject**: a planning group of tool ids and linked bin ids. Placement status is derived from linked bins (`projects.json`). Projects can carry default bin settings used when creating project bins, plus any number of **ProjectSketch** drawer plans.
-- **ProjectSketch**: one drawer plan owned by a project: a name, an optional drawer grid (`target_grid_x`/`target_grid_y`, 1-40 units) and a `bin_layout` of `ProjectBinPlacement` records (`id`, `bin_id`, `x`, `y`, `rotation`, `color`) positioning linked bins on that grid. A bin may appear several times, so placements are identified by their own id.
+- **ProjectSketch**: one drawer plan owned by a project: a name, an optional drawer grid (`target_grid_x`/`target_grid_y`, 1-40 units), an optional height limit (`target_height_mm`, with `base_height_mm` under the bins) and a `bin_layout` of `ProjectBinPlacement` records (`id`, `bin_id`, `x`, `y`, `rotation`, `color`, `on` for the placement it is stacked on) positioning linked bins on that grid. A bin may appear several times, so placements are identified by their own id.
 - **Session**: ephemeral, used only for upload/trace workflow. Output is tools saved to library via `save-tools`.
 
 Each record and generated file belongs to a storage namespace, keyed by the

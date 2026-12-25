@@ -272,6 +272,8 @@ export interface Tool {
   interior_rings: Point[][]
   smoothed: boolean
   smooth_level: number
+  /** Full thickness lying as traced, table to highest point; null when not measured. */
+  height_mm: number | null
   source_session_id: string | null
   image_context: ToolImageContext | null
   category: string | null
@@ -280,7 +282,6 @@ export interface Tool {
   project_ids: string[]
   review_status: string | null
   needs_cleanup: boolean
-  height_mm?: number | null
   shape?: ToolShapeInfo | null
   created_at: string | null
 }
@@ -306,6 +307,7 @@ export interface ToolSummary {
   interior_rings: Point[][]
   smoothed: boolean
   smooth_level: number
+  height_mm: number | null
   thumbnail_url: string | null
   image_transform: AffineMatrix | null
   image_context: ToolImageContext | null
@@ -315,7 +317,6 @@ export interface ToolSummary {
   project_ids: string[]
   review_status: string | null
   needs_cleanup: boolean
-  height_mm?: number | null
   shape_source?: 'model' | 'side' | null
 }
 
@@ -341,6 +342,8 @@ export interface ProjectBinPlacement {
   rotation: number
   /** #rrggbb highlight colour, or null for the default bin colour. */
   color: string | null
+  /** The placement this bin is stacked on, or null on the drawer floor. */
+  on: string | null
 }
 
 /** One drawer plan inside a project: a grid plus the bins placed on it. */
@@ -349,6 +352,10 @@ export interface ProjectSketch {
   name: string
   target_grid_x: number | null
   target_grid_y: number | null
+  /** Inside height the drawer has for bins, or null for no limit. */
+  target_height_mm: number | null
+  /** Height the baseplate takes under the bins. */
+  base_height_mm: number
   bin_layout: ProjectBinPlacement[]
   created_at: string | null
   updated_at: string | null
@@ -439,6 +446,13 @@ export interface BinPreviewTool {
   interior_rings: Point[][]
 }
 
+/** What stands highest above a bin's top face; negative when it all sits below. */
+export interface BinStickOut {
+  name: string
+  mm: number
+  is_label: boolean
+}
+
 export interface BinSummary {
   id: string
   name: string | null
@@ -450,7 +464,12 @@ export interface BinSummary {
   grid_x: number
   grid_y: number
   height_units: number
+  stacking_lip: boolean
+  rim_units: number
   half_grid_base: boolean
+  stick_out: BinStickOut | null
+  /** Names of tools whose height is not filled in. */
+  tools_without_height: string[]
   preview_tools: BinPreviewTool[]
 }
 

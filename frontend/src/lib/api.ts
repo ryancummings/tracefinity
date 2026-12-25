@@ -402,6 +402,7 @@ export async function updateTool(
     interior_rings?: Point[][]
     smoothed?: boolean
     smooth_level?: number
+    height_mm?: number | null
     source_image_transform?: import('@/types').AffineMatrix
     category?: string | null
     drawer?: string | null
@@ -494,6 +495,8 @@ export async function updateProjectSketch(
     name?: string
     target_grid_x?: number | null
     target_grid_y?: number | null
+    target_height_mm?: number | null
+    base_height_mm?: number
     bin_layout?: ProjectBinPlacement[]
   },
 ): Promise<ProjectSketch> {

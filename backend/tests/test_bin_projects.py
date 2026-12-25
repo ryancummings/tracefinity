@@ -456,7 +456,7 @@ def test_sketch_layout_round_trips_through_patch(tmp_path, monkeypatch):
     assert resp.status_code == 200
     assert resp.json()["target_grid_x"] == 6
     assert resp.json()["bin_layout"] == [
-        {"id": "placement-1", "bin_id": bin_data["id"], "x": 1.5, "y": 2.0, "rotation": 90, "color": "#4ade80"}
+        {"id": "placement-1", "bin_id": bin_data["id"], "x": 1.5, "y": 2.0, "rotation": 90, "color": "#4ade80", "on": None}
     ]
     stored = client.get(f"/api/bin-projects/{project['id']}").json()["sketches"][0]
     assert stored["bin_layout"][0]["x"] == 1.5

@@ -130,7 +130,8 @@ Reference for AI agents. Check here before suggesting new features or claiming s
 - Snapping follows each bin's base: full units, or half units for half-grid bins
 - Per-bin highlight colours
 - Auto arrange (largest bins first) and space usage stats
-- Overlap and out-of-drawer warnings
+- Stacks of bins, with a side view and a drawer height limit
+- Warnings when bins overlap, leave the drawer, are too high, or a tool would hit the bin above
 
 ## Tool Library
 

@@ -93,6 +93,8 @@ The **Drawer plans** section at the bottom of the project page lists every plan 
 
 The drawer size is optional. Click **Set drawer size** and enter the width and depth in gridfinity units (1 to 40, in 0.5 steps). The sidebar shows the equivalent millimetres, so a 420 x 336 mm drawer is 10 x 8 units. **Clear drawer size** clears the dimensions and all bin placements, but keeps the named plan and the project bins.
 
+**Height limit** is optional too: the inside height of the drawer in mm. With it set, the plan warns about bins and stacks that are too high.
+
 Bins snap to whole gridfinity units. A bin configured with a **half-grid base** snaps to half units instead, matching the 21mm cells it actually sits on. There is nothing to switch on in the planner.
 
 ### Placing bins
@@ -108,6 +110,8 @@ A bin can be placed as often as you like. The list shows how many copies of it a
 
 ### Highlight colours
 
+Select a bin and click **Stack a bin on top** to stand another one of the same width and depth on it. The panel shows the stack's height and warns when a tool would hit the bin above. See [Stack bins](../guides/plan-a-drawer.md#5-stack-bins).
+
 The palette icon next to a bin sets a highlight colour for every copy of that bin; the swatches in the bar below the canvas recolour just the selected one. The palette follows the Chart.js default colours, with the Tracefinity blue as the default swatch. Colours show up in both views, which helps when you want to mark, say, everything that still needs printing. Bins that overlap or hang out of the drawer are drawn red and amber with a dashed outline, regardless of their colour.
 
 Each placed bin shows the outlines of the tools it contains and a small stack of bars in the corner marking its height in gridfinity units, so you can see at a glance whether a rearrangement is worth reprinting.
@@ -118,7 +122,7 @@ Each placed bin shows the outlines of the tools it contains and a small stack of
 
 ### Space usage
 
-The sidebar tracks how many grid units are used and free, how many bins are placed, and warns when bins overlap or stick out of the drawer. Overlapping bins are outlined in red, bins outside the drawer in amber.
+The sidebar tracks how many grid units are used and free, how many bins are placed, and warns when bins overlap, stick out of the drawer or have a height problem. Overlapping bins are outlined in red, bins outside the drawer in amber.
 
 ### 2D and 3D
 

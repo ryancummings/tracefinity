@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
-import { getProject, listBins, updateProjectSketch } from '@/lib/api'
+import { getBin, getProject, listBins, updateBin, updateProjectSketch } from '@/lib/api'
 import type { BinProject, BinSummary, ProjectBinPlacement, ProjectSketch } from '@/types'
 import { Alert } from '@/components/Alert'
 import { Breadcrumb } from '@/components/Breadcrumb'
@@ -10,6 +10,8 @@ import { EditorNavigation } from '@/components/EditorNavigation'
 import { NumericInput } from '@/components/NumericInput'
 import { BIN_DRAG_MIME, DrawerSketchCanvas } from '@/components/DrawerSketchCanvas'
 import { DrawerSketch3D } from '@/components/DrawerSketch3D'
+import { OptionalNumber } from '@/components/OptionalNumber'
+import { StackPanel } from '@/components/StackPanel'
 import { useBinStlUrls } from '@/hooks/useBinStlUrls'
 import { useDebouncedSave } from '@/hooks/useDebouncedSave'
 import { isDeleteKey } from '@/hooks/useDeleteShortcut'
@@ -29,8 +31,22 @@ import {
   findFreeSpot,
   findLayoutConflicts,
   nextRotation,
-  placementRect,
 } from '@/lib/drawerLayout'
+import {
+  DEFAULT_DRAWER_HEIGHT,
+  DRAWER_HEIGHT_MAX,
+  DRAWER_HEIGHT_MIN,
+  binsForTop,
+  buildStacks,
+  copyStack,
+  floorRects,
+  linkStack,
+  measureStack,
+  removePlacements,
+  replaceStacks,
+  stackOf,
+  turnStack,
+} from '@/lib/stacking'
 import { binLabel } from '@/lib/projectSelectors'
 import { cn } from '@/lib/utils'
 import { AlertTriangle, Box, Copy, Grid2x2, LayoutGrid, Loader2, Palette, Plus, RotateCw, Sparkles, Trash2, X } from 'lucide-react'
@@ -85,6 +101,9 @@ export default function ProjectSketchPage() {
   const [placements, setPlacements] = useState<ProjectBinPlacement[]>([])
   const [drawerX, setDrawerX] = useState<number | null>(null)
   const [drawerY, setDrawerY] = useState<number | null>(null)
+  const [heightLimit, setHeightLimit] = useState<number | null>(null)
+  const [baseHeight, setBaseHeight] = useState(0)
+  const [raisingBinId, setRaisingBinId] = useState<string | null>(null)
   const [selectedPlacementId, setSelectedPlacementId] = useState<string | null>(null)
   const [colorPickerBinId, setColorPickerBinId] = useState<string | null>(null)
   // what the last auto-arrange could not fit; "kept" ids stay in the plan, "skipped"
@@ -109,6 +128,8 @@ export default function ProjectSketchPage() {
         setPlacements(sketchData.bin_layout)
         setDrawerX(sketchData.target_grid_x)
         setDrawerY(sketchData.target_grid_y)
+        setHeightLimit(sketchData.target_height_mm)
+        setBaseHeight(sketchData.base_height_mm)
       } catch (err) {
         setError(err instanceof Error ? err.message : 'failed to load project')
       } finally {
@@ -130,12 +151,24 @@ export default function ProjectSketchPage() {
     }
     return counts
   }, [placements])
-  const { overlapping, outOfBounds } = useMemo(
-    () => findLayoutConflicts(placements, binMap, gridX, gridY),
-    [placements, binMap, gridX, gridY],
+  const stacks = useMemo(() => buildStacks(placements), [placements])
+  // only the lowest bin of a stack takes up drawer floor
+  const floor = useMemo(() => stacks.map(stack => stack.placements[0]), [stacks])
+  // only asked for, and shown, together with a height limit
+  const underBins = heightLimit === null ? 0 : baseHeight
+  const measures = useMemo(
+    () => new Map(stacks.map(stack => [stack.id, measureStack(stack, binMap, heightLimit, underBins)])),
+    [stacks, binMap, heightLimit, underBins],
   )
-  const stats = useMemo(() => drawerStats(placements, bins, gridX, gridY), [placements, bins, gridX, gridY])
-  const selectedPlacement = placements.find(placement => placement.id === selectedPlacementId) || null
+  const { overlapping, outOfBounds } = useMemo(
+    () => findLayoutConflicts(floor, binMap, gridX, gridY),
+    [floor, binMap, gridX, gridY],
+  )
+  const heightProblems = useMemo(() => stacks.filter(stack => measures.get(stack.id)!.problems.length > 0), [stacks, measures])
+  const warned = useMemo(() => new Set([...outOfBounds, ...heightProblems.map(stack => stack.id)]), [outOfBounds, heightProblems])
+  const stats = useMemo(() => drawerStats(floor, bins, gridX, gridY), [floor, bins, gridX, gridY])
+  const selectedStack = stackOf(stacks, selectedPlacementId)
+  const selectedPlacement = selectedStack?.placements[0] ?? null
 
   // a "kept" notice only stays while some of those placements still exist and still conflict
   const arrangeNotice = useMemo(() => {
@@ -157,10 +190,12 @@ export default function ProjectSketchPage() {
       await updateProjectSketch(project.id, sketch.id, {
         target_grid_x: drawerX,
         target_grid_y: drawerY,
+        target_height_mm: heightLimit,
+        base_height_mm: baseHeight,
         bin_layout: placements,
       })
     },
-    [project, sketch, drawerX, drawerY, placements],
+    [project, sketch, drawerX, drawerY, heightLimit, baseHeight, placements],
     400,
     { skipInitial: true, enabled: project !== null && sketch !== null },
   )
@@ -182,35 +217,32 @@ export default function ProjectSketchPage() {
 
   // real bin models for the 3D view; generation is hash-cached server side, so
   // this is a no-op once a bin has been generated with its current config
-  const { stlUrls, pendingCount: pendingStlCount } = useBinStlUrls(
+  const { stlUrls, pendingCount: pendingStlCount, refresh: refreshStl } = useBinStlUrls(
     placements.map(placement => placement.bin_id),
     view === '3d',
   )
-
-  const occupiedRects = useCallback((current: ProjectBinPlacement[], exceptPlacementId?: string) => (
-    current
-      .filter(placement => placement.id !== exceptPlacementId)
-      .flatMap(placement => {
-        const bin = binMap.get(placement.bin_id)
-        return bin ? [placementRect(placement, bin)] : []
-      })
-  ), [binMap])
 
   // a new copy of a bin inherits the highlight its siblings already use
   const colorForBin = useCallback((binId: string) => (
     placements.find(placement => placement.bin_id === binId)?.color ?? null
   ), [placements])
 
-  const handleMove = useCallback((placementId: string, x: number, y: number) => {
-    setPlacements(prev => prev.map(placement => (
-      placement.id === placementId ? { ...placement, x, y } : placement
-    )))
+  /** Change one whole stack, leaving the rest of the plan alone. */
+  const updateStack = useCallback((id: string, change: (stack: ProjectBinPlacement[]) => ProjectBinPlacement[]) => {
+    setPlacements(prev => {
+      const stack = stackOf(buildStacks(prev), id)
+      return stack ? replaceStacks(prev, [change(stack.placements)]) : prev
+    })
   }, [])
+
+  const handleMove = useCallback((id: string, x: number, y: number) => {
+    updateStack(id, stack => stack.map(placement => ({ ...placement, x, y })))
+  }, [updateStack])
 
   const handleDropBin = useCallback((binId: string, x: number, y: number) => {
     const placementId = newPlacementId()
     setSelectedPlacementId(placementId)
-    setPlacements(prev => [...prev, { id: placementId, bin_id: binId, x, y, rotation: 0, color: null }])
+    setPlacements(prev => [...prev, { id: placementId, bin_id: binId, x, y, rotation: 0, color: null, on: null }])
   }, [])
 
   const handlePlaceInFreeSpot = useCallback((binId: string) => {
@@ -220,7 +252,7 @@ export default function ProjectSketchPage() {
     setSelectedPlacementId(placementId)
     // the free spot is derived inside the updater so rapid clicks never stack bins
     setPlacements(prev => {
-      const spot = findFreeSpot(bin, occupiedRects(prev), gridX, gridY)
+      const spot = findFreeSpot(bin, floorRects(buildStacks(prev), binMap), gridX, gridY)
       return [...prev, {
         id: placementId,
         bin_id: binId,
@@ -228,34 +260,59 @@ export default function ProjectSketchPage() {
         y: spot?.y ?? 0,
         rotation: spot?.rotation ?? 0,
         color: colorForBin(binId),
+        on: null,
       }]
     })
-  }, [binMap, gridX, gridY, occupiedRects, colorForBin])
+  }, [binMap, gridX, gridY, colorForBin])
 
-  const handleDuplicate = useCallback((placementId: string) => {
-    const source = placements.find(placement => placement.id === placementId)
-    if (!source) return
-    const bin = binMap.get(source.bin_id)
-    if (!bin) return
-    const copyId = newPlacementId()
-    setSelectedPlacementId(copyId)
+  const handleDuplicate = useCallback((id: string) => {
+    const stack = stackOf(stacks, id)
+    if (!stack) return
+    const copy = copyStack(stack, stacks, binMap, gridX, gridY, newPlacementId)
+    setPlacements(prev => [...prev, ...copy])
+    setSelectedPlacementId(copy[0].id)
+  }, [stacks, binMap, gridX, gridY])
+
+  const handleSetColor = useCallback((id: string, color: string | null) => {
+    updateStack(id, stack => stack.map(placement => ({ ...placement, color })))
+  }, [updateStack])
+
+  const handleAddOnTop = useCallback((stackId: string, binId: string, rotation: number) => {
     setPlacements(prev => {
-      const spot = findFreeSpot(bin, occupiedRects(prev), gridX, gridY, { rotation: source.rotation })
-      return [...prev, {
-        ...source,
-        id: copyId,
-        x: spot?.x ?? source.x,
-        y: spot?.y ?? source.y,
-        rotation: spot?.rotation ?? source.rotation,
-      }]
+      const stack = stackOf(buildStacks(prev), stackId)
+      if (!stack) return prev
+      const top = stack.placements[stack.placements.length - 1]
+      return [...prev, { ...top, id: newPlacementId(), bin_id: binId, rotation, color: colorForBin(binId), on: top.id }]
     })
-  }, [placements, binMap, gridX, gridY, occupiedRects])
+  }, [colorForBin])
 
-  const handleSetColor = useCallback((placementId: string, color: string | null) => {
-    setPlacements(prev => prev.map(placement => (
-      placement.id === placementId ? { ...placement, color } : placement
-    )))
-  }, [])
+  const handleSwap = useCallback((placementId: string, direction: 'up' | 'down') => {
+    // the selection follows the stack, whichever bin ends up on the floor
+    setSelectedPlacementId(placementId)
+    updateStack(placementId, stack => {
+      const from = stack.findIndex(placement => placement.id === placementId)
+      const to = direction === 'up' ? from + 1 : from - 1
+      if (to < 0 || to >= stack.length) return stack
+      const next = [...stack]
+      ;[next[from], next[to]] = [next[to], next[from]]
+      return linkStack(next)
+    })
+  }, [updateStack])
+
+  const handleRaiseLip = useCallback(async (binId: string, units: number) => {
+    setRaisingBinId(binId)
+    setError(null)
+    try {
+      const { bin_config } = await getBin(binId)
+      await updateBin(binId, { bin_config: { ...bin_config, stacking_lip: true, rim_units: units } })
+      setBins(prev => prev.map(bin => (bin.id === binId ? { ...bin, stacking_lip: true, rim_units: units } : bin)))
+      refreshStl(binId)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'failed to change the bin')
+    } finally {
+      setRaisingBinId(null)
+    }
+  }, [refreshStl])
 
   const handleSetBinColor = useCallback((binId: string, color: string | null) => {
     setPlacements(prev => prev.map(placement => (
@@ -263,43 +320,56 @@ export default function ProjectSketchPage() {
     )))
   }, [])
 
+  /** Take one bin out of its stack. */
   const handleRemove = useCallback((placementId: string) => {
-    setPlacements(prev => prev.filter(placement => placement.id !== placementId))
-    setSelectedPlacementId(prev => (prev === placementId ? null : prev))
-  }, [])
+    const rest = stackOf(stacks, placementId)?.placements.filter(placement => placement.id !== placementId) ?? []
+    setPlacements(prev => removePlacements(prev, new Set([placementId])))
+    setSelectedPlacementId(rest[0]?.id ?? null)
+  }, [stacks])
+
+  const handleRemoveStack = useCallback((id: string) => {
+    const gone = new Set(stackOf(stacks, id)?.placements.map(placement => placement.id))
+    setPlacements(prev => prev.filter(placement => !gone.has(placement.id)))
+    setSelectedPlacementId(null)
+  }, [stacks])
 
   const handleRemoveBin = useCallback((binId: string) => {
-    setPlacements(prev => prev.filter(placement => placement.bin_id !== binId))
+    setPlacements(prev => removePlacements(prev, new Set(prev.filter(p => p.bin_id === binId).map(p => p.id))))
     setSelectedPlacementId(null)
   }, [])
 
-  const handleRotate = useCallback((placementId: string) => {
-    setPlacements(prev => prev.map(placement => {
-      if (placement.id !== placementId) return placement
-      const bin = binMap.get(placement.bin_id)
-      const rotation = nextRotation(placement.rotation)
-      if (!bin) return { ...placement, rotation }
+  const handleRotate = useCallback((id: string) => {
+    updateStack(id, stack => {
+      const [base] = stack
+      const rotation = nextRotation(base.rotation)
+      const turned = turnStack(stack, rotation)
+      const bin = binMap.get(base.bin_id)
+      if (!bin) return turned
       const { w, h } = binFootprint(bin, rotation)
-      const clamped = clampToDrawer({ x: placement.x, y: placement.y, w, h }, gridX, gridY)
-      return { ...placement, rotation, ...clamped }
-    }))
-  }, [binMap, gridX, gridY])
+      const spot = clampToDrawer({ x: base.x, y: base.y, w, h }, gridX, gridY)
+      return turned.map(placement => ({ ...placement, ...spot }))
+    })
+  }, [updateStack, binMap, gridX, gridY])
 
   const handleAutoArrange = useCallback(() => {
     const seeding = placements.length === 0
     const input = seeding
-      ? bins.map(bin => ({ id: newPlacementId(), bin_id: bin.id, x: 0, y: 0, rotation: 0, color: null }))
-      : placements
+      ? bins.map(bin => ({ id: newPlacementId(), bin_id: bin.id, x: 0, y: 0, rotation: 0, color: null, on: null }))
+      : floor
     const result = autoArrange(input, binMap, gridX, gridY)
     const unfitted = new Set(result.unfittedIds)
     const count = unfitted.size
 
     // seeds were never part of the plan, so the ones that do not fit are simply not
     // added; an existing plan keeps every placement and only shows what did not fit
-    setPlacements(seeding ? result.placements.filter(placement => !unfitted.has(placement.id)) : result.placements)
+    setPlacements(seeding
+      ? result.placements.filter(placement => !unfitted.has(placement.id))
+      : result.placements.flatMap(({ id, x, y, rotation }) => (
+        turnStack(stackOf(stacks, id)!.placements, rotation).map(placement => ({ ...placement, x, y }))
+      )))
     setArrangeMisfits(count === 0 ? null : { kind: seeding ? 'skipped' : 'kept', ids: result.unfittedIds })
     setSelectedPlacementId(null)
-  }, [placements, bins, binMap, gridX, gridY])
+  }, [placements, floor, stacks, bins, binMap, gridX, gridY])
 
   const handleEnableDrawer = useCallback(() => {
     setDrawerX(DEFAULT_DRAWER_GRID_X)
@@ -323,7 +393,7 @@ export default function ProjectSketchPage() {
       if (e.key === 'Delete' || e.key === 'Backspace') {
         if (e.key === 'Delete' && !isDeleteKey(e)) return
         e.preventDefault()
-        handleRemove(selectedPlacementId)
+        handleRemoveStack(selectedPlacementId)
       }
       if (e.key === 'r' || e.key === 'R') {
         e.preventDefault()
@@ -336,7 +406,7 @@ export default function ProjectSketchPage() {
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [selectedPlacementId, handleRemove, handleRotate, handleDuplicate])
+  }, [selectedPlacementId, handleRemoveStack, handleRotate, handleDuplicate])
 
   if (loading) {
     return (
@@ -362,7 +432,7 @@ export default function ProjectSketchPage() {
     )
   }
 
-  const conflictCount = overlapping.size + outOfBounds.size
+  const conflictCount = overlapping.size + outOfBounds.size + heightProblems.length
   const selectedBin = selectedPlacement ? binMap.get(selectedPlacement.bin_id) : null
 
   return (
@@ -386,6 +456,22 @@ export default function ProjectSketchPage() {
       {/* the plan comes first on a phone, with its controls scrolling underneath */}
       <div className="flex min-h-0 flex-1 max-lg:flex-col-reverse">
       <aside aria-label="Drawer settings" className="flex-shrink-0 divide-y divide-border overflow-y-auto border-border bg-surface px-4 scrollbar-thin max-lg:h-[42%] max-lg:border-t lg:w-72 lg:border-r">
+          {hasDrawer && selectedStack && selectedBin && (
+            <StackPanel
+              key={selectedStack.id}
+              stack={selectedStack}
+              measure={measures.get(selectedStack.id)!}
+              limitMm={heightLimit}
+              baseMm={underBins}
+              candidates={binsForTop(selectedStack, bins, heightLimit, underBins)}
+              raisingBinId={raisingBinId}
+              onAdd={(binId, rotation) => handleAddOnTop(selectedStack.id, binId, rotation)}
+              onRemove={handleRemove}
+              onSwap={handleSwap}
+              onRaiseLip={handleRaiseLip}
+            />
+          )}
+
           <section className="py-4">
             <h3 className="text-sm font-semibold text-text-primary mb-2">Drawer size</h3>
             {hasDrawer ? (
@@ -414,6 +500,21 @@ export default function ProjectSketchPage() {
                 </label>
                 <p className="text-2xs text-text-muted">
                   {gridX} x {gridY} units · {(gridX * GRID_UNIT).toFixed(0)} x {(gridY * GRID_UNIT).toFixed(0)} mm
+                </p>
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  Height limit (mm)
+                  <OptionalNumber label="Height limit in mm" value={heightLimit} placeholder="None" min={DRAWER_HEIGHT_MIN} max={DRAWER_HEIGHT_MAX} onCommit={setHeightLimit} />
+                </div>
+                {heightLimit !== null && (
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    Under the bins (mm)
+                    <OptionalNumber label="Height under the bins in mm" value={baseHeight || null} placeholder="0" min={0} max={100} onCommit={value => setBaseHeight(value ?? 0)} />
+                  </div>
+                )}
+                <p className="text-2xs text-text-secondary">
+                  {heightLimit === null
+                    ? `Measure from the drawer floor to the lowest thing above it, such as ${DEFAULT_DRAWER_HEIGHT}. Stacks are then checked against it.`
+                    : 'Under the bins is the part of a baseplate below their feet. It is 0 for a plain baseplate, which the feet drop into.'}
                 </p>
                 <button
                   type="button"
@@ -445,7 +546,7 @@ export default function ProjectSketchPage() {
               <div className="space-y-1 text-xs tabular-nums text-text-secondary">
                 <div className="flex justify-between"><span>Used</span><span>{stats.usedUnits} / {stats.drawerUnits} units</span></div>
                 <div className="flex justify-between"><span>Free</span><span>{stats.freeUnits} units</span></div>
-                <div className="flex justify-between"><span>Placements</span><span>{stats.placementCount}</span></div>
+                <div className="flex justify-between"><span>Placements</span><span>{placements.length}</span></div>
               </div>
               <div className="mt-2 h-1.5 w-full rounded-full bg-elevated overflow-hidden">
                 <div className="h-full bg-accent" style={{ width: `${Math.min(100, stats.coverage * 100)}%` }} />
@@ -456,8 +557,23 @@ export default function ProjectSketchPage() {
                   {[
                     overlapping.size > 0 ? `${overlapping.size} overlapping` : null,
                     outOfBounds.size > 0 ? `${outOfBounds.size} outside drawer` : null,
+                    heightProblems.length > 0 ? `${heightProblems.length} with a height problem` : null,
                   ].filter(Boolean).join(' · ')}
                 </p>
+              )}
+              {heightProblems.length > 0 && (
+                <ul className="mt-1">
+                  {heightProblems.map(stack => {
+                    const [{ bin }] = measures.get(stack.id)!.levels
+                    return (
+                      <li key={stack.id}>
+                        <button type="button" onClick={() => setSelectedPlacementId(stack.id)} className="min-h-8 cursor-pointer text-left text-xs font-medium text-accent hover:underline coarse:min-h-11">
+                          {stack.placements.length > 1 ? `Stack on ${binLabel(bin)}` : binLabel(bin)}
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
               )}
               {arrangeNotice && (
                 <div role="status" className="mt-2 flex items-start gap-1 text-2xs text-warning">
@@ -618,7 +734,7 @@ export default function ProjectSketchPage() {
           </div>
           <p className="truncate text-xs text-text-muted max-lg:hidden">
             {hasDrawer
-              ? 'Drag bins in · drag to move · R rotates · D duplicates · Delete removes'
+              ? 'Drag bins in · drag to move · select to stack · R rotates · D duplicates · Delete removes'
               : 'Set a drawer size to start planning'}
           </p>
         </div>
@@ -635,12 +751,13 @@ export default function ProjectSketchPage() {
           ) : view === '2d' ? (
             <DrawerSketchCanvas
               bins={binMap}
-              placements={placements}
+              stacks={stacks}
+              measures={measures}
               drawerX={gridX}
               drawerY={gridY}
-              selectedPlacementId={selectedPlacementId}
+              selectedPlacementId={selectedStack?.id ?? null}
               overlapping={overlapping}
-              outOfBounds={outOfBounds}
+              warned={warned}
               onSelect={setSelectedPlacementId}
               onMove={handleMove}
               onDropBin={handleDropBin}
@@ -648,12 +765,14 @@ export default function ProjectSketchPage() {
           ) : (
             <DrawerSketch3D
               bins={binMap}
-              placements={placements}
+              stacks={stacks}
+              measures={measures}
+              limitMm={heightLimit}
               drawerX={gridX}
               drawerY={gridY}
-              selectedPlacementId={selectedPlacementId}
+              selectedPlacementId={selectedStack?.id ?? null}
               overlapping={overlapping}
-              outOfBounds={outOfBounds}
+              warned={warned}
               stlUrls={stlUrls}
               onSelect={setSelectedPlacementId}
             />
@@ -663,7 +782,7 @@ export default function ProjectSketchPage() {
           {hasDrawer && selectedPlacement && selectedBin && (
             <div className="absolute bottom-3 left-3 right-3 z-20 toolbar w-fit max-w-[calc(100%-1.5rem)] px-3 py-1.5 flex flex-wrap items-center gap-x-2">
               <span className="max-w-[200px] truncate text-xs font-medium">
-                {binLabel(selectedBin)}
+                {selectedStack!.placements.length > 1 ? `Stack of ${selectedStack!.placements.length}` : binLabel(selectedBin)}
               </span>
               <span className="text-2xs text-text-muted">
                 {selectedPlacement.x} / {selectedPlacement.y} · {selectedPlacement.rotation}°
@@ -686,18 +805,21 @@ export default function ProjectSketchPage() {
               </button>
               <button
                 type="button"
-                onClick={() => handleRemove(selectedPlacement.id)}
+                onClick={() => handleRemoveStack(selectedPlacement.id)}
                 data-delete-shortcut
                 className="btn-icon hover:!text-danger"
-                title="Remove from drawer (Delete)"
+                title={selectedStack!.placements.length > 1 ? 'Remove the whole stack from the drawer (Delete)' : 'Remove from drawer (Delete)'}
               >
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
-              <span className="w-px h-4 bg-border-subtle" />
-              <ColorSwatches
-                value={selectedPlacement.color}
-                onChange={color => handleSetColor(selectedPlacement.id, color)}
-              />
+              {/* on a phone the list's palette button sets the colour, so the plan stays in view */}
+              <span className="h-4 w-px bg-border-subtle max-lg:hidden" />
+              <span className="max-lg:hidden">
+                <ColorSwatches
+                  value={selectedPlacement.color}
+                  onChange={color => handleSetColor(selectedPlacement.id, color)}
+                />
+              </span>
             </div>
           )}
         </div>

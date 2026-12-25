@@ -10,7 +10,7 @@ vi.mock('@/lib/api')
 const tool: Tool = {
   id: 't1', name: 'Pliers', points: [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 20 }, { x: 0, y: 20 }],
   finger_holes: [], interior_rings: [], smoothed: false, smooth_level: 0.5, source_session_id: null, image_context: null,
-  category: null, drawer: null, tags: [], project_ids: [], review_status: null, needs_cleanup: false, created_at: null,
+  category: null, drawer: null, tags: [], project_ids: [], review_status: null, needs_cleanup: false, height_mm: null, created_at: null,
 }
 const shaped: Tool = { ...tool, height_mm: 20, shape: { source: 'model', height_mm: 20, profile: null } }
 const view = {
@@ -74,6 +74,13 @@ describe('pocket floor shape', () => {
       points: [{ at: 0, bottom: 8, top: 20 }, { at: 1, bottom: 0, top: 40 }], angle: 0,
     }))
     expect(await screen.findByLabelText('The tool from the side')).toBeTruthy()
+  })
+
+  it('starts from a thickness entered before', async () => {
+    vi.mocked(api.shapeToolFromModel).mockResolvedValue({ tool_id: 't1', height_mm: 31, up: 'z', match: 0.9, scale: 1, warnings: [] })
+    open({ tool: { ...tool, height_mm: 31 } })
+    pick('3D model of the tool', new File(['solid'], 'pliers.stl'))
+    await waitFor(() => expect(api.shapeToolFromModel).toHaveBeenCalledWith('t1', expect.anything(), { up: null, heightMm: 31 }))
   })
 
   it('goes back to flat floors', async () => {

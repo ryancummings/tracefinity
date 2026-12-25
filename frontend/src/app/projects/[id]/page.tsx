@@ -32,8 +32,8 @@ import { BinFoam } from '@/components/ToolPocket'
 import { ToolSummaryButton, ToolSummaryItem } from '@/components/ToolSummaryItem'
 import { useDeleteConfirmation } from '@/hooks/useDeleteConfirmation'
 import { flushSettings } from '@/lib/settingsSync'
-import { binOverrides, getDefaultBinConfig, stackBinSettings } from '@/lib/binDefaults'
-import { getSettings } from '@/lib/settings'
+import { binOverrides, stackBinSettings } from '@/lib/binDefaults'
+import { useSettings } from '@/hooks/useSettings'
 import { projectScopedHref } from '@/lib/projectNavigation'
 import {
   binLabel,
@@ -123,7 +123,14 @@ export default function ProjectPage() {
   const [allowReassignBins, setAllowReassignBins] = useState(false)
   const [collapsedSections, setCollapsedSections] = useState<ProjectSectionCollapseState>(loadProjectSectionCollapseState)
   const [healthIssues, setHealthIssues] = useState<ProjectHealthIssue[]>([])
-  const [projectDefaultConfig, setProjectDefaultConfig] = useState<BinConfig>(() => getDefaultBinConfig())
+  const { binDefaults } = useSettings()
+  const userDefaultConfig = useMemo(() => stackBinSettings(binDefaults), [binDefaults])
+  // unsaved edits, with the defaults they were made on: those can change on another device meanwhile
+  const [defaultsDraft, setDefaultsDraft] = useState<{ config: BinConfig; base: BinConfig } | null>(null)
+  const projectDefaultConfig = useMemo(
+    () => defaultsDraft?.config ?? stackBinSettings(binDefaults, project?.default_bin_config),
+    [defaultsDraft, binDefaults, project],
+  )
   const [savingProjectDefaults, setSavingProjectDefaults] = useState(false)
   const [projectDefaultsStatus, setProjectDefaultsStatus] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -154,7 +161,7 @@ export default function ProjectPage() {
         ])
         const savedAddToolsOpen = window.localStorage.getItem('tracefinity.project.addToolsOpen')
         setProject(p)
-        setProjectDefaultConfig(stackBinSettings(getSettings().binDefaults, p.default_bin_config))
+        setDefaultsDraft(null)
         setProjectDefaultsStatus(null)
         setProjects(allProjects)
         setTools(t)
@@ -269,12 +276,13 @@ export default function ProjectPage() {
     if (!project) return
     setSavingProjectDefaults(true)
     setError(null)
-    const overrides = binOverrides(projectDefaultConfig, getDefaultBinConfig())
+    const overrides = binOverrides(projectDefaultConfig, defaultsDraft?.base ?? userDefaultConfig)
     try {
       const updated = await updateProject(project.id, {
         default_bin_config: Object.keys(overrides).length > 0 ? overrides : null,
       })
       setProject(updated)
+      setDefaultsDraft(null)
       setProjectDefaultsStatus('Project defaults saved')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'failed to save project defaults')
@@ -290,7 +298,7 @@ export default function ProjectPage() {
     try {
       const updated = await updateProject(project.id, { default_bin_config: null })
       setProject(updated)
-      setProjectDefaultConfig(getDefaultBinConfig())
+      setDefaultsDraft(null)
       setProjectDefaultsStatus('Using your defaults')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'failed to clear project defaults')
@@ -906,8 +914,11 @@ export default function ProjectPage() {
             <p className="mb-2 text-xs text-text-secondary">Settings you change here win over your own defaults for new bins in this project.</p>
             <BinConfigurator
               config={projectDefaultConfig}
-              onChange={next => { setProjectDefaultConfig(next); setProjectDefaultsStatus('Not saved yet') }}
-              base={getDefaultBinConfig()}
+              onChange={config => {
+                setDefaultsDraft(draft => ({ config, base: draft?.base ?? userDefaultConfig }))
+                setProjectDefaultsStatus('Not saved yet')
+              }}
+              base={userDefaultConfig}
               baseLabel="Your default"
               forDefaults
             />

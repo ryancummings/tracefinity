@@ -6,7 +6,8 @@ import { Alert } from '@/components/Alert'
 import { Dialog } from '@/components/Dialog'
 import { ModelUpSelect } from '@/components/ModelUpSelect'
 import { ProfileEditor } from '@/components/ProfileEditor'
-import { MAX_HEIGHT_MM, OptionalNumber } from '@/components/ToolHeightPanel'
+import { OptionalNumber } from '@/components/OptionalNumber'
+import { MAX_HEIGHT_MM } from '@/components/ToolHeightPanel'
 import { SidePicture, UndersidePicture } from '@/components/ToolShapePictures'
 import { clearToolShape, getTool, getToolShape, readSidePhoto, setSideProfile, shapeToolFromModel } from '@/lib/api'
 import { flipEnds, photoFrame, plainFrame, profileHeight, settled, stretchTo } from '@/lib/toolShape'
@@ -39,7 +40,8 @@ export function ToolShapeDialog({ tool, onBeforeFit, onChange, onClose }: Props)
   const [error, setError] = useState<string | null>(null)
   const [model, setModel] = useState<{ file: File; result: ToolModelResult } | null>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
-  const [measured, setMeasured] = useState<number | null>(null)
+  // a shape sets the thickness too, so only one entered before it was measured
+  const [measured, setMeasured] = useState<number | null>(tool.shape ? null : tool.height_mm)
   const modelInput = useRef<HTMLInputElement>(null)
   const photoInput = useRef<HTMLInputElement>(null)
   const photoUrl = draft?.photoUrl

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { generateBinStl, getImageUrl } from '@/lib/api'
 
 /**
@@ -13,6 +13,7 @@ export function useBinStlUrls(binIds: string[], enabled: boolean) {
   const [stlUrls, setStlUrls] = useState<Map<string, string>>(() => new Map())
   const [pendingCount, setPendingCount] = useState(0)
   const requestedRef = useRef<Set<string>>(new Set())
+  const [round, setRound] = useState(0)
 
   // a stable key: moving or recolouring placements rebuilds the id array but
   // must not tear down generation that is already running
@@ -61,7 +62,13 @@ export function useBinStlUrls(binIds: string[], enabled: boolean) {
       unfinished.clear()
       if (released > 0) setPendingCount(count => Math.max(0, count - released))
     }
-  }, [enabled, key])
+  }, [enabled, key, round])
 
-  return { stlUrls, pendingCount }
+  /** Ask for a bin's model again after its settings changed. */
+  const refresh = useCallback((binId: string) => {
+    requestedRef.current.delete(binId)
+    setRound(n => n + 1)
+  }, [])
+
+  return { stlUrls, pendingCount, refresh }
 }

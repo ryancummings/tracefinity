@@ -3,6 +3,7 @@
 import { useState, useRef, useCallback, useEffect } from 'react'
 import type { CutoutShape, DepthSplit, FingerHole, PlacedTool, TextLabel } from '@/types'
 import { depthDivider, positionAt } from '@/lib/depthSplit'
+import { hasShapedFloor } from '@/lib/stacking'
 import { snapToGrid as snapToGridUtil } from '@/lib/svg'
 import { GRID_UNIT, DISPLAY_SCALE, SNAP_GRID } from '@/lib/constants'
 import { BinEditorToolbar } from '@/components/BinEditorToolbar'
@@ -40,6 +41,8 @@ interface Props {
   onToggleSmoothed?: (toolId: string, smoothed: boolean) => void
   smoothLevels?: Map<string, number>
   onSmoothLevelChange?: (toolId: string, level: number) => void
+  toolThickness?: Map<string, number>
+  onThicknessChange?: (toolId: string, mm: number | null) => void
   onDraggingChange?: (dragging: boolean) => void
 }
 
@@ -90,6 +93,8 @@ export function BinEditor({
   onToggleSmoothed,
   smoothLevels,
   onSmoothLevelChange,
+  toolThickness,
+  onThicknessChange,
   onDraggingChange,
 }: Props) {
   const svgRef = useRef<SVGSVGElement>(null)
@@ -690,6 +695,7 @@ export function BinEditor({
           smoothed={smoothedToolIds?.has(selectedTool.tool_id) ?? false} smoothLevel={smoothLevels?.get(selectedTool.tool_id) ?? 0.5}
           onShapedFloorChange={shapedToolIds?.has(selectedTool.tool_id) ? shaped => setShapedFloor(selectedTool.id, shaped) : undefined}
           onToggleSmoothed={onToggleSmoothed} onSmoothLevelChange={onSmoothLevelChange}
+          thickness={toolThickness?.get(selectedTool.tool_id) ?? null} onThicknessChange={onThicknessChange} insertHeight={hasShapedFloor(selectedTool, shapedToolIds?.has(selectedTool.tool_id) ?? false) ? 0 : insertAllowance}
           onDepthChange={d => setCutoutDepthOverride(selectedTool.id, d)} onDepthSplitChange={split => setDepthSplit(selectedTool.id, split)} onEdit={onEditTool} onRemove={handleDeleteTool}
         />
       )}

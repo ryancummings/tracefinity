@@ -9,6 +9,7 @@ import { calcMaxCutoutDepth, createPartialBinsValues } from '@/lib/binDefaults'
 import { changedBinSettings, formatBinSetting, restoreBinSetting } from '@/lib/binSettings'
 import { maxGridUnitsForOtherAxis } from '@/lib/constants'
 import { BED_SIZE_MAX_MM, BED_SIZE_MIN_MM } from '@/lib/settings'
+import { clearsBinAbove, formatMm, rimUnitsToClear, roomAboveFace, type BinContents } from '@/lib/stacking'
 import { cn, sliderFill } from '@/lib/utils'
 import { ClassValue } from 'clsx'
 
@@ -23,8 +24,42 @@ interface Props {
   base?: BinConfig
   // what that layer is called, such as "Your default"
   baseLabel?: string
+  // what stands out of this bin, for stacking
+  contents?: BinContents
   // defaults have no footprint of their own to switch cells off in
   forDefaults?: boolean
+}
+
+/** Whether another bin can stand on this one, and the lip that lets it. */
+function StackingNote({ config, contents: { stickOut, toolsWithoutHeight }, onRaise }: {
+  config: BinConfig
+  contents: BinContents
+  onRaise: (units: number) => void
+}) {
+  const unchecked = toolsWithoutHeight.length
+  const blocked = stickOut !== null && !clearsBinAbove(config, stickOut.mm)
+  const raiseTo = stickOut ? rimUnitsToClear(stickOut.mm) : null
+  if (!stickOut && unchecked === 0) return null
+  return (
+    <div className="mb-2 space-y-1 text-xs">
+      {blocked && (
+        <div role="status" className="rounded bg-warning-soft px-2.5 py-2 text-warning">
+          <p>
+            {stickOut.is_label ? `The raised label “${stickOut.name}”` : stickOut.name} stands {formatMm(stickOut.mm)} above the top face. A bin on top has {formatMm(roomAboveFace(config))} of room.
+          </p>
+          {raiseTo !== null
+            ? <button type="button" onClick={() => onRaise(raiseTo)} className="btn-secondary mt-2 h-8 w-full px-2 text-xs">Set Raise Lip to {raiseTo}u</button>
+            : <p className="mt-1">Raise Lip cannot clear this. Use a deeper pocket, or keep this bin on top.</p>}
+        </div>
+      )}
+      {!blocked && unchecked === 0 && <p className="text-text-secondary">Another bin can stand on this one.</p>}
+      {unchecked > 0 && (
+        <p className="text-text-secondary">
+          {unchecked === 1 ? `${toolsWithoutHeight[0]} has` : `${unchecked} tools have`} no thickness yet, so stacking is not checked. Select a tool in the layout to add it.
+        </p>
+      )}
+    </div>
+  )
 }
 
 interface Layer {
@@ -263,7 +298,7 @@ function HintBanner({ children }: { children: React.ReactNode }) {
   )
 }
 
-export function BinConfigurator({ config, onChange, autoSize, onAutoSizeChange, base, baseLabel = 'Default', forDefaults }: Props) {
+export function BinConfigurator({ config, onChange, autoSize, onAutoSizeChange, base, baseLabel = 'Default', contents, forDefaults }: Props) {
   function update(partial: Partial<BinConfig>) {
     onChange({ ...config, ...partial })
   }
@@ -349,7 +384,7 @@ export function BinConfigurator({ config, onChange, autoSize, onAutoSizeChange, 
       </Group>
 
       <Group title="Pockets" summary={`${config.cutout_depth} mm deep, ${config.cutout_clearance} mm clearance`}>
-      <BinCrossSection config={config} />
+      <BinCrossSection config={config} stickOut={contents?.stickOut} />
       <SliderRow
         label="Cutout Depth"
         setting="cutout_depth"
@@ -470,6 +505,7 @@ export function BinConfigurator({ config, onChange, autoSize, onAutoSizeChange, 
               unit="u"
               onChange={(v) => update({ rim_units: v })}
             />
+            {contents && <StackingNote config={config} contents={contents} onRaise={rim_units => update({ rim_units })} />}
           </div>
         )}
       </Group>

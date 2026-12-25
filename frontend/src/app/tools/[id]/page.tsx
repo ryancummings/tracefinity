@@ -7,11 +7,13 @@ import { Box, Download, Folder, Loader2 } from 'lucide-react'
 import { getTool, updateTool, autoRotateTool, getToolSvgUrl, getImageUrl, listProjects } from '@/lib/api'
 import { useDebouncedSave } from '@/hooks/useDebouncedSave'
 import { useProjectSource } from '@/hooks/useProjectSource'
+import { TOOL_THICKNESS_MAX } from '@/lib/stacking'
 import { projectNameMap } from '@/lib/projectSelectors'
 import { ToolEditor } from '@/components/ToolEditor'
 import { ToolShapeDialog } from '@/components/ToolShapeDialog'
 import { Alert } from '@/components/Alert'
 import { Breadcrumb } from '@/components/Breadcrumb'
+import { OptionalNumber } from '@/components/OptionalNumber'
 import { EditorNavigation } from '@/components/EditorNavigation'
 import type { Tool, Point, FingerHole, AffineMatrix, BinProjectSummary } from '@/types'
 
@@ -74,6 +76,7 @@ export default function ToolPage() {
         interior_rings: tool.interior_rings,
         smoothed: tool.smoothed,
         smooth_level: tool.smooth_level,
+        height_mm: tool.height_mm,
         ...(tool.image_context ? { source_image_transform: tool.image_context.transform } : {}),
       })
     },
@@ -100,6 +103,10 @@ export default function ToolPage() {
 
   const handleInteriorRingsChange = useCallback((interior_rings: Point[][]) => {
     setTool(prev => prev ? { ...prev, interior_rings } : null)
+  }, [])
+
+  const handleThicknessChange = useCallback((height_mm: number | null) => {
+    setTool(prev => prev ? { ...prev, height_mm } : null)
   }, [])
 
   // fetches the optimal angle only; ToolEditor applies it so the outline,
@@ -181,6 +188,10 @@ export default function ToolPage() {
             </span>
           ) : 'No projects assigned'}
         </nav>
+        <div className="flex flex-shrink-0 items-center gap-2 text-xs max-lg:order-last max-lg:w-full max-lg:justify-between max-lg:pb-1 max-lg:pl-3" title="From the table to the tool's highest point, lying as in the photo. Used to check whether bins can stack.">
+          <span>Thickness (mm)<span className="ml-1.5 text-text-secondary lg:hidden">table to highest point</span></span>
+          <OptionalNumber label="Tool thickness in mm, from the table to its highest point" value={tool.height_mm} placeholder="?" min={0.1} max={TOOL_THICKNESS_MAX} onCommit={handleThicknessChange} />
+        </div>
         <button onClick={() => setShapeOpen(true)} className="btn-secondary h-9 flex-shrink-0 px-3 text-xs">
           <Box className="h-4 w-4" />
           {tool.shape ? 'Floor: shaped' : 'Floor: flat'}

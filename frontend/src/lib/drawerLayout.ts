@@ -31,14 +31,6 @@ export function snapForBin(bin: Pick<BinSummary, 'half_grid_base'> | undefined):
   return bin?.half_grid_base ? HALF_GRID_SNAP : FULL_GRID_SNAP
 }
 
-/**
- * Approximate bin height in mm: 7mm per unit plus the stacking lip. Only used
- * for the placeholder block shown until a bin's real model has been generated.
- */
-export function binHeightMm(heightUnits: number): number {
-  return heightUnits * 7 + 4.4
-}
-
 export interface UnitRect {
   x: number
   y: number

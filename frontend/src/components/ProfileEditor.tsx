@@ -2,7 +2,8 @@
 
 import { useRef, useState } from 'react'
 import type { KeyboardEvent, PointerEvent } from 'react'
-import { OptionalNumber, MAX_HEIGHT_MM } from '@/components/ToolHeightPanel'
+import { OptionalNumber } from '@/components/OptionalNumber'
+import { MAX_HEIGHT_MM } from '@/components/ToolHeightPanel'
 import type { Point, ProfilePoint } from '@/types'
 import { addPlace, edgeLine, framePoint, moveEdge, moveEnd, profileOutline } from '@/lib/toolShape'
 import type { ProfileFrame } from '@/lib/toolShape'

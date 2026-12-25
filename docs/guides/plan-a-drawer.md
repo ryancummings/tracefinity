@@ -30,11 +30,21 @@ The count next to each bin in the list is how many copies are placed. Print each
 
 ![A drawer plan in the 2D top-down view, with bins on the drawer grid showing tool outlines, one bin selected, and the sidebar listing drawer size, space usage and project bins.](images/plan-a-drawer/drawer-plan-2d@2x.png "Each bin shows its tools, its size and a height marker. Copies are counted in the list.")
 
-## 5. Check the warnings and the 3D view
+## 5. Stack bins
 
-A bin that overlaps another turns red with a dashed outline. One that hangs out of the drawer turns amber, also dashed. **Space usage** counts both, with the units used and free. Anything **Auto arrange** could not fit keeps its old spot and shows the same dashed outline.
+1. Measure from the drawer floor to the lowest thing above it, such as the frame the drawer slides under. Type it as **Height limit** under **Drawer size**.
+2. If your baseplate has a layer below the bins, for magnets or weight, type its height as **Under the bins**. The feet drop right into a plain baseplate, so leave that at 0.
+3. Select a bin in the plan and click **Stack a bin on top**. Only bins with the same width and depth are offered, and those that would be too high say so.
 
-Click **3D** above the plan to see the real bin models, pockets and heights. A bin shows as a see-through block until its model has generated. The bars in the corner of each bin in the 2D view count its **Height** only, so check Raise Lip in 3D. There is no drawer height setting. Compare the drawer with your tallest bin's height in the bin editor's **Dimensions** panel, plus any height your baseplate adds.
+The panel shows the stack from the side, with its full height. Use the arrows to change the order. Dragging, turning, duplicating or removing in the plan acts on the whole stack.
+
+The plan warns when a stack is too high, or when a tool stands too far out of its pocket for the bin above. **Set Raise Lip** fixes the second one by changing that bin, so print it again if you already have it. Both checks leave 1 mm above a tool. They need the tool's **Thickness**, which you set on the tool's page or by selecting the tool in its bin. Tools without one are listed as not checked. See [Stack bins over tools taller than their pocket](stack-over-tall-tools.md).
+
+## 6. Check the warnings and the 3D view
+
+A bin that overlaps another turns red with a dashed outline. One that hangs out of the drawer turns amber, also dashed. One with a height problem is amber too. **Space usage** counts them, with the units used and free. Anything **Auto arrange** could not fit keeps its old spot and shows the same dashed outline.
+
+Click **3D** above the plan to see the real bin models, pockets and heights. A bin shows as a see-through block until its model has generated. The bars in the corner of each bin in the 2D view count its **Height** only. A height limit shows in 3D as a box around the drawer.
 
 ![The same drawer plan in the 3D view, showing each bin's real model with its pockets and height.](images/plan-a-drawer/drawer-plan-3d@2x.png "The 3D view renders the same models you would print.")
 

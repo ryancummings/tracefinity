@@ -5,6 +5,7 @@ import type { BinSummary, ProjectBinPlacement } from '@/types'
 import { GRID_UNIT } from '@/lib/constants'
 import { useTouchDrag } from '@/hooks/useTouchDrag'
 import { polygonPathData } from '@/lib/svg'
+import { formatMm, type Stack, type StackMeasure } from '@/lib/stacking'
 import {
   DEFAULT_BIN_COLOR,
   binFootprint,
@@ -20,12 +21,14 @@ export const BIN_DRAG_MIME = 'application/x-tracefinity-bin'
 
 interface Props {
   bins: Map<string, BinSummary>
-  placements: ProjectBinPlacement[]
+  stacks: Stack[]
+  measures: Map<string, StackMeasure>
   drawerX: number
   drawerY: number
   selectedPlacementId: string | null
   overlapping: Set<string>
-  outOfBounds: Set<string>
+  /** Stacks outside the drawer, or with a height problem. */
+  warned: Set<string>
   onSelect: (placementId: string | null) => void
   onMove: (placementId: string, x: number, y: number) => void
   onDropBin: (binId: string, x: number, y: number) => void
@@ -106,12 +109,13 @@ function HeightIndicator({ x, y, heightUnits }: { x: number; y: number; heightUn
 
 export function DrawerSketchCanvas({
   bins,
-  placements,
+  stacks,
+  measures,
   drawerX,
   drawerY,
   selectedPlacementId,
   overlapping,
-  outOfBounds,
+  warned,
   onSelect,
   onMove,
   onDropBin,
@@ -139,7 +143,7 @@ export function DrawerSketchCanvas({
 
   useEffect(() => {
     if (!drag) return
-    const placement = placements.find(p => p.id === drag.placementId)
+    const placement = stacks.find(stack => stack.id === drag.placementId)?.placements[0]
     const bin = placement && bins.get(placement.bin_id)
     if (!placement || !bin) return
 
@@ -166,7 +170,7 @@ export function DrawerSketchCanvas({
       window.removeEventListener('mousemove', handleMouseMove)
       window.removeEventListener('mouseup', handleMouseUp)
     }
-  }, [drag, bins, placements, drawerX, drawerY, toUnits])
+  }, [drag, bins, stacks, drawerX, drawerY, toUnits])
 
   function handleBinMouseDown(placement: ProjectBinPlacement) {
     return (e: React.MouseEvent) => {
@@ -247,15 +251,18 @@ export function DrawerSketchCanvas({
           />
         ))}
 
-        {placements.map(placement => {
+        {stacks.map(({ id, placements }) => {
+          // a stack is seen from above: its place comes from the floor, its contents from the top
+          const placement = placements[placements.length - 1]
           const bin = bins.get(placement.bin_id)
           if (!bin) return null
+          const height = measures.get(id)?.height
           const rect = placementRect(placement, bin)
-          const isSelected = selectedPlacementId === placement.id
+          const isSelected = selectedPlacementId === id
           const colors = binColors(
             isSelected,
-            overlapping.has(placement.id),
-            outOfBounds.has(placement.id),
+            overlapping.has(id),
+            warned.has(id),
             placement.color,
           )
           const label = bin.name || `Bin ${bin.id.slice(0, 8)}`
@@ -266,13 +273,13 @@ export function DrawerSketchCanvas({
 
           return (
             <g
-              key={placement.id}
+              key={id}
               className="cursor-move"
-              onMouseDown={handleBinMouseDown(placement)}
+              onMouseDown={handleBinMouseDown(placements[0])}
               onClick={e => e.stopPropagation()}
             >
               <title>
-                {`${label} · ${bin.grid_x}x${bin.grid_y} · ${bin.height_units}u high`}
+                {`${label} · ${bin.grid_x}x${bin.grid_y} · ${placements.length > 1 ? `${placements.length} bins stacked, ${formatMm(height ?? 0)}` : `${bin.height_units}u`} high`}
                 {bin.half_grid_base ? ' · half-grid base' : ''}
               </title>
               <rect
@@ -284,6 +291,14 @@ export function DrawerSketchCanvas({
                 strokeDasharray={colors.dashed ? '5,3' : undefined}
                 rx={2}
               />
+              {placements.length > 1 && (
+                <rect
+                  x={left + 2.5} y={top + 2.5}
+                  width={rect.w * GRID_UNIT - 5} height={rect.h * GRID_UNIT - 5}
+                  fill="none" stroke={colors.stroke} strokeWidth={0.8} rx={1.5}
+                  className="pointer-events-none"
+                />
+              )}
               {bin.preview_tools.map((tool, index) => (
                 <path
                   key={index}
@@ -324,7 +339,16 @@ export function DrawerSketchCanvas({
               >
                 {bin.grid_x}x{bin.grid_y}{placement.rotation !== 0 ? ` · ${placement.rotation}°` : ''}
               </text>
-              <HeightIndicator x={right - 3} y={bottom - 3} heightUnits={bin.height_units} />
+              {placements.length > 1 ? (
+                <text
+                  x={right - 4} y={bottom - 4}
+                  textAnchor="end" fontSize={6.5} fontWeight={700}
+                  fill="#ffffff" stroke="#14201c" strokeWidth={1.6} strokeLinejoin="round" paintOrder="stroke"
+                  className="pointer-events-none select-none"
+                >
+                  {placements.length} high
+                </text>
+              ) : <HeightIndicator x={right - 3} y={bottom - 3} heightUnits={bin.height_units} />}
             </g>
           )
         })}
