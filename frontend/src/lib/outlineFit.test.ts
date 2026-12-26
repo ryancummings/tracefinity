@@ -129,6 +129,13 @@ describe('fitOutline', () => {
     expect(farthest(strip, fitOutline(fitter, TIDY_MM))).toBeLessThan(1)
   })
 
+  it('keeps the teeth of a finely serrated edge', () => {
+    // 150 teeth, 1.2 mm deep: more corners than the fit looks at
+    const teeth = Array.from({ length: 300 }, (_, i) => ({ x: i, y: i % 2 ? 1.2 : 0 }))
+    const comb = [...teeth, { x: 300, y: 20 }, { x: 0, y: 20 }]
+    expect(farthest(comb, tidy(comb))).toBeLessThanOrEqual(2 * TIDY_MM)
+  })
+
   it('leaves an outline alone when its points are nearly all in one place', () => {
     const speck = [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }, { x: 5, y: 0 }]
     expect(tidy(speck)).toEqual(speck)

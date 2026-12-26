@@ -404,11 +404,11 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
     const level = accuracyForEpsilon(baseRef.current, TIDY_MM)
     const next = deriveSimplified(level)
     if (!next) return
+    const now = pointsRef.current
+    if (next.length === now.length && next.every(p => now.some(q => Math.hypot(p.x - q.x, p.y - q.y) < 1e-6))) return
     simplifyPending.current = false
     simplifyLevelRef.current = level
     setSimplifyLevel(level)
-    const now = pointsRef.current
-    if (next.length === now.length && next.every((p, i) => p.x === now[i].x && p.y === now[i].y)) return
     keepSimplified(next)
   }, [deriveSimplified, keepSimplified])
 

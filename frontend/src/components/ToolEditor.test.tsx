@@ -233,6 +233,15 @@ describe('ToolEditor smoothing', () => {
     expect(screen.getByText('All 40')).toBeTruthy()
   })
 
+  it('leaves the points slider where it is when there is nothing to tidy', () => {
+    const { onPointsChange } = renderEditor()
+    openSmoothing()
+    fireEvent.click(screen.getByRole('button', { name: 'Tidy up points' }))
+
+    expect(onPointsChange).not.toHaveBeenCalled()
+    expect((screen.getByRole('slider', { name: 'Points to drag' }) as HTMLInputElement).value).toBe('1')
+  })
+
   it('adds no undo step when the points slider is only focused or tapped', () => {
     const { onPointsChange } = renderEditor()
     openSmoothing()

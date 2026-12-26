@@ -32,21 +32,27 @@ type Piece =
 type Arc = Extract<Piece, { kind: 'arc' }>
 
 export interface OutlineFitter {
+  outline: Point[]
+  // the outline, thinned if it is long
   vertices: Point[]
   // best line and arc over `length` edges from vertex `start`
   pieces: (start: number, length: number) => Piece[]
 }
 
-function limitVertices(points: Point[]): Point[] {
-  let kept = points.filter((p, i) => {
+function withoutRepeats(points: Point[]): Point[] {
+  const kept = points.filter((p, i) => {
     const next = points[(i + 1) % points.length]
     return Math.hypot(next.x - p.x, next.y - p.y) > 1e-6
   })
-  if (kept.length < 3) return points
+  return kept.length < 3 ? points : kept
+}
+
+function limitVertices(outline: Point[]): Point[] {
+  let kept = outline
   for (let epsilon = 0.05; kept.length > MAX_VERTICES; epsilon *= 1.5) {
-    const next = simplifyPolygon(kept, epsilon)
+    const next = simplifyPolygon(outline, epsilon)
     // handed back as it was: a strip this thin would collapse to a line
-    if (next === kept) {
+    if (next === outline) {
       const every = kept.length / MAX_VERTICES
       return Array.from({ length: MAX_VERTICES }, (_, i) => kept[Math.floor(i * every)])
     }
@@ -109,7 +115,8 @@ function fitArc(samples: Point[], from: number, to: number): Piece | null {
 
 /** Measures every stretch of an outline once, so that trying another tolerance is quick. */
 export function outlineFitter(points: Point[]): OutlineFitter {
-  const vertices = limitVertices(points)
+  const outline = withoutRepeats(points)
+  const vertices = limitVertices(outline)
   const n = vertices.length
   const lengths = vertices.map((p, i) => Math.hypot(vertices[(i + 1) % n].x - p.x, vertices[(i + 1) % n].y - p.y))
   const step = Math.max(SAMPLE_MM, lengths.reduce((a, b) => a + b, 0) / MAX_SAMPLES)
@@ -139,7 +146,7 @@ export function outlineFitter(points: Point[]): OutlineFitter {
     }
     return found
   }
-  return { vertices, pieces }
+  return { outline, vertices, pieces }
 }
 
 interface Split { cost: number; ends: number[]; pieces: Piece[] }
@@ -242,7 +249,7 @@ const strays = (points: Point[], outline: Point[], limit: number) =>
   points.some(p => distanceToOutline(p, outline) > limit)
 
 function fitAt(fitter: OutlineFitter, tolerance: number): Point[] {
-  const { vertices } = fitter
+  const { outline, vertices } = fitter
 
   // starting halfway along a side would split it, so start again from each joint found
   let best = splitFrom(fitter, 0, tolerance)
@@ -258,15 +265,16 @@ function fitAt(fitter: OutlineFitter, tolerance: number): Point[] {
     return piece.kind === 'arc' ? [start, ...arcPoints(piece, start, pieces.length > 1 ? joints[i] : null, tolerance)] : [start]
   })
 
+  // checked against the whole outline: thinning a long one can flatten fine teeth
   const limit = 2 * tolerance
-  const usable = fitted.length >= 3 && fitted.length <= vertices.length
-    && !strays(vertices, fitted, limit) && !strays(fitted, vertices, limit) && !crossesItself(fitted)
-  return usable ? fitted : simplifyPolygon(vertices, tolerance)
+  const usable = fitted.length >= 3 && fitted.length <= outline.length
+    && !strays(outline, fitted, limit) && !strays(fitted, outline, limit) && !crossesItself(fitted)
+  return usable ? fitted : simplifyPolygon(outline, tolerance)
 }
 
 /** Few points that keep an outline within about `tolerance` mm: straight edges, corners and even curves. */
 export function fitOutline(fitter: OutlineFitter, tolerance: number): Point[] {
-  if (fitter.vertices.length <= 3 || tolerance <= 0) return fitter.vertices
+  if (fitter.outline.length <= 3 || tolerance <= 0) return fitter.outline
   // now and then a closer fit needs no more points. taking it also stops the count
   // from rising as the tolerance does
   return [0.5, 0.7, 1]
