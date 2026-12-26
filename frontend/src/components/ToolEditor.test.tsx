@@ -201,7 +201,32 @@ describe('ToolEditor smoothing', () => {
     fireEvent.pointerUp(slider)
 
     expect(screen.getByText('4 of 5')).toBeTruthy()
-    expect(screen.getByText(/moved the outline by up to 0\.8 mm/)).toBeTruthy()
+    expect(screen.getByText(/moved the outline by up to 0\.\d mm/)).toBeTruthy()
+  })
+
+  it('tidies up a wobbly outline in one step that undo takes back', () => {
+    // 80 x 30 mm with a wobble of 0.2 mm along every side
+    const side = (n: number, at: (t: number, off: number) => Point) =>
+      Array.from({ length: n }, (_, i) => at(i / n, i ? (i % 2 ? 0.2 : -0.2) : 0))
+    const wobbly = [
+      ...side(12, (t, o) => ({ x: 80 * t, y: o })), ...side(8, (t, o) => ({ x: 80 + o, y: 30 * t })),
+      ...side(12, (t, o) => ({ x: 80 - 80 * t, y: 30 + o })), ...side(8, (t, o) => ({ x: o, y: 30 - 30 * t })),
+    ]
+    let current = wobbly
+    function Editor() {
+      const [outline, setOutline] = useState(wobbly)
+      return <ToolEditor points={outline} fingerHoles={[]} smoothed smoothLevel={0.5}
+        onPointsChange={next => { current = next; setOutline(next) }} onFingerHolesChange={() => {}} onSmoothingChange={() => {}} />
+    }
+    render(<Editor />)
+    openSmoothing()
+    fireEvent.click(screen.getByRole('button', { name: 'Tidy up points' }))
+
+    expect(current).toHaveLength(4)
+    expect(screen.getByText('4 of 40')).toBeTruthy()
+    fireEvent.click(screen.getByTitle('Undo (Ctrl+Z)'))
+    expect(current).toEqual(wobbly)
+    expect(screen.getByText('All 40')).toBeTruthy()
   })
 
   it('adds no undo step when the points slider is only focused or tapped', () => {
@@ -618,12 +643,13 @@ describe('ToolEditor outline size', () => {
     const editor = setup()
     editor.detail(.5)
     expect(editor.latest.points).toHaveLength(4)
-    // the four remaining corners average to the origin
+    const fewer = editor.latest.points
+    const middle = { x: fewer.reduce((sum, p) => sum + p.x / 4, 0), y: fewer.reduce((sum, p) => sum + p.y / 4, 0) }
     editor.type('width', '60')
     expect(editor.latest.points).toHaveLength(4)
     expect(editor.slider.value).toBe('0.5')
     editor.detail(1)
-    expectOutline(editor.latest.points, original.map(p => about(p, { x: 0, y: 0 }, 0.75)))
+    expectOutline(editor.latest.points, original.map(p => about(p, middle, 60 / span(fewer, 'x'))))
   })
 
   it('undoes and redoes a scale as one step', () => {

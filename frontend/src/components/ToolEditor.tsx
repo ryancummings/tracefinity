@@ -3,7 +3,7 @@
 import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo } from 'react'
 import { Plus, ImageIcon, Eye, EyeOff } from 'lucide-react'
 import type { CutoutShape, Point, FingerHole, ToolImageContext, AffineMatrix } from '@/types'
-import { cutPathData, simplifyPolygon, simplifyEpsilon, snapToGrid as snapToGridUtil } from '@/lib/svg'
+import { accuracyForEpsilon, cutPathData, simplifyEpsilon, snapToGrid as snapToGridUtil } from '@/lib/svg'
 import { rotateAround, flipAround, scaleAround } from '@/lib/affine'
 import { rotateGeometry, scaleGeometry, centroidOf, sizeOf } from '@/lib/geometry'
 import {
@@ -33,6 +33,7 @@ import { getCutoutDefaults } from '@/lib/settings'
 import { useTouchDrag } from '@/hooks/useTouchDrag'
 import { sliderFill } from '@/lib/utils'
 import { outlineShift, smoothingLabel, type Smoothing } from '@/lib/smoothing'
+import { TIDY_MM, fitOutline, outlineFitter } from '@/lib/outlineFit'
 import { SmoothingField } from '@/components/SmoothingField'
 import { OutlinePointsField } from '@/components/OutlinePointsField'
 
@@ -366,10 +367,13 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
 
   // ---- points slider (fewer <-> all) ----
   // Always re-derives from the session base, so it's lossless within a session.
+  const fitterRef = useRef<{ base: Point[]; fitter: ReturnType<typeof outlineFitter> } | null>(null)
   const deriveSimplified = useCallback((level: number): Point[] | null => {
     const base = baseRef.current
     if (!base) return null
-    return level >= 1 ? [...base] : simplifyPolygon(base, simplifyEpsilon(base, level))
+    if (level >= 1) return [...base]
+    if (fitterRef.current?.base !== base) fitterRef.current = { base, fitter: outlineFitter(base) }
+    return fitOutline(fitterRef.current.fitter, simplifyEpsilon(base, level))
   }, [])
 
   // a tap or a Tab key on the slider ends without a change to keep
@@ -391,6 +395,12 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
       imageTransformRef.current, baseRef.current ?? next)
     onPointsRef.current(next)
   }, [deriveSimplified, pushHistory])
+
+  const tidyUp = useCallback(() => {
+    if (!baseRef.current) return
+    previewSimplify(accuracyForEpsilon(baseRef.current, TIDY_MM))
+    commitSimplify()
+  }, [previewSimplify, commitSimplify])
 
   const toggleMirror = useCallback(() => {
     if (mirrorMode) {
@@ -1087,7 +1097,7 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
           </p>
           <OutlinePointsField
             count={points.length} total={fullPoints.length} level={simplifyLevel} shift={shift}
-            disabled={mirrorMode} onPreview={previewSimplify} onCommit={commitSimplify}
+            disabled={mirrorMode} onPreview={previewSimplify} onCommit={commitSimplify} onTidyUp={tidyUp}
           />
         </BinInspectorPanel>
       )}

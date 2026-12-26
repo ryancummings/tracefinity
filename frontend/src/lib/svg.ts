@@ -150,16 +150,25 @@ export function cutPathData(points: Point[], rings: Point[][] | undefined, smoot
   return smoothPathData(simplifyPolygon(points, epsilon), rings?.map(ring => simplifyPolygon(ring, epsilon)), scale)
 }
 
-// RDP tolerance for the points slider. `accuracy` runs 1 (keep every vertex)
+// Tolerance in mm for the points slider. `accuracy` runs 1 (keep every vertex)
 // down to 0 (aggressive). Quadratic so the accurate end stays fine-grained while
 // the simple end decimates hard (up to ~6% of the bounding-box diagonal).
 export function simplifyEpsilon(points: Point[], accuracy: number): number {
   if (accuracy >= 1) return 0
+  const t = 1 - Math.max(0, accuracy)
+  return largestEpsilon(points) * t * t
+}
+
+/** The points slider's position for a tolerance in mm. */
+export function accuracyForEpsilon(points: Point[], epsilon: number): number {
+  const largest = largestEpsilon(points)
+  return largest > epsilon ? 1 - Math.sqrt(epsilon / largest) : 0
+}
+
+function largestEpsilon(points: Point[]): number {
   let mnX = Infinity, mnY = Infinity, mxX = -Infinity, mxY = -Infinity
   for (const p of points) { mnX = Math.min(mnX, p.x); mnY = Math.min(mnY, p.y); mxX = Math.max(mxX, p.x); mxY = Math.max(mxY, p.y) }
-  const diag = Math.hypot(mxX - mnX, mxY - mnY)
-  const t = 1 - Math.max(0, accuracy)
-  return diag * 0.06 * t * t
+  return Math.hypot(mxX - mnX, mxY - mnY) * 0.06
 }
 
 export function snapToGrid(v: number, grid: number): number {

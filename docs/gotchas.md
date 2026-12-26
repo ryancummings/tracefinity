@@ -103,6 +103,8 @@ mesh booleans were measured at 10-100x faster for this workload. See
   its full-detail base and slider level in undo history with the points. Manual
   vertex edits establish a new base; rotation, reflection and scaling transform
   the base with the displayed outline; moving the slider alone preserves it.
+  `lib/outlineFit.ts` fits lines and arcs, so the points it returns are not a subset
+  of the traced ones. `simplifyPolygon` still does the smoothing, in step with the backend.
   Retaining the mount-time base can silently undo a saved size correction. An
   edit after undo must create a new history entry and replace the redo branch.
 - The tool editor's Size fields scale on Enter only (`commitOnBlur={false}` on `NumericInput`). A drag

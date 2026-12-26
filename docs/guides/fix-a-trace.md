@@ -10,7 +10,7 @@ The trace can lose a thin blade, a jaw tip or a narrow handle. Click **Add point
 
 ## The outline bulges into a shadow
 
-In **Select** mode, drag the bulge's points back to the tool's edge, or click **Remove** and click the points you do not need. If the bulge has dozens of points, first click **Smoothing** and drag **Points to drag** to the left. It thins the whole outline, so stop while the rest still follows the tool.
+In **Select** mode, drag the bulge's points back to the tool's edge, or click **Remove** and click the points you do not need. If the bulge has dozens of points, first click **Smoothing**, then **Tidy up points**. That leaves two points on each straight edge and a few along each curve. If it is not enough, drag **Points to drag** to the left, and stop while the rest still follows the tool.
 
 ### Mirror a symmetric tool
 
