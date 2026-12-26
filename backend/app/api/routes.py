@@ -1,3 +1,4 @@
+import asyncio
 import base64
 import hashlib
 import io
@@ -2574,7 +2575,9 @@ async def create_bin_from_project(
         raise HTTPException(status_code=400, detail="all tools must belong to project")
 
     bin_id = str(uuid.uuid4())
-    bin_data = _build_bin_from_tools(
+    # looking for grip spots takes a moment on detailed outlines
+    bin_data = await asyncio.to_thread(
+        _build_bin_from_tools,
         bin_id=bin_id,
         name=req.name or project.name,
         project_id=project_id,
@@ -2640,7 +2643,9 @@ async def create_bin(request: Request, req: CreateBinRequest, user_id: str = Dep
     if req.project_id and not project:
         raise HTTPException(status_code=404, detail=f"project {req.project_id} not found")
     bin_id = str(uuid.uuid4())
-    bin_data = _build_bin_from_tools(
+    # looking for grip spots takes a moment on detailed outlines
+    bin_data = await asyncio.to_thread(
+        _build_bin_from_tools,
         bin_id=bin_id,
         name=req.name,
         project_id=req.project_id,
