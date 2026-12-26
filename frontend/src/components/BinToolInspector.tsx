@@ -111,7 +111,7 @@ export function BinToolInspector({ tool, binDepth, maxDepth, smoothed, smoothLev
       ))}
       {onSuggestGrip && !tool.finger_holes.some(h => !h.disabled && isGrip(h.shape)) && (
         <div className="mt-1">
-          <SuggestGripButton label="Add a suggested grip" none={noGrip} onSuggest={onSuggestGrip} />
+          <SuggestGripButton key={noGrip} label="Add a suggested grip" none={noGrip} onSuggest={onSuggestGrip} />
         </div>
       )}
       {onThicknessChange && (

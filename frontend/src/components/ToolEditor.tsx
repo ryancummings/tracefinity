@@ -583,7 +583,7 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
     const others = fingerHoles.filter(fh => fh.id !== hole.id && fh.id !== partner?.id)
     const next = nextSuggestion(suggestGrips({
       points, thickness, existing: others, outlines: [points], sizes: { pinch: hole, lift: hole },
-    }), hole)
+    }), hole, points)
     if (!next) return false
     addCutout({ ...hole, ...(next.shape === hole.shape ? {} : changeShape(hole, next.shape)), x: next.x, y: next.y }, others)
     return true

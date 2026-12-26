@@ -25,6 +25,8 @@ export interface SuggestionContext {
   // left out in the tool editor, where there is no bin
   bin?: {
     pocketDepth: number
+    // how far down the tool sits, where a contrast insert lifts it off the floor
+    restDepth?: number
     maxDepth: number
     // what the walls leave, for a bin that does not grow
     space?: Space
@@ -38,7 +40,7 @@ export interface Suggestion { shape: GripShape; x: number; y: number }
 
 /** Whether a tool stands so far out of its pocket that it needs no grip. */
 export function needsNoGrip({ thickness, bin }: Pick<SuggestionContext, 'thickness' | 'bin'>): boolean {
-  return !!bin && thickness != null && thickness - bin.pocketDepth >= EASY_GRAB_MM
+  return !!bin && thickness != null && thickness - (bin.restDepth ?? bin.pocketDepth) >= EASY_GRAB_MM
 }
 
 // the balance point, the direction the tool is longest in, and how much longer
@@ -144,8 +146,11 @@ export function suggestGrips(context: SuggestionContext): Suggestion[] {
 }
 
 /** The suggestion after the one a grip is on, or the best if it is on none. */
-export function nextSuggestion(suggestions: Suggestion[], hole: Pick<FingerHole, 'shape' | 'x' | 'y'>): Suggestion | null {
-  const at = suggestions.findIndex(s => s.shape === hole.shape && distance(s, hole) < STEP_MM)
+export function nextSuggestion(suggestions: Suggestion[], hole: Omit<FingerHole, 'id' | 'radius'>, points: Point[]): Suggestion | null {
+  // a pinch is the same one from either side of the tool
+  const grip = resolveGrip(hole, points)
+  const edges = grip ? edgesOf(grip) : []
+  const at = suggestions.findIndex(s => s.shape === hole.shape && edges.some(edge => distance(s, edge) < STEP_MM))
   if (suggestions.length === 0 || (at === 0 && suggestions.length === 1)) return null
   return suggestions[(at + 1) % suggestions.length]
 }
