@@ -250,9 +250,9 @@ describe('finger slot', () => {
     points: [{ x, y }, { x: x + 100, y }, { x: x + 100, y: y + 15 }, { x, y: y + 15 }],
   })
 
-  function Harness({ tools, gripSpace }: { tools: PlacedTool[]; gripSpace?: { minX: number; minY: number; maxX: number; maxY: number } }) {
+  function Harness({ tools, gripSpace, initial = [] }: { initial?: FingerSlot[]; tools: PlacedTool[]; gripSpace?: { minX: number; minY: number; maxX: number; maxY: number } }) {
     const [placed, setPlaced] = useState(tools)
-    const [slots, setSlots] = useState<FingerSlot[]>([])
+    const [slots, setSlots] = useState<FingerSlot[]>(initial)
     return (
       <>
         <BinEditor {...baseProps} placedTools={placed} onPlacedToolsChange={setPlaced} fingerSlots={slots} onFingerSlotsChange={setSlots} gripSpace={gripSpace} />
@@ -277,6 +277,16 @@ describe('finger slot', () => {
     expect(screen.queryByTestId('finger-slot')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Line the tools up' }))
     expect(screen.getByTestId('finger-slot')).toBeTruthy()
+    expect(screen.getByText('Finger slot for 2 tools')).toBeTruthy()
+  })
+
+  it('does not bring back a slot its tools were moved off', () => {
+    // lining up puts the tools where this one would meet them again
+    const old: FingerSlot = { id: 'old', tool_ids: ['Small', 'Large'], axis: 'y', at: 0 }
+    render(<Harness initial={[old]} tools={[bar('Small', 20, 10), bar('Large', 130, 10)]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Finger slot' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Line the tools up' }))
+    expect(screen.getAllByTestId('finger-slot')).toHaveLength(1)
     expect(screen.getByText('Finger slot for 2 tools')).toBeTruthy()
   })
 

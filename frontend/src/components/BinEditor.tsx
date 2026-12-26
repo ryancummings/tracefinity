@@ -258,7 +258,7 @@ export function BinEditor({
 
   const addSlotTo = (tools: PlacedTool[]): boolean => {
     // a slot whose tools were all taken away or moved off it is not cut, so it makes way
-    const kept = fingerSlots.filter(s => resolveSlot(s, tools))
+    const kept = fingerSlots.filter(s => resolveSlot(s, placedTools))
     const slot = planSlot(tools, kept, newSlotId(), getCutoutDefaults('pinch'))
     if (!slot) return false
     applySlot([...kept, slot], slot, withoutBinGrips(tools, slot))
@@ -721,7 +721,7 @@ export function BinEditor({
         restDepth: Math.max(...depths.map(depth => pocketDepth(depth + insert))) - insert,
         maxDepth: maxCutoutDepth,
         space: gripSpace,
-        contents: others.map(toolSpace).reduce(union),
+        contents: [...others.map(toolSpace), ...slotBoxes(fingerSlots, placedTools)].reduce(union),
         cellsFor,
       },
     })
