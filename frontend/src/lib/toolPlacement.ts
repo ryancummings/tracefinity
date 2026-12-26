@@ -2,7 +2,7 @@ import type { BinConfig, FingerHole, PlacedTool, Point } from '@/types'
 import { GRID_UNIT, binFitMargin, gridCellCount, requiredGridUnits } from '@/lib/constants'
 import { isGrip, resolveGrip } from '@/lib/grips'
 
-type Outline = Pick<PlacedTool, 'points' | 'finger_holes'>
+export type Outline = Pick<PlacedTool, 'points' | 'finger_holes'>
 type PlacementConfig = Pick<
   BinConfig,
   'grid_x' | 'grid_y' | 'half_grid_base' | 'wall_thickness' | 'stacking_lip' | 'cutout_clearance' | 'cutout_chamfer'
@@ -21,6 +21,11 @@ export function boxOf(points: Point[]): Box {
     box.maxY = Math.max(box.maxY, p.y)
   }
   return box
+}
+
+/** A box as something other tools keep clear of. */
+export function boxOutline({ minX, minY, maxX, maxY }: Box): Outline {
+  return { points: [{ x: minX, y: minY }, { x: maxX, y: minY }, { x: maxX, y: maxY }, { x: minX, y: maxY }], finger_holes: [] }
 }
 
 export function union(a: Box, b: Box): Box {

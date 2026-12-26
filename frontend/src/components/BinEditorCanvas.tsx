@@ -1,11 +1,12 @@
 'use client'
 
 import { RefObject } from 'react'
-import type { CutoutShape, FingerHole, PlacedTool, Point, TextLabel } from '@/types'
+import type { CutoutShape, FingerHole, FingerSlot, PlacedTool, Point, TextLabel } from '@/types'
 import { cutPathData } from '@/lib/svg'
 import { GRID_UNIT, DISPLAY_SCALE } from '@/lib/constants'
 import { CutoutOverlay } from '@/components/CutoutOverlay'
 import { getCutoutDefaults } from '@/lib/settings'
+import { type SlotBlocked, resolveSlot } from '@/lib/fingerSlots'
 import { depthDivider, dividerEnds, secondDepthRegion } from '@/lib/depthSplit'
 import { isRectangularCutout } from '@/lib/cutouts'
 import { isGrip } from '@/lib/grips'
@@ -16,6 +17,7 @@ type Selection =
   | { type: 'tool'; toolId: string }
   | { type: 'hole'; toolId: string; holeId: string }
   | { type: 'label'; labelId: string }
+  | { type: 'slot'; slotId: string }
   | null
 
 interface Props {
@@ -68,6 +70,10 @@ interface Props {
   handleLabelRotateMouseDown: (labelId: string) => (e: React.MouseEvent) => void
   handleLabelDoubleClick: (labelId: string) => (e: React.MouseEvent) => void
   onHoleClick: (toolId: string, holeId: string, e: React.MouseEvent) => void
+  fingerSlots: FingerSlot[]
+  // slot id to why a finger does not fit
+  blockedSlots: Map<string, SlotBlocked>
+  onSlotMouseDown: (slotId: string, e: React.MouseEvent) => void
   handleBackgroundClick: (e: React.MouseEvent) => void
   stopClick: (e: React.MouseEvent) => void
   stopClickUnlessText: (e: React.MouseEvent) => void
@@ -125,6 +131,9 @@ export function BinEditorCanvas({
   handleLabelRotateMouseDown,
   handleLabelDoubleClick,
   onHoleClick,
+  fingerSlots,
+  blockedSlots,
+  onSlotMouseDown,
   handleBackgroundClick,
   stopClick,
   stopClickUnlessText,
@@ -219,6 +228,27 @@ export function BinEditorCanvas({
               />
             )
           })()}
+
+          {/* below the tools, so that they can still be picked up */}
+          {fingerSlots.map(slot => {
+            const box = resolveSlot(slot, placedTools)?.box
+            if (!box) return null
+            const isSelected = selection?.type === 'slot' && selection.slotId === slot.id
+            const blocked = blockedSlots.get(slot.id)?.text
+            return (
+              <rect
+                key={slot.id} data-testid="finger-slot" aria-label="Finger slot"
+                x={box.minX * DISPLAY_SCALE} y={box.minY * DISPLAY_SCALE}
+                width={(box.maxX - box.minX) * DISPLAY_SCALE} height={(box.maxY - box.minY) * DISPLAY_SCALE} rx={6 * DISPLAY_SCALE}
+                fill={isSelected ? 'var(--canvas-cutout-active)' : 'var(--canvas-cutout)'}
+                stroke={blocked ? 'var(--canvas-warning)' : isSelected ? '#ffffff' : 'var(--canvas-pocket-edge)'} strokeWidth={handleStroke}
+                className={activeTool !== 'select' ? undefined : slot.axis === 'x' ? 'cursor-ns-resize' : 'cursor-ew-resize'}
+                onMouseDown={e => onSlotMouseDown(slot.id, e)} onClick={stopClickUnlessText}
+              >
+                {blocked && <title>{blocked}</title>}
+              </rect>
+            )
+          })}
 
           {placedTools.map(tool => {
             const pathData = cutPathData(

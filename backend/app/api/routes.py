@@ -2586,6 +2586,9 @@ async def create_bin_from_project(
         default_config=_new_bin_config(user_id, project, req.bin_config),
         grip_sizes=_auto_grip_sizes(user_id),
     )
+    # it can be deleted while the grips are worked out
+    if not project_store.get(project_id):
+        raise HTTPException(status_code=404, detail="project not found")
     user_bins.set(bin_id, bin_data)
     add_bin_to_project(project_store, project_id, bin_id)
     return bin_data
@@ -2654,6 +2657,9 @@ async def create_bin(request: Request, req: CreateBinRequest, user_id: str = Dep
         default_config=_new_bin_config(user_id, project, req.bin_config),
         grip_sizes=_auto_grip_sizes(user_id),
     )
+    # it can be deleted while the grips are worked out
+    if req.project_id and not project_store.get(req.project_id):
+        raise HTTPException(status_code=404, detail=f"project {req.project_id} not found")
     user_bins.set(bin_id, bin_data)
     add_bin_to_project(project_store, req.project_id, bin_id)
     return bin_data
@@ -2682,6 +2688,8 @@ async def update_bin(request: Request, bin_id: str, req: BinUpdateRequest, user_
         bin_data.placed_tools = req.placed_tools
     if req.text_labels is not None:
         bin_data.text_labels = req.text_labels
+    if req.finger_slots is not None:
+        bin_data.finger_slots = req.finger_slots
     user_bins.set(bin_id, bin_data)
     if old_project_id != bin_data.project_id:
         remove_bin_from_project(project_store, old_project_id, bin_id)
@@ -2783,6 +2791,8 @@ def _generate_bin_stl(bin_id: str, user_id: str, user_tools: ToolStore, user_bin
     }
     if shapes:
         input_data["shapes"] = shapes
+    if bin_data.finger_slots:
+        input_data["finger_slots"] = [slot.model_dump() for slot in bin_data.finger_slots]
     input_hash = hashlib.md5(json.dumps(input_data, sort_keys=True, default=str).encode()).hexdigest()
 
     scaled = _scaled_bin_pockets(bin_data, user_tools)
@@ -2809,6 +2819,7 @@ def _generate_bin_stl(bin_id: str, user_id: str, user_tools: ToolStore, user_bin
         partial_bins_connect=bc.partial_bins_connect,
         partial_bins_retain_wall=bc.partial_bins_retain_wall,
         text_labels=bc.text_labels + bin_data.text_labels,
+        finger_slots=bin_data.finger_slots,
         bed_size=bc.bed_size,
         half_grid_base=bc.half_grid_base,
     )

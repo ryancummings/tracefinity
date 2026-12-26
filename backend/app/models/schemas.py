@@ -90,6 +90,17 @@ class TextLabel(BaseModel):
     depth: float = 0.5
 
 
+class FingerSlot(BaseModel):
+    """one slot across a row of tools; its length follows the tools it names"""
+    id: str
+    tool_ids: list[str]  # placements in this bin
+    axis: Literal["x", "y"]  # the way it runs
+    at: float  # its middle on the other axis, mm, bin-space
+    width: float | None = Field(default=None, gt=0, le=200)
+    room: float | None = Field(default=None, gt=0, le=100)  # past the first and last tool
+    depth_override: float | None = Field(default=None, gt=0, le=200)  # None = set from the pockets
+
+
 class Polygon(BaseModel):
     id: str
     points: list[Point]
@@ -347,6 +358,7 @@ def stack_bin_settings(*layers: dict[str, Any] | None) -> BinDefaults:
 class GenerateRequest(BinDefaults):
     polygons: list[Polygon] | None = None  # optional: use these instead of session polygons
     text_labels: list[TextLabel] = []
+    finger_slots: list[FingerSlot] = []
 
 
 class GenerateResponse(BaseModel):
@@ -1003,6 +1015,7 @@ class BinModel(BaseModel):
     bin_config: BinConfig = BinConfig()
     placed_tools: list[PlacedTool] = []
     text_labels: list[TextLabel] = []
+    finger_slots: list[FingerSlot] = []
     stl_path: str | None = None
     created_at: str | None = None
 
@@ -1060,6 +1073,7 @@ class BinUpdateRequest(BaseModel):
     bin_config: BinConfig | None = None
     placed_tools: list[PlacedTool] | None = None
     text_labels: list[TextLabel] | None = None
+    finger_slots: list[FingerSlot] | None = None
 
 
 class CreateBinRequest(BaseModel):

@@ -50,6 +50,7 @@ from app.models.schemas import (
     ToolDetailResponse,
     ToolShapeView,
 )
+from app.services.finger_slots import SlotArea, resolve_slot, slot_blocked
 from app.services.grips import is_grip, tool_grips
 from app.services.height_correction import outline_size_mm
 from app.services.stl_generator_manifold import _max_pocket_depth, bin_interior_inset
@@ -200,7 +201,7 @@ class Api:
         await self.send("PUT", f"/api/sessions/{photo_id}/polygons", {"polygons": [p.model_dump() for p in polygons]})
 
     async def save_bin(self, bin_data: BinModel) -> None:
-        body = bin_data.model_dump(include={"name", "auto_size", "bin_config", "placed_tools", "text_labels"})
+        body = bin_data.model_dump(include={"name", "auto_size", "bin_config", "placed_tools", "text_labels", "finger_slots"})
         await self.send("PUT", f"/api/bins/{bin_data.id}", body)
 
     async def image(self, stored_path: str) -> PILImage.Image:
@@ -341,6 +342,16 @@ def _bin_problems(bin_data: BinModel, shaped: set[str]) -> list[str]:
         for grip in tool_grips(pt.points, pt.finger_holes):
             if reason := grip.blocked(space, rings):
                 problems.append(f"no room for a finger in the {grip.shape} grip of {pt.name}: {GRIP_BLOCKED[reason]}")
+    names = {pt.id: pt.name for pt in outlined}
+    for slot in bin_data.finger_slots:
+        area = resolve_slot(slot, [(pt.id, ring) for pt, ring in zip(outlined, rings, strict=True)])
+        blocked = slot_blocked(slot, area, space) if area else None
+        if blocked:
+            where, *ids = blocked
+            beside = " and ".join([names[i] for i in ids] + (["the bin wall"] if where == "wall" else []))
+            problems.append(
+                f"no room for a finger in the finger slot between {beside}" if ids
+                else "the bin wall makes a finger slot too narrow for a finger")
     limit = _max_pocket_depth(bc)
     for pt in outlined:
         depth = pt.depth_override if pt.depth_override is not None else bc.cutout_depth
@@ -377,6 +388,10 @@ def _bin_summary(bin_data: BinModel, shaped: set[str]) -> dict[str, Any]:
         "auto_size": bin_data.auto_size,
         "settings": config.model_dump(include=set(BinSettings.model_fields)),
         "placed_tools": placed,
+        "finger_slots": [
+            {"tools": [c.tool_id for c in area.crossings], "box_mm": [round(v, 1) for v in area.box]}
+            for area in _slot_areas(bin_data)
+        ],
         "labels": [tl.model_dump(exclude={"id"}) for tl in bin_data.text_labels],
         "problems": _bin_problems(bin_data, shaped),
     }
@@ -410,6 +425,11 @@ def _turn(pt, rotation: float) -> None:
     pt.rotation = rotation
 
 
+def _slot_areas(bin_data: BinModel) -> list[SlotArea]:
+    outlines = [(pt.id, [(p.x, p.y) for p in pt.points]) for pt in bin_data.placed_tools]
+    return [area for slot in bin_data.finger_slots if (area := resolve_slot(slot, outlines))]
+
+
 def _fit_grid(bin_data: BinModel) -> None:
     """resize an auto-sized bin to its tools and centre them, labels included"""
     outlined = [pt for pt in bin_data.placed_tools if pt.points]
@@ -417,7 +437,10 @@ def _fit_grid(bin_data: BinModel) -> None:
         return
     bc = bin_data.bin_config
     margin = 2 * (bin_interior_inset(bc.wall_thickness, bc.stacking_lip) + bc.cutout_clearance) + 0.5
-    x0, y0, x1, y1 = bounds([space_box(pt.points, pt.finger_holes) for pt in outlined])
+    x0, y0, x1, y1 = bounds([
+        *(space_box(pt.points, pt.finger_holes) for pt in outlined),
+        *(area.box for area in _slot_areas(bin_data)),
+    ])
     grid_x = grid_units(x1 - x0, margin, bc.half_grid_base)
     grid_y = grid_units(y1 - y0, margin, bc.half_grid_base)
     if max(grid_x, grid_y) > MAX_BIN_GRID_UNITS or math.ceil(grid_x) * math.ceil(grid_y) > MAX_BIN_GRID_CELLS:
@@ -429,6 +452,8 @@ def _fit_grid(bin_data: BinModel) -> None:
     for label in bin_data.text_labels:
         label.x += dx
         label.y += dy
+    for slot in bin_data.finger_slots:
+        slot.at += dy if slot.axis == "x" else dx
     bin_data.bin_config = type(bc).model_validate({**bc.model_dump(), "grid_x": grid_x, "grid_y": grid_y})
 
 
@@ -510,6 +535,9 @@ def _draw_bin(bin_data: BinModel) -> PILImage.Image:
                 _loop(draw, [at(x, y) for x, y in pad], colour, 2)
         x0, y0, x1, y1 = outline_box(pt.points)
         _badge(draw, at((x0 + x1) / 2, (y0 + y1) / 2), str(i), colour)
+    for area in _slot_areas(bin_data):
+        x0, y0, x1, y1 = area.box
+        draw.rectangle([at(x0, y0), at(x1, y1)], outline="#555555", width=2)
     for label in bin_data.text_labels:
         font = ImageFont.load_default(size=max(10, label.font_size * s))
         draw.text(at(label.x, label.y), label.text, fill="black", font=font, anchor="mm")

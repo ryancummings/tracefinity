@@ -101,7 +101,7 @@ beforeEach(() => {
   vi.mocked(getBin).mockResolvedValue({
     id: 'bin-1', name: 'Scissors tray', project_id: null,
     bin_config: { ...FACTORY_BIN_CONFIG, grid_x: 4, grid_y: 3 },
-    auto_size: false, placed_tools: [placed], text_labels: [],
+    auto_size: false, placed_tools: [placed], text_labels: [], finger_slots: [],
     stl_path: null, created_at: null,
   })
   vi.mocked(listTools).mockResolvedValue([libraryTool])
@@ -132,6 +132,7 @@ describe('bin reload', () => {
     expect(screen.getByTestId('oversized-tools').textContent).toBe('large-placement')
     expect(screen.getByText(/1 tool may be clipped/)).toBeTruthy()
     expect(screen.getByText(/No free space for Scissors/)).toBeTruthy()
+    expect(screen.queryByText(/finger grip/)).toBeNull()
     await waitFor(() => expect(screen.getByText('Export')).toBeTruthy())
   })
 
@@ -195,5 +196,15 @@ describe('bin reload', () => {
     // it fitted, so taking it off again is a choice and not a lack of room
     fireEvent.click(screen.getByRole('button', { name: 'Remove all grips' }))
     expect(screen.queryByText(/finger grip/)).toBeNull()
+  })
+
+  it('says when fingers do not fit in a slot', async () => {
+    const beside = { ...placed, id: 'placed-2', points: placed.points.map(p => ({ x: p.x + 46, y: p.y })), interior_rings: [] }
+    const bin = await vi.mocked(getBin)('bin-1')
+    vi.mocked(getBin).mockResolvedValue({
+      ...bin, placed_tools: [placed, beside], finger_slots: [{ id: 's', tool_ids: ['placed-1', 'placed-2'], axis: 'x', at: 42 }],
+    })
+    render(<BinPage />)
+    await waitFor(() => expect(screen.getByText(/No room for a finger in 1 slot/)).toBeTruthy())
   })
 })

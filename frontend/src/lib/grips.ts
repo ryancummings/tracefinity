@@ -48,8 +48,8 @@ export const MIN_LIFT_GAP_MM = 5
 export const EASY_GRAB_MM = 10
 const CORNER_MM = 6
 const CORNER_STEPS = 6
-const FINGER_WIDTH_MM = 18
-const FINGER_THICKNESS_MM = 14
+export const FINGER_WIDTH_MM = 18
+export const FINGER_THICKNESS_MM = 14
 const FINGER_GAP_MM = 0.5
 
 export function isGrip(shape?: CutoutShape): shape is GripShape {

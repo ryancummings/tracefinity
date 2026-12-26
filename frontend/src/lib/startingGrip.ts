@@ -5,15 +5,22 @@ import { type Suggestion, needsNoGrip, suggestGrips } from '@/lib/gripSuggestion
 import { binSpace, gripBlocked, resolveGrip } from '@/lib/grips'
 import { getCutoutDefaults } from '@/lib/settings'
 import { pocketFloorDepth } from '@/lib/stacking'
-import { type Box, findToolSpot, toolSpace, union } from '@/lib/toolPlacement'
+import { type Box, type Outline, findToolSpot, toolSpace, union } from '@/lib/toolPlacement'
 
 /** The id of a grip or cutout that belongs to one bin only. */
 export function newBinCutoutId(): string {
+  return `bin-fh-${uniqueId()}`
+}
+
+export function newSlotId(): string {
+  return `slot-${uniqueId()}`
+}
+
+function uniqueId(): string {
   // crypto.randomUUID exists only in secure contexts; the LAN deployment is plain HTTP.
-  const id = typeof crypto !== 'undefined' && crypto.randomUUID
+  return typeof crypto !== 'undefined' && crypto.randomUUID
     ? crypto.randomUUID()
     : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
-  return `bin-fh-${id}`
 }
 
 const shifted = (box: Box, { dx, dy }: { dx: number; dy: number }): Box => (
@@ -60,9 +67,10 @@ interface GripRoom {
 
 // gives each named tool a grip where it lies, or null if one of them has no spot
 function gripsInPlace(
-  ids: Set<string>, placed: PlacedTool[], config: BinConfig, autoSize: boolean, factsOf: (tool: PlacedTool) => ToolFacts, mayGrow: boolean,
+  ids: Set<string>, placed: PlacedTool[], config: BinConfig, autoSize: boolean, factsOf: (tool: PlacedTool) => ToolFacts, mayGrow: boolean, slots: Box[],
 ): GripRoom | null {
-  const sizeOf = (tools: PlacedTool[]) => gridSize(tools.map(toolSpace).reduce(union), config)
+  const spaceOf = (tools: PlacedTool[]) => [...tools.map(toolSpace), ...slots].reduce(union)
+  const sizeOf = (tools: PlacedTool[]) => gridSize(spaceOf(tools), config)
   let tools = placed
   for (const tool of placed.filter(t => ids.has(t.id))) {
     const { thickness, hasShape } = factsOf(tool)
@@ -71,7 +79,7 @@ function gripsInPlace(
       points: tool.points, existing: [], outlines: tools.map(t => t.points), thickness, sizes: newGripSizes(),
       bin: {
         ...depthsFor(tool, config, hasShape),
-        ...(autoSize ? { contents: tools.map(toolSpace).reduce(union), cellsFor: gridArea(config) } : { space: binSpace(config) }),
+        ...(autoSize ? { contents: spaceOf(tools), cellsFor: gridArea(config) } : { space: binSpace(config) }),
       },
     })
       .map(spot => tools.map(t => (t.id === tool.id ? { ...t, finger_holes: [...t.finger_holes, gripAt(spot)] } : t)))
@@ -92,14 +100,16 @@ function gripsInPlace(
  */
 export function waysToMakeRoom(
   ids: Set<string>, placed: PlacedTool[], config: BinConfig, autoSize: boolean, factsOf: (tool: PlacedTool) => ToolFacts,
+  // the boxes of the bin's finger slots, which take up room as well
+  slots: Box[] = [],
 ): { here: GripRoom | null; wider: GripRoom | null; taller: GripRoom | null } {
-  const here = gripsInPlace(ids, placed, config, autoSize, factsOf, false)
+  const here = gripsInPlace(ids, placed, config, autoSize, factsOf, false, slots)
   if (here) return { here, wider: null, taller: null }
   return {
     here,
-    wider: autoSize ? gripsInPlace(ids, placed, config, true, factsOf, true) : null,
+    wider: autoSize ? gripsInPlace(ids, placed, config, true, factsOf, true, slots) : null,
     taller: config.height_units < MAX_HEIGHT_UNITS
-      ? gripsInPlace(ids, placed, { ...config, height_units: config.height_units + 1 }, autoSize, factsOf, false) : null,
+      ? gripsInPlace(ids, placed, { ...config, height_units: config.height_units + 1 }, autoSize, factsOf, false, slots) : null,
   }
 }
 
@@ -109,7 +119,7 @@ export function waysToMakeRoom(
  * backend/app/services/grip_suggestions.py, which does this for a bin made at once.
  */
 export function withStartingGrip(
-  tool: PlacedTool, placed: PlacedTool[], config: BinConfig, autoSize: boolean, thickness: number | null, hasShape: boolean,
+  tool: PlacedTool, placed: Outline[], config: BinConfig, autoSize: boolean, thickness: number | null, hasShape: boolean,
 ): PlacedTool {
   if (tool.finger_holes.length > 0) return tool
   const sizeWith = (candidate: PlacedTool) => {

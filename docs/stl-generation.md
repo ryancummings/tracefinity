@@ -27,6 +27,8 @@ A cutout whose `shape` is `pinch` or `lift` is a grip. Its `x` and `y` only say 
 
 Suggested spots are chosen by `services/grip_suggestions.py` for a bin made from tools, and by `frontend/src/lib/gripSuggestions.ts` in the editors. `backend/tests/fixtures/grip_suggestions.json` checks that they agree. Each tries both kinds of grip along the outline, drops every spot where no finger fits, and ranks the rest by balance, the tool's thickness, and the extra grid cells a spot needs. A suggestion is saved as an ordinary grip, so the generator does not know about them. The grip a tool starts with is saved on the placement (`bin_override`), not on the library tool: a hole on the library tool is copied into every bin that holds it, older ones included.
 
+A bin's `finger_slots` are grips shared by a row of tools. A slot is saved as the placements it serves (`tool_ids`), the axis it runs along and its middle on the other axis (`at`). `resolve_slot` in `services/finger_slots.py` works out its length from the outlines every time, so it follows the tools. Any other tool it crosses counts too. It is as deep as the deepest pocket it crosses, or 8 mm deeper than that pocket when every tool reaches at least 8 mm past both sides of the slot. Without that, a short tool would tip into it. A slot is clipped and beveled like a grip. `frontend/src/lib/fingerSlots.ts` mirrors it, and also finds the place for a new slot and spaces the tools out. `backend/tests/fixtures/finger_slots.json` holds the shared cases.
+
 `services/grips.py` and `frontend/src/lib/grips.ts` must agree, or the editor shows a grip the generator does not cut. `backend/tests/fixtures/grips.json` holds cases that both test suites check.
 
 ## Pocket bevels
@@ -159,7 +161,7 @@ inset = max(wall_thickness, 2.6 if stacking_lip else 0)
 grid_units = ceil((tool_dimension + 2*inset + 2*clearance + 0.5) / 42)
 ```
 
-`tool_dimension` covers the outlines and their finger grips. Other cutouts are left
+`tool_dimension` covers the outlines, their finger grips and the finger slots. Other cutouts are left
 out, so that bins made before grips keep their size.
 
 Half-grid bins round up to the next 0.5 unit instead. Creation, browser

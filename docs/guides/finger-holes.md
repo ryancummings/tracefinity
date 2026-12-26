@@ -61,6 +61,22 @@ Leave the depth blank and it follows the pocket, including a second depth. A gri
 
 To set a depth yourself, open **Exact sizes**. Clear the field to make it automatic again.
 
+## One slot for a row of tools
+
+A set of spanners, screwdrivers or pliers does not need a grip each. One finger slot across the row lets you grab any tool in it.
+
+![Three spanners side by side in a bin, with one finger slot running across all three handles.](images/finger-holes/finger-slot@2x.png "One slot serves the whole row.")
+
+1. In the bin editor, click **Finger slot**. It runs across the most tools lying side by side, near their middles.
+2. If no tools lie side by side, choose **Line the tools up**. The app lays them in one row and adds the slot.
+3. Drag the slot to where you want to grab the tools.
+
+Fingers need more room than tools usually leave each other, so the app moves the tools about 15 mm apart along the slot. With **Auto-size grid** on, the bin grows to fit. In a bin of fixed size, the tools move only if there is room. Otherwise the slot turns amber and its settings say which tools are too close.
+
+The slot goes 8 mm under the tools where the bin is deep enough, so a finger gets beneath them. If a tool is too short to rest on its pocket at both sides of the slot, the slot stops at the pocket floor so the tool cannot tip in.
+
+The slot follows its tools when you move them. A tool you add later can join it: tick the tool under **Tools it runs to**. For a second row, click **Finger slot** again. The slot replaces the grips this bin had on those tools. Grips saved on a tool in the library stay.
+
 ## Extra pockets
 
 The other shapes are plain cutouts for anything else: a cable, a bit, a loose part. They stay where you put them and use the depth and size you give them. They are not kept inside the walls, and **Auto-size grid** does not make room for them. An amber outline means one cuts into the bin wall.
@@ -69,5 +85,5 @@ Finger scoops from before grips existed keep working and look the same. To turn 
 
 ## Good to know
 
-- **A contrast insert** does not have a hole for a grip. Where **Lift an end** goes under the tool, the insert spans the gap, so leave the insert out of that bin.
+- **A contrast insert** does not have a hole for a grip or slot. Where **Lift an end** or a finger slot goes under the tool, the insert spans the gap, so leave the insert out of that bin.
 - **A tool that stands well above the bin** may not need a grip. The settings say so when you have entered the tool's thickness.

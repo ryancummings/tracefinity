@@ -128,7 +128,7 @@ class DepthDivider(NamedTuple):
 
 
 class ScaledPolygon:
-    def __init__(self, id: str, points_mm: list[tuple[float, float]], label: str, finger_holes: list[ScaledFingerHole] = None, interior_rings_mm: list[list[tuple[float, float]]] = None, depth_override: float | None = None, depth_divider: DepthDivider | None = None, relief: Relief | None = None, grips: list[Grip] | None = None):
+    def __init__(self, id: str, points_mm: list[tuple[float, float]], label: str, finger_holes: list[ScaledFingerHole] = None, interior_rings_mm: list[list[tuple[float, float]]] = None, depth_override: float | None = None, depth_divider: DepthDivider | None = None, relief: Relief | None = None, grips: list[Grip] | None = None, outline_mm: list[tuple[float, float]] | None = None):
         self.id = id
         self.points_mm = points_mm
         self.label = label
@@ -137,6 +137,8 @@ class ScaledPolygon:
         self.depth_override = depth_override
         self.depth_divider = depth_divider
         self.relief = relief  # the pocket floor follows this shape
+        # as given, before smoothing and clearance, which is what the editors draw
+        self.outline_mm = outline_mm if outline_mm is not None else points_mm
         # placed on the outline as given, so smoothing and clearance do not move them
         self.grips = grips if grips is not None else [
             resolve_grip(points_mm, h.shape, h.x_mm, h.y_mm, h.width_mm, h.height_mm, h.depth_override)
@@ -149,6 +151,7 @@ class ScaledPolygon:
         return ScaledPolygon(
             self.id, points_mm, self.label, self.finger_holes, interior_rings_mm,
             depth_override=self.depth_override, depth_divider=self.depth_divider, relief=self.relief, grips=self.grips,
+            outline_mm=self.outline_mm,
         )
 
 
