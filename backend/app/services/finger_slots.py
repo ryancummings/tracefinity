@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from app.models.schemas import FingerSlot
-from app.services.grips import GRIP_ROOM_MM, GRIP_WIDTH_MM, XY
+from app.services.grips import FINGER_THICKNESS_MM, FINGER_WIDTH_MM, GRIP_ROOM_MM, GRIP_WIDTH_MM, XY
 
 # a tool reaching this far past both sides of a slot rests on the pocket floor there
 MIN_REST_MM = 8.0
@@ -30,7 +30,7 @@ class SlotArea:
     box: tuple[float, float, float, float]
 
 
-def _crossing(tool_id: str, points: Sequence[XY], along: int, low: float, high: float, grown: float) -> Crossing | None:
+def _crossing(tool_id: str, points: Sequence[XY], along: int, low: float, high: float) -> Crossing | None:
     """the stretch of a slot that an outline takes up, within the slot's width"""
     across = 1 - along
     reach: list[float] = []
@@ -44,21 +44,18 @@ def _crossing(tool_id: str, points: Sequence[XY], along: int, low: float, high: 
     if not reach:
         return None
     sides = [p[across] for p in points]
-    rests = min(sides) + grown <= low - MIN_REST_MM and max(sides) - grown >= high + MIN_REST_MM
-    return Crossing(tool_id, min(reach) + grown, max(reach) - grown, rests)
+    rests = min(sides) <= low - MIN_REST_MM and max(sides) >= high + MIN_REST_MM
+    return Crossing(tool_id, min(reach), max(reach), rests)
 
 
-def resolve_slot(slot: FingerSlot, outlines: Sequence[tuple[str, Sequence[XY]]], grown: float = 0.0) -> SlotArea | None:
-    """where a slot is cut, or None when it meets none of its tools.
-
-    `grown` is how much wider than the tools the outlines are, for pockets with
-    their clearance."""
+def resolve_slot(slot: FingerSlot, outlines: Sequence[tuple[str, Sequence[XY]]]) -> SlotArea | None:
+    """where a slot is cut, or None when it meets none of its tools"""
     along = 0 if slot.axis == "x" else 1
     half = (slot.width or GRIP_WIDTH_MM) / 2
     low, high = slot.at - half, slot.at + half
     met = [
         crossing for tool_id, points in outlines
-        if len(points) >= 3 and (crossing := _crossing(tool_id, points, along, low, high, grown))
+        if len(points) >= 3 and (crossing := _crossing(tool_id, points, along, low, high))
     ]
     own = [c for c in met if c.tool_id in slot.tool_ids]
     if not own:
@@ -68,3 +65,23 @@ def resolve_slot(slot: FingerSlot, outlines: Sequence[tuple[str, Sequence[XY]]],
     # a tool put in the way later is cut into as well, so it counts for the depth
     crossings = sorted((c for c in met if c.end > start and c.start < end), key=lambda c: (c.start, c.end))
     return SlotArea(crossings, (start, low, end, high) if along == 0 else (low, start, high, end))
+
+
+def slot_blocked(slot: FingerSlot, area: SlotArea, inside: tuple[float, float, float, float]) -> tuple[str, ...] | None:
+    """where a finger does not fit: ("tools", a, b), ("wall", a) or ("edge",).
+    `inside` is the space within the bin's walls."""
+    last = area.crossings[0]
+    for crossing in area.crossings[1:]:
+        if crossing.start - last.end < FINGER_THICKNESS_MM:
+            return "tools", last.tool_id, crossing.tool_id
+        if crossing.end > last.end:
+            last = crossing
+    along = 0 if slot.axis == "x" else 1
+    if area.crossings[0].start - inside[along] < FINGER_THICKNESS_MM:
+        return "wall", area.crossings[0].tool_id
+    if inside[along + 2] - last.end < FINGER_THICKNESS_MM:
+        return "wall", last.tool_id
+    across = 1 - along
+    if min(area.box[across + 2], inside[across + 2]) - max(area.box[across], inside[across]) < FINGER_WIDTH_MM:
+        return ("edge",)
+    return None

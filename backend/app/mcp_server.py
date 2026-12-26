@@ -50,7 +50,7 @@ from app.models.schemas import (
     ToolDetailResponse,
     ToolShapeView,
 )
-from app.services.finger_slots import SlotArea, resolve_slot
+from app.services.finger_slots import SlotArea, resolve_slot, slot_blocked
 from app.services.grips import is_grip, tool_grips
 from app.services.height_correction import outline_size_mm
 from app.services.stl_generator_manifold import _max_pocket_depth, bin_interior_inset
@@ -342,6 +342,16 @@ def _bin_problems(bin_data: BinModel, shaped: set[str]) -> list[str]:
         for grip in tool_grips(pt.points, pt.finger_holes):
             if reason := grip.blocked(space, rings):
                 problems.append(f"no room for a finger in the {grip.shape} grip of {pt.name}: {GRIP_BLOCKED[reason]}")
+    names = {pt.id: pt.name for pt in outlined}
+    for slot in bin_data.finger_slots:
+        area = resolve_slot(slot, [(pt.id, ring) for pt, ring in zip(outlined, rings, strict=True)])
+        blocked = slot_blocked(slot, area, space) if area else None
+        if blocked:
+            where, *ids = blocked
+            beside = " and ".join([names[i] for i in ids] + (["the bin wall"] if where == "wall" else []))
+            problems.append(
+                f"no room for a finger in the finger slot between {beside}" if ids
+                else "the bin wall makes a finger slot too narrow for a finger")
     limit = _max_pocket_depth(bc)
     for pt in outlined:
         depth = pt.depth_override if pt.depth_override is not None else bc.cutout_depth

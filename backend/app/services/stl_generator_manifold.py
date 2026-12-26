@@ -1290,7 +1290,7 @@ def _make_slots(
 
     cutters = []
     for slot in config.finger_slots:
-        area = resolve_slot(slot, [(p.id, p.points_mm) for p in polygons], config.cutout_clearance)
+        area = resolve_slot(slot, [(p.id, p.outline_mm) for p in polygons])
         if area is None:
             continue
         x0, y0, x1, y1 = area.box

@@ -3,7 +3,7 @@
 import type { FingerSlot, PlacedTool } from '@/types'
 import { BinInspectorPanel } from '@/components/BinInspectorPanel'
 import { DepthField, FingerRoomChoice } from '@/components/GripFields'
-import { type SlotArea, resolveSlot, slotDepth, slotDepthNote } from '@/lib/fingerSlots'
+import { type SlotArea, type SlotBlocked, resolveSlot, slotDepth, slotDepthNote } from '@/lib/fingerSlots'
 import { FINGER_ROOM, fingerRoomOf } from '@/lib/grips'
 
 interface Props {
@@ -14,7 +14,7 @@ interface Props {
   pocketDepthOf: (toolId: string) => number
   maxDepth: number
   // why a finger does not fit, or null when it does
-  blocked: string | null
+  blocked: SlotBlocked | null
   // not set when a fixed-size bin has no room for it
   onSpaceOut?: () => void
   onUpdate: (updates: Partial<FingerSlot>) => void
@@ -29,12 +29,12 @@ export function BinSlotInspector({ slot, area, tools, nameOf, pocketDepthOf, max
   const missed = slot.tool_ids.filter(id => !reached.has(id) && tools.some(t => t.id === id))
   const inLine = tools.filter(t => slot.tool_ids.includes(t.id) || resolveSlot({ ...slot, tool_ids: [t.id] }, tools))
   return (
-    <BinInspectorPanel label="Finger slot settings" title={`Finger slot for ${area.crossings.length} tools`}>
+    <BinInspectorPanel label="Finger slot settings" title={`Finger slot for ${area.crossings.length} tool${area.crossings.length === 1 ? '' : 's'}`}>
       <p className="mb-3 text-2xs text-text-muted">One slot across the row, so every tool in it can be grabbed. Drag it to where you want to grab them.</p>
       <div className="space-y-3">
         <div>
-          <p role="status" className={`text-xs font-medium ${blocked ? 'text-warning' : 'text-success'}`}>{blocked ?? 'Fingers fit beside every tool.'}</p>
-          {blocked && (onSpaceOut
+          <p role="status" className={`text-xs font-medium ${blocked ? 'text-warning' : 'text-success'}`}>{blocked?.text ?? 'Fingers fit beside every tool.'}</p>
+          {blocked && blocked.at !== 'edge' && (onSpaceOut
             ? <button onClick={onSpaceOut} className="min-h-7 text-xs font-medium text-accent hover:underline coarse:min-h-11">Space the tools out</button>
             : <p className="mt-1 text-2xs text-text-muted">The bin is too small to space them out. Make it bigger, or turn on auto-size.</p>)}
         </div>

@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 import trimesh
 
-from app.mcp_server import _bin_summary, _fit_grid
+from app.mcp_server import _bin_problems, _bin_summary, _fit_grid
 from app.models.schemas import BinModel, FingerSlot, GenerateRequest, PlacedTool, Point
 from app.services.finger_slots import resolve_slot
 from app.services.polygon_scaler import PolygonScaler, ScaledPolygon
@@ -79,6 +79,12 @@ def test_a_short_tool_keeps_its_floor(tmp_path):
     assert _depth(body, 107, AT) == pytest.approx(15, abs=0.05)
 
 
+def test_a_pocket_that_only_reaches_the_slot_by_its_clearance_is_left_out(tmp_path):
+    # the editor draws the tool itself, which ends 0.3 mm short of the slot
+    body = _generate(tmp_path, tools={**ROW, "near": _rect(137, 60, 10, 31.7)}, cutout_clearance=0.5)
+    assert _depth(body, 72, AT) == pytest.approx(23, abs=0.05)
+
+
 def test_a_chosen_depth_wins(tmp_path):
     assert _depth(_generate(tmp_path, slot=_slot(depth_override=12)), 72, AT) == pytest.approx(12, abs=0.05)
 
@@ -113,3 +119,23 @@ def test_an_auto_sized_bin_makes_room_and_carries_the_slot_along():
 
 def test_agents_see_the_slot():
     assert _bin_summary(_bin([_slot()]), set())["finger_slots"] == [{"tools": ["a", "b", "c"], "box_mm": [27, 92, 153, 118]}]
+
+
+def test_agents_hear_where_fingers_do_not_fit():
+    def slot_problems(at=AT, shift=0.0, grid=5):
+        data = _bin([_slot(at=at)])
+        data.bin_config.grid_x = data.bin_config.grid_y = grid
+        for p in data.placed_tools[1].points:
+            p.x += shift
+        return [p for p in _bin_problems(data, set()) if "slot" in p]
+
+    assert slot_problems() == []
+    assert slot_problems(shift=-5) == ["no room for a finger in the finger slot between a and b"]
+    assert slot_problems(grid=3.5) == ["no room for a finger in the finger slot between c and the bin wall"]
+    assert slot_problems(at=199) == []  # past the tools, so it is not cut
+    data = _bin([_slot(at=5)])
+    data.bin_config.grid_x = data.bin_config.grid_y = 5
+    for tool in data.placed_tools:
+        for p in tool.points:
+            p.y -= 30
+    assert "the bin wall makes a finger slot too narrow for a finger" in _bin_problems(data, set())

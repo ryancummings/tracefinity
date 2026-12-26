@@ -143,4 +143,14 @@ describe('bin reload', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remove all grips' }))
     expect(screen.queryByText(/finger grip/)).toBeNull()
   })
+
+  it('says when fingers do not fit in a slot', async () => {
+    const beside = { ...placed, id: 'placed-2', points: placed.points.map(p => ({ x: p.x + 46, y: p.y })), interior_rings: [] }
+    const bin = await vi.mocked(getBin)('bin-1')
+    vi.mocked(getBin).mockResolvedValue({
+      ...bin, placed_tools: [placed, beside], finger_slots: [{ id: 's', tool_ids: ['placed-1', 'placed-2'], axis: 'x', at: 42 }],
+    })
+    render(<BinPage />)
+    await waitFor(() => expect(screen.getByText(/No room for a finger in 1 slot/)).toBeTruthy())
+  })
 })

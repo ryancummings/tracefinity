@@ -2,7 +2,8 @@ import { readFileSync } from 'fs'
 import path from 'path'
 import { describe, expect, it } from 'vitest'
 import type { FingerHole, FingerSlot, PlacedTool } from '@/types'
-import { lineUp, planSlot, resolveSlot, slotBlocked, slotDepth, slotDepthNote, spaceOut, spaceOutWithin, withoutBinGrips } from '@/lib/fingerSlots'
+import { lineUp, planSlot, resolveSlot, slotDepth, slotDepthNote, spaceOut, slotWarnings, spaceOutWithin, withoutBinGrips } from '@/lib/fingerSlots'
+import type { Space } from '@/lib/grips'
 import { boxOf } from '@/lib/toolPlacement'
 
 const tool = (id: string, x: number, y: number, w: number, h: number, holes: Partial<FingerHole>[] = []): PlacedTool => ({
@@ -13,6 +14,8 @@ const tool = (id: string, x: number, y: number, w: number, h: number, holes: Par
 // 140 mm long, standing side by side with the usual gap
 const row = () => [tool('a', 10, 10, 20, 140), tool('b', 36, 10, 20, 140), tool('c', 62, 10, 20, 140)]
 const slot = (more: Partial<FingerSlot> = {}): FingerSlot => ({ id: 's', tool_ids: ['a', 'b', 'c'], axis: 'x', at: 80, ...more })
+const spread = (tools: PlacedTool[]) => spaceOut(slot(), [slot()], tools).tools
+const why = (tools: PlacedTool[], space: Space | null = null, more: Partial<FingerSlot> = {}) => slotWarnings([slot(more)], tools, space).get('s')?.text ?? null
 const plan = (tools: PlacedTool[], slots: FingerSlot[] = []) => planSlot(tools, slots, 'new', {})
 const lefts = (tools: PlacedTool[]) => tools.map(t => boxOf(t.points).minX)
 const name = (id: string) => id
@@ -68,21 +71,49 @@ it('lines tools up in one row that a slot can serve', () => {
   const found = plan(tools)!
   expect(found).toMatchObject({ axis: 'y', tool_ids: ['a', 'b', 'c'] })
   expect(found.at).toBeCloseTo(0)
-  expect(spaceOut(found, tools)).toBe(tools)
+  expect(spaceOut(found, [found], tools).tools).toBe(tools)
 })
 
 describe('room for fingers', () => {
   it('says which tools are too close', () => {
-    const area = resolveSlot(slot(), row())!
-    expect(slotBlocked(slot(), area, null, name)).toBe('No room for a finger between a and b.')
+    expect(why(row())).toBe('No room for a finger between a and b.')
   })
 
-  it('spaces the tools out, and nothing beyond them ends up closer', () => {
-    const tools = [...row(), tool('beyond', 88, 200, 20, 20)]
-    const spaced = spaceOut(slot(), tools)
-    expect(lefts(spaced)).toEqual([10, 45, 80, 106])
-    expect(slotBlocked(slot(), resolveSlot(slot(), spaced)!, null, name)).toBeNull()
-    expect(spaceOut(slot(), spaced)).toBe(spaced)
+  it('spaces the tools out, and what lies beside the row keeps its distance', () => {
+    const tools = [...row(), tool('beside', 88, 100, 20, 20), tool('apart', 88, 200, 20, 20)]
+    const spaced = spread(tools)
+    expect(lefts(spaced)).toEqual([10, 45, 80, 106, 88])
+    expect(why(spaced)).toBeNull()
+    expect(spread(spaced)).toBe(spaced)
+  })
+
+  it('keeps nested tools in the order the slot meets them', () => {
+    // two hex keys, one inside the other
+    const key = (id: string, x: number, y: number, arm: number): PlacedTool => ({
+      ...tool(id, 0, 0, 1, 1),
+      points: [{ x, y }, { x: arm, y }, { x: arm, y: y + 8 }, { x: x + 8, y: y + 8 }, { x: x + 8, y: 150 }, { x, y: 150 }],
+    })
+    for (const arm of [50, 56]) {
+      const spaced = spaceOut(slot({ at: 100, tool_ids: ['a', 'b'] }), [], [key('a', 10, 10, 70), key('b', 24, 26, arm)]).tools
+      expect(lefts(spaced)).toEqual([10, 33])
+    }
+  })
+
+  it('leaves a row alone that lies elsewhere, with its slot', () => {
+    const across: FingerSlot = { id: 'other', tool_ids: ['p', 'q'], axis: 'y', at: 80 }
+    const tools = [...row(), tool('p', 50, 170, 60, 15), tool('q', 50, 200, 60, 15)]
+    const spaced = spaceOut(slot(), [slot(), across], tools)
+    expect(lefts(spaced.tools)).toEqual([10, 45, 80, 50, 50])
+    expect(spaced.slots[1]).toBe(across)
+  })
+
+  it('moves the row of a slot that runs the other way as one, slot and all', () => {
+    // only p lies beside the first row
+    const across: FingerSlot = { id: 'other', tool_ids: ['p', 'q'], axis: 'y', at: 130 }
+    const tools = [...row(), tool('p', 100, 120, 60, 15), tool('q', 100, 160, 60, 15)]
+    const spaced = spaceOut(slot(), [slot(), across], tools)
+    expect(lefts(spaced.tools)).toEqual([10, 45, 80, 118, 118])
+    expect(spaced.slots.map(s => s.at)).toEqual([80, 148])
   })
 
   it('keeps a fixed-size bin whole, or says it cannot', () => {
@@ -90,13 +121,15 @@ describe('room for fingers', () => {
     const fitted = spaceOutWithin(slot(), [slot()], row(), space)!
     expect(lefts(fitted.tools)[0]).toBeCloseTo(21)
     expect(fitted.slots[0].at).toBe(80)
-    expect(slotBlocked(fitted.slots[0], resolveSlot(fitted.slots[0], fitted.tools)!, space, name)).toBeNull()
+    expect(slotWarnings(fitted.slots, fitted.tools, space).size).toBe(0)
     expect(spaceOutWithin(slot(), [slot()], row(), { ...space, maxX: 100 })).toBeNull()
   })
 
-  it('says when a wall is in the way', () => {
-    const spaced = spaceOut(slot(), row())
-    expect(slotBlocked(slot(), resolveSlot(slot(), spaced)!, { minX: 3, minY: 3, maxX: 200, maxY: 165 }, name)).toBe('No room for a finger between a and the bin wall.')
+  it('says when a wall is in the way, or cuts the slot too narrow', () => {
+    const space = { minX: 3, minY: 3, maxX: 200, maxY: 165 }
+    expect(why(spread(row()), space)).toBe('No room for a finger between a and the bin wall.')
+    expect(why(spread(row()), { ...space, minX: -20 }, { at: 5 })).toMatch(/too narrow for a finger/)
+    expect(why(spread(row()), { ...space, minX: -20 }, { at: 16 })).toBeNull()
   })
 })
 

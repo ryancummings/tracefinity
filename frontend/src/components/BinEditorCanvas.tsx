@@ -6,7 +6,7 @@ import { cutPathData } from '@/lib/svg'
 import { GRID_UNIT, DISPLAY_SCALE } from '@/lib/constants'
 import { CutoutOverlay } from '@/components/CutoutOverlay'
 import { getCutoutDefaults } from '@/lib/settings'
-import { resolveSlot } from '@/lib/fingerSlots'
+import { type SlotBlocked, resolveSlot } from '@/lib/fingerSlots'
 import { depthDivider, dividerEnds, secondDepthRegion } from '@/lib/depthSplit'
 import { isRectangularCutout } from '@/lib/cutouts'
 import { isGrip } from '@/lib/grips'
@@ -72,7 +72,7 @@ interface Props {
   onHoleClick: (toolId: string, holeId: string, e: React.MouseEvent) => void
   fingerSlots: FingerSlot[]
   // slot id to why a finger does not fit
-  blockedSlots: Map<string, string>
+  blockedSlots: Map<string, SlotBlocked>
   onSlotMouseDown: (slotId: string, e: React.MouseEvent) => void
   handleBackgroundClick: (e: React.MouseEvent) => void
   stopClick: (e: React.MouseEvent) => void
@@ -234,7 +234,7 @@ export function BinEditorCanvas({
             const box = resolveSlot(slot, placedTools)?.box
             if (!box) return null
             const isSelected = selection?.type === 'slot' && selection.slotId === slot.id
-            const blocked = blockedSlots.get(slot.id)
+            const blocked = blockedSlots.get(slot.id)?.text
             return (
               <rect
                 key={slot.id} data-testid="finger-slot" aria-label="Finger slot"

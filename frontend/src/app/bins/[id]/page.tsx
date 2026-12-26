@@ -36,7 +36,7 @@ import {
 import { cutoutWallWarnings, toolsOutsidePrintableArea } from '@/lib/binSizing'
 import { binSpace, gripWarnings } from '@/lib/grips'
 import type { Smoothing } from '@/lib/smoothing'
-import { moveSlot, moveTool, resolveSlot, slotBoxes } from '@/lib/fingerSlots'
+import { moveSlot, moveTool, resolveSlot, slotBoxes, slotWarnings } from '@/lib/fingerSlots'
 import { type Box as BoundingBox, boxOutline, findToolSpot, toolSpace, union } from '@/lib/toolPlacement'
 import { takeNewBin } from '@/lib/newBin'
 import { lacksGrip, waysToMakeRoom, withStartingGrip } from '@/lib/startingGrip'
@@ -111,6 +111,7 @@ export default function BinPage() {
   const cutoutWarnings = useMemo(() => new Map(placedTools.map(({ id }) =>
     [id, new Map([...(wallWarnings.get(id) ?? []), ...(blockedGrips.get(id) ?? [])])])), [placedTools, wallWarnings, blockedGrips])
   const count = (warnings: typeof wallWarnings) => [...warnings.values()].reduce((sum, reasons) => sum + reasons.size, 0)
+  const blockedSlotCount = useMemo(() => slotWarnings(fingerSlots, placedTools, autoSize ? null : binSpace(config)).size, [fingerSlots, placedTools, autoSize, config])
   const wallCutoutCount = count(wallWarnings), blockedGripCount = count(blockedGrips)
   const { binDefaults, autoGrips, cutoutDefaults } = useSettings()
   const [project, setProject] = useState<BinProject | null>(null)
@@ -689,6 +690,12 @@ export default function BinPage() {
                   <p role="status" className="flex items-center gap-1.5 rounded border border-warning-line bg-warning-soft px-2.5 py-1 text-xs text-warning">
                     <TriangleAlert className="h-3.5 w-3.5 flex-shrink-0" />
                     No room for a finger at {blockedGripCount} grip{blockedGripCount !== 1 ? 's' : ''} (amber outline)
+                  </p>
+                )}
+                {blockedSlotCount > 0 && (
+                  <p role="status" className="flex items-center gap-1.5 rounded border border-warning-line bg-warning-soft px-2.5 py-1 text-xs text-warning">
+                    <TriangleAlert className="h-3.5 w-3.5 flex-shrink-0" />
+                    No room for a finger in {blockedSlotCount} slot{blockedSlotCount !== 1 ? 's' : ''} (amber outline)
                   </p>
                 )}
                 {gripRoom && (

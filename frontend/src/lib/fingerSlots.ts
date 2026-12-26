@@ -1,5 +1,5 @@
 import type { FingerSlot, PlacedTool, Point } from '@/types'
-import { FINGER_ROOM, FINGER_THICKNESS_MM, LIFT_GAP_MM, MIN_LIFT_GAP_MM, MIN_PINCH_DEPTH_MM, type Space, isGrip } from '@/lib/grips'
+import { FINGER_ROOM, FINGER_THICKNESS_MM, FINGER_WIDTH_MM, LIFT_GAP_MM, MIN_LIFT_GAP_MM, MIN_PINCH_DEPTH_MM, type Space, isGrip } from '@/lib/grips'
 import { type Box, boxOf, toolSpace, union } from '@/lib/toolPlacement'
 
 /**
@@ -7,9 +7,9 @@ import { type Box, boxOf, toolSpace, union } from '@/lib/toolPlacement'
  * tools it serves, the way it runs and where it lies across them, so it stays
  * right when they are moved.
  *
- * resolveSlot and slotDepth mirror backend/app/services/finger_slots.py and
+ * resolveSlot, slotBlocked and slotDepth mirror backend/app/services/finger_slots.py and
  * _slot_depth in stl_generator_manifold.py; backend/tests/fixtures/finger_slots.json
- * checks the first.
+ * checks the first two.
  */
 export interface Crossing {
   toolId: string
@@ -98,25 +98,37 @@ export function slotDepthNote(area: SlotArea, under: number, nameOf: (toolId: st
   return { text: `Fingers can get under the tools (${under.toFixed(0)} mm).`, warning: false }
 }
 
-/** The first place along a slot where a finger does not fit, or null. `space` is what the bin's walls leave. */
-export function slotBlocked(slot: FingerSlot, area: SlotArea, space: Space | null, nameOf: (toolId: string) => string): string | null {
+export interface SlotBlocked { at: 'tools' | 'wall' | 'edge'; text: string }
+
+/** The first place where a finger does not fit in a slot, or null. `space` is what the bin's walls leave. */
+export function slotBlocked(slot: FingerSlot, area: SlotArea, space: Space | null, nameOf: (toolId: string) => string): SlotBlocked | null {
   let last = area.crossings[0]
   for (const next of area.crossings.slice(1)) {
-    if (next.start - last.end < FINGER_THICKNESS_MM) return `No room for a finger between ${nameOf(last.toolId)} and ${nameOf(next.toolId)}.`
+    if (next.start - last.end < FINGER_THICKNESS_MM) return { at: 'tools', text: `No room for a finger between ${nameOf(last.toolId)} and ${nameOf(next.toolId)}.` }
     if (next.end > last.end) last = next
   }
   if (space) {
+    const { box } = area
     const [min, max] = slot.axis === 'x' ? [space.minX, space.maxX] : [space.minY, space.maxY]
     const first = area.crossings[0]
     const tight = first.start - min < FINGER_THICKNESS_MM ? first : max - last.end < FINGER_THICKNESS_MM ? last : null
-    if (tight) return `No room for a finger between ${nameOf(tight.toolId)} and the bin wall.`
+    if (tight) return { at: 'wall', text: `No room for a finger between ${nameOf(tight.toolId)} and the bin wall.` }
+    const width = slot.axis === 'x'
+      ? Math.min(box.maxY, space.maxY) - Math.max(box.minY, space.minY)
+      : Math.min(box.maxX, space.maxX) - Math.max(box.minX, space.minX)
+    if (width < FINGER_WIDTH_MM) return { at: 'edge', text: 'The bin wall makes the slot too narrow for a finger. Move it further in.' }
   }
   return null
 }
 
-const mid = (points: Point[], axis: FingerSlot['axis']) => {
-  const box = boxOf(points)
-  return axis === 'x' ? (box.minX + box.maxX) / 2 : (box.minY + box.maxY) / 2
+/** Why a finger does not fit in each slot of a bin, by slot id. */
+export function slotWarnings(slots: FingerSlot[], tools: Pick<PlacedTool, 'id' | 'name' | 'points'>[], space: Space | null): Map<string, SlotBlocked> {
+  const nameOf = (id: string) => tools.find(t => t.id === id)?.name || 'this tool'
+  return new Map(slots.flatMap(slot => {
+    const area = resolveSlot(slot, tools)
+    const blocked = area && slotBlocked(slot, area, space, nameOf)
+    return blocked ? [[slot.id, blocked] as const] : []
+  }))
 }
 
 export function moveTool(tool: PlacedTool, dx: number, dy: number): PlacedTool {
@@ -129,37 +141,65 @@ export function moveSlot(slot: FingerSlot, dx: number, dy: number): FingerSlot {
 }
 
 /**
- * Moves tools apart along a slot until a finger fits between them. Everything
- * further along moves too, so no two tools in the bin end up closer.
+ * Moves tools apart along a slot until a finger fits between them. Tools beside
+ * the row keep at least the distance they had, and the tools of a slot that runs
+ * the other way move together and take it along.
  */
-export function spaceOut(slot: FingerSlot, tools: PlacedTool[]): PlacedTool[] {
-  const { axis } = slot
-  const middle = new Map(tools.map(t => [t.id, mid(t.points, axis)]))
-  const crossings = (resolveSlot(slot, tools)?.crossings ?? []).sort((a, b) => middle.get(a.toolId)! - middle.get(b.toolId)!)
-  const shifts: { from: number; by: number }[] = []
-  let by = 0
-  crossings.slice(1).forEach((next, i) => {
-    by += Math.max(0, SLOT_GAP_MM - (next.start - crossings[i].end))
-    shifts.push({ from: middle.get(next.toolId)!, by })
-  })
-  if (by === 0) return tools
-  return tools.map(t => {
-    const shift = shifts.filter(s => s.from <= middle.get(t.id)!).at(-1)?.by ?? 0
-    if (shift === 0) return t
-    return axis === 'x' ? moveTool(t, shift, 0) : moveTool(t, 0, shift)
-  })
+export function spaceOut(slot: FingerSlot, slots: FingerSlot[], tools: PlacedTool[]): { tools: PlacedTool[]; slots: FingerSlot[] } {
+  const across = other(slot.axis)
+  const crossed = new Map((resolveSlot(slot, tools)?.crossings ?? []).map(c => [c.toolId, c]))
+  const items = tools.filter(t => t.points.length > 0).map(t => {
+    const box = boxOf(t.points)
+    const [low, high] = across === 'y' ? [box.minY, box.maxY] : [box.minX, box.maxX]
+    const crossing = crossed.get(t.id)
+    // the slot decides the order of its own tools: nested ones have misleading middles
+    const middle = crossing ? crossing.start + crossing.end : slot.axis === 'x' ? box.minX + box.maxX : box.minY + box.maxY
+    return { id: t.id, low, high, crossing, middle }
+  }).sort((a, b) => a.middle - b.middle)
+  const together = slots.filter(s => s.axis === across)
+    .map(s => ({ id: s.id, tools: resolveSlot(s, tools)?.crossings.map(c => c.toolId) ?? [] }))
+    // two tools that this slot has to part cannot also move as one
+    .filter(group => group.tools.length > 0 && group.tools.filter(id => crossed.has(id)).length < 2)
+
+  const shift = new Map(tools.map(t => [t.id, 0]))
+  for (let pass = 0, moved = true; moved && pass <= tools.length; pass++) {
+    moved = false
+    const atLeast = (id: string, by: number) => {
+      if (by > shift.get(id)! + 1e-9) { shift.set(id, by); moved = true }
+    }
+    items.forEach((after, i) => {
+      for (const before of items.slice(0, i)) {
+        const by = shift.get(before.id)!
+        if (before.crossing && after.crossing) atLeast(after.id, by + Math.max(0, SLOT_GAP_MM - (after.crossing.start - before.crossing.end)))
+        else if (before.low < after.high && after.low < before.high) atLeast(after.id, by)
+      }
+    })
+    for (const group of together) {
+      const by = Math.max(...group.tools.map(id => shift.get(id)!))
+      group.tools.forEach(id => atLeast(id, by))
+    }
+  }
+  if ([...shift.values()].every(by => by === 0)) return { tools, slots }
+  const [x, y] = slot.axis === 'x' ? [1, 0] : [0, 1]
+  return {
+    tools: tools.map(t => { const by = shift.get(t.id)!; return by === 0 ? t : moveTool(t, by * x, by * y) }),
+    slots: slots.map(s => {
+      const by = shift.get(together.find(group => group.id === s.id)?.tools[0] ?? '') ?? 0
+      return by === 0 ? s : moveSlot(s, by * x, by * y)
+    }),
+  }
 }
 
 /** Spaces the tools out in a bin of fixed size, or null when they then no longer fit. */
 export function spaceOutWithin(slot: FingerSlot, slots: FingerSlot[], tools: PlacedTool[], space: Space): { tools: PlacedTool[]; slots: FingerSlot[] } | null {
-  const spaced = spaceOut(slot, tools)
-  const all = [...spaced.map(toolSpace), ...slotBoxes(slots, spaced)].reduce(union)
+  const spaced = spaceOut(slot, slots, tools)
+  const all = [...spaced.tools.map(toolSpace), ...slotBoxes(spaced.slots, spaced.tools)].reduce(union)
   const width = space.maxX - space.minX, height = space.maxY - space.minY
   if (all.maxX - all.minX > width || all.maxY - all.minY > height) return null
   // only as far as it takes to get everything within the walls
   const into = (min: number, max: number, low: number, high: number) => Math.max(0, low - min) + Math.min(0, high - max)
   const dx = into(all.minX, all.maxX, space.minX, space.maxX), dy = into(all.minY, all.maxY, space.minY, space.maxY)
-  return { tools: spaced.map(t => moveTool(t, dx, dy)), slots: slots.map(s => moveSlot(s, dx, dy)) }
+  return { tools: spaced.tools.map(t => moveTool(t, dx, dy)), slots: spaced.slots.map(s => moveSlot(s, dx, dy)) }
 }
 
 /**

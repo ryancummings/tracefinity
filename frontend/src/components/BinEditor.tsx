@@ -21,7 +21,7 @@ import { nextSuggestion, suggestGrips } from '@/lib/gripSuggestions'
 import { newBinCutoutId, newSlotId } from '@/lib/startingGrip'
 import { type Box, toolSpace, union } from '@/lib/toolPlacement'
 import { BinSlotInspector } from '@/components/BinSlotInspector'
-import { lineUp, moveSlot, moveTool, planSlot, resolveSlot, slotBlocked, slotBoxes, spaceOut, spaceOutWithin, withoutBinGrips } from '@/lib/fingerSlots'
+import { lineUp, moveSlot, moveTool, planSlot, resolveSlot, slotBoxes, slotWarnings, spaceOut, spaceOutWithin, withoutBinGrips } from '@/lib/fingerSlots'
 import type { Smoothing } from '@/lib/smoothing'
 
 interface Props {
@@ -273,7 +273,7 @@ export function BinEditor({
 
   // fingers need more room than tools usually leave each other, so a slot also spaces them out
   const applySlot = (slots: FingerSlot[], slot: FingerSlot, tools: PlacedTool[]) => {
-    const spaced = gripSpace ? spaceOutWithin(slot, slots, tools, gripSpace) : { tools: spaceOut(slot, tools), slots }
+    const spaced = gripSpace ? spaceOutWithin(slot, slots, tools, gripSpace) : spaceOut(slot, slots, tools)
     onPlacedToolsChange(spaced?.tools ?? tools)
     onFingerSlotsChange?.(spaced?.slots ?? slots)
   }
@@ -698,11 +698,7 @@ export function BinEditor({
   const pocketDepthFor = (tool: PlacedTool) => Math.max(...[tool.depth_override ?? defaultCutoutDepth, ...(tool.depth_split ? [tool.depth_split.depth] : [])]
     .map(depth => Math.min(maxCutoutDepth, Math.max(5, depth + insertUnder(tool)))))
 
-  const blockedSlots = new Map(fingerSlots.flatMap(slot => {
-    const area = resolveSlot(slot, placedTools)
-    const reason = area && slotBlocked(slot, area, gripSpace ?? null, nameOf)
-    return reason ? [[slot.id, reason] as const] : []
-  }))
+  const blockedSlots = slotWarnings(fingerSlots, placedTools, gripSpace ?? null)
 
   // the best grip spots for a tool, leaving out the grip that is being moved
   const suggestionsFor = (tool: PlacedTool, moving?: FingerHole) => {
@@ -842,7 +838,7 @@ export function BinEditor({
         <BinSlotInspector
           slot={selectedSlot} area={selectedSlotArea} tools={placedTools} nameOf={nameOf}
           pocketDepthOf={id => pocketDepthFor(placedTools.find(t => t.id === id)!)} maxDepth={maxCutoutDepth}
-          blocked={slotBlocked(selectedSlot, selectedSlotArea, gripSpace ?? null, nameOf)}
+          blocked={blockedSlots.get(selectedSlot.id) ?? null}
           onSpaceOut={!gripSpace || spaceOutWithin(selectedSlot, fingerSlots, placedTools, gripSpace) ? () => applySlot(fingerSlots, selectedSlot, placedTools) : undefined}
           onUpdate={updates => onFingerSlotsChange?.(fingerSlots.map(s => s.id === selectedSlot.id ? { ...s, ...updates } : s))}
           onRemove={handleDeleteSlot}
