@@ -1,3 +1,4 @@
+import { resolveGrip } from '@/lib/grips'
 import type { Point, FingerHole } from '@/types'
 
 // Symmetry helpers for the tool editor.
@@ -176,12 +177,13 @@ export function symmetrize(
     full = buildSymmetric(keptArc, axis)
   }
 
-  const holes = symmetrizeHoles(fingerHoles, axis, keep, newId)
+  const holes = symmetrizeHoles(fingerHoles, points, axis, keep, newId)
   return { points: full, fingerHoles: holes }
 }
 
 function symmetrizeHoles(
   holes: FingerHole[],
+  points: Point[],
   axis: SymmetryAxis,
   keep: KeepSide,
   newId: (seed: string) => string,
@@ -191,6 +193,9 @@ function symmetrizeHoles(
     const s = sideValue({ x: fh.x, y: fh.y }, axis)
     if (Math.abs(s) < HOLE_AXIS_TOL) {
       result.push({ ...fh, ...constrainToAxis({ x: fh.x, y: fh.y }, axis) })
+    } else if (isOwnTwin(fh, points, axis)) {
+      // kept once, whichever side its anchor is on
+      result.push((keep === 'low' ? s < 0 : s > 0) ? fh : reflectHole(fh, axis, fh.id))
     } else if (keep === 'low' ? s < 0 : s > 0) {
       result.push(fh)
       result.push(reflectHole(fh, axis, newId(fh.id)))
@@ -254,6 +259,15 @@ export function findHolePartner(
 ): FingerHole | undefined {
   const t = reflectPoint({ x: fh.x, y: fh.y }, axis)
   return holes.find(h => h.id !== fh.id && Math.hypot(h.x - t.x, h.y - t.y) < HOLE_AXIS_TOL)
+}
+
+/** True when a pinch grip already reaches both sides, so its mirror image is the same grip. */
+export function isOwnTwin(hole: FingerHole, points: Point[], axis: SymmetryAxis): boolean {
+  const grip = hole.shape === 'pinch' ? resolveGrip(hole, points) : null
+  if (!grip) return false
+  const twin = reflectPoint(hole, axis)
+  const far = { x: grip.edge.x - grip.normal.x * grip.span, y: grip.edge.y - grip.normal.y * grip.span }
+  return Math.hypot(twin.x - far.x, twin.y - far.y) < grip.width / 2
 }
 
 /** True when a hole sits on the axis (no distinct mirror twin). */

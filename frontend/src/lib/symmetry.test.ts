@@ -32,6 +32,24 @@ const wideRect = (): Point[] => [
   { x: -20, y: 5 },
 ]
 
+describe('symmetrize with a pinch grip', () => {
+  const pinch = (y: number, x = 0): FingerHole => ({ id: 'g', x, y, radius: 15, shape: 'pinch' })
+  let n = 0
+  const run = (hole: FingerHole, axis: SymmetryAxis, keep: KeepSide) =>
+    symmetrize(wideRect(), [hole], axis, keep, () => `m${++n}`)!.fingerHoles
+
+  it.each(['low', 'high'] as const)('keeps one that spans the axis, once, on the %s side', keep => {
+    const y = keep === 'low' ? -5 : 5
+    for (const from of [-5, 5]) {
+      expect(run(pinch(from, 8), hAxis, keep)).toEqual([expect.objectContaining({ id: 'g', x: 8, y })])
+    }
+  })
+
+  it('still mirrors one to the other end', () => {
+    expect(run({ ...pinch(-5, -18), width: 10 }, vAxis, 'low').map(h => h.x)).toEqual([-18, 18])
+  })
+})
+
 const vAxis: SymmetryAxis = { orientation: 'vertical', pos: 0 }
 const hAxis: SymmetryAxis = { orientation: 'horizontal', pos: 0 }
 

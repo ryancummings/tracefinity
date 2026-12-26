@@ -44,6 +44,7 @@ interface Props {
 
   // cutout holes
   displayHoles: FingerHole[]
+  gripPreview: FingerHole | null
   // the unsmoothed outline, which grips follow
   rawPoints: Point[]
   cutoutNotes: Map<string, string>
@@ -75,7 +76,7 @@ export function ToolEditorCanvas({
   displayPoints, smoothed, interiorRings,
   points, editMode, selection,
   handleEdgeClick, handleVertexMouseDown,
-  displayHoles, rawPoints, cutoutNotes, onHover, handleHoleMouseDown, handleResizeMouseDown, handleHoleRotateMouseDown,
+  displayHoles, gripPreview, rawPoints, cutoutNotes, onHover, handleHoleMouseDown, handleResizeMouseDown, handleHoleRotateMouseDown,
   handleRotatePolygonMouseDown, onRingClick,
   sourceImageContext, showSourceImage, sourceImageOpacity,
   symmetryAxis, onAxisMouseDown,
@@ -338,6 +339,13 @@ export function ToolEditorCanvas({
             onMouseDown={(id, e) => { e.stopPropagation(); handleHoleMouseDown(id)(e) }}
             onClick={stopClick}
           />
+
+          {/* not interactive, so clicks and panning reach the canvas under it */}
+          {gripPreview && (
+            <g opacity={0.7} className="pointer-events-none">
+              <CutoutOverlay holes={[gripPreview]} outline={rawPoints} zoom={zoom} warnings={cutoutNotes} />
+            </g>
+          )}
 
           {/* selected hole handles */}
           {selection?.type === 'hole' && (() => {
