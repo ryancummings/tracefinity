@@ -1,6 +1,6 @@
 'use client'
 
-import { MousePointer2, Trash2, Magnet, Plus, Type, Maximize2 } from 'lucide-react'
+import { MousePointer2, Trash2, Magnet, Plus, Type, Maximize2, Hand } from 'lucide-react'
 import type { CutoutShape, TextLabel } from '@/types'
 import { SNAP_GRID_MIN, SNAP_GRID_MAX } from '@/lib/constants'
 import { CutoutShapeOptions } from '@/components/CutoutShapeOptions'
@@ -22,6 +22,8 @@ interface Props {
   onUpdateLabel: (updates: Partial<TextLabel>) => void
   cutoutShape: CutoutShape
   onCutoutShapeChange: (shape: CutoutShape) => void
+  // not set when the bin has no row of tools to serve
+  onAddSlot?: () => void
 }
 
 const tbBtn = 'flex flex-shrink-0 items-center gap-1.5 px-2.5 py-1.5 rounded coarse:min-h-11 max-sm:px-2 text-2xs font-medium transition-colors cursor-pointer whitespace-nowrap'
@@ -42,6 +44,7 @@ export function BinEditorToolbar({
   onUpdateLabel,
   cutoutShape,
   onCutoutShapeChange,
+  onAddSlot,
 }: Props) {
   return (
     <>
@@ -67,6 +70,12 @@ export function BinEditorToolbar({
           <CutoutShapeOptions />
         </select>
       </div>
+      {onAddSlot && (
+        <button onClick={onAddSlot} className={`${tbBtn} ${tbInactive}`} title="Add one finger slot across a row of tools">
+          <Hand className="h-3.5 w-3.5" />
+          Finger slot
+        </button>
+      )}
 
       <div className="w-px h-4 bg-border mx-1 flex-shrink-0" />
 

@@ -91,7 +91,7 @@ beforeEach(() => {
   vi.mocked(getBin).mockResolvedValue({
     id: 'bin-1', name: 'Scissors tray', project_id: null,
     bin_config: { ...FACTORY_BIN_CONFIG, grid_x: 4, grid_y: 3 },
-    auto_size: false, placed_tools: [placed], text_labels: [],
+    auto_size: false, placed_tools: [placed], text_labels: [], finger_slots: [],
     stl_path: null, created_at: null,
   })
   vi.mocked(listTools).mockResolvedValue([libraryTool])

@@ -70,8 +70,10 @@ export function GripFields({ hole, maxDepth, blocked, note, onUpdate, onDepthCha
 }
 
 /** A cutout's own depth. Blank follows the pocket, or the tool for a grip. */
-export function DepthField({ hole, maxDepth, onDepthChange }: Pick<Props, 'hole' | 'maxDepth' | 'onDepthChange'>) {
-  const automatic = isGrip(hole.shape) ? 'Set from the tool' : "Same as the bin's pocket"
+export function DepthField({ hole, maxDepth, automatic = isGrip(hole.shape) ? 'Set from the tool' : "Same as the bin's pocket", onDepthChange }: Pick<Props, 'maxDepth' | 'onDepthChange'> & {
+  hole: Pick<FingerHole, 'shape' | 'depth_override'>
+  automatic?: string
+}) {
   return (
     <div>
       <label className="flex items-center justify-between text-xs">Depth (mm)

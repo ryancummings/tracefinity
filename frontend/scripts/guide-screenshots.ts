@@ -682,6 +682,21 @@ const shots: Shot[] = [
     },
   },
   {
+    file: 'finger-holes/finger-slot@2x.png',
+    async capture(page) {
+      const id = await guideBin('Finger slot', [TOOLS.spanner, TOOLS.spanner, TOOLS.spanner], { height_units: 6 })
+      await openBin(page, id)
+      await page.getByRole('button', { name: 'Finger slot', exact: true }).click()
+      // a new bin lays long tools end to end
+      const lineUp = page.getByRole('button', { name: 'Line the tools up' })
+      if (await lineUp.isVisible()) await lineUp.click()
+      await page.getByText('Fingers fit beside every tool.').waitFor()
+      await page.getByTestId('bin-canvas').click({ position: { x: 4, y: 4 } })
+      await page.waitForTimeout(1500)
+      return page.getByTestId('bin-canvas').screenshot()
+    },
+  },
+  {
     file: 'contrast-insert/insert-settings@2x.png',
     async capture(page) {
       const id = await guideBin('Contrast insert', [TOOLS.spanner], {

@@ -98,7 +98,7 @@ const bin: BinData = {
   auto_size: false,
   bin_config: buildBinConfig({ grid_x: 3, grid_y: 2 }),
   placed_tools: [placed],
-  text_labels: [],
+  text_labels: [], finger_slots: [],
   stl_path: null,
   created_at: null,
 }

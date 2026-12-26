@@ -432,6 +432,17 @@ export interface PlacedTool {
   shaped_floor?: boolean // follow the tool's shape, if it has one; on unless turned off
 }
 
+/** One slot across a row of tools. Its length follows the tools it names. */
+export interface FingerSlot {
+  id: string
+  tool_ids: string[] // placements in this bin
+  axis: 'x' | 'y' // the way it runs
+  at: number // its middle on the other axis, mm
+  width?: number | null
+  room?: number | null // past the first and last tool
+  depth_override?: number | null
+}
+
 export interface BinData {
   id: string
   name: string | null
@@ -440,6 +451,7 @@ export interface BinData {
   bin_config: BinConfig
   placed_tools: PlacedTool[]
   text_labels: TextLabel[]
+  finger_slots: FingerSlot[]
   stl_path: string | null
   created_at: string | null
 }

@@ -112,6 +112,7 @@ Unless `PHOTO_STATIONS` is on, these routes return `404`, as does a request that
 - `GET /api/bins/{id}` - get bin (syncs placed tools with library versions)
 - `POST /api/bins` - create bin (optionally with tool_ids for auto-sizing). `bin_config` may hold any subset of settings; the rest come from the project's `default_bin_config`, then the saved settings, then the built-in values
 - `PUT /api/bins/{id}` - update bin
+- `finger_slots` on a bin: slots shared by a row of tools (see [Finger grips](stl-generation.md#finger-grips)). Leave it out of `PUT /api/bins/{id}` to keep the saved ones.
 - Bin detail includes `auto_size`. New bins and records without a saved mode start with `true`; records saved with the earlier `auto_size_grid` field keep that value. Send the chosen mode in `PUT /api/bins/{id}` to retain it across visits; `bin_config.grid_x` and `grid_y` hold the dimensions.
 - `DELETE /api/bins/{id}` - delete bin + output files
 - `POST /api/bins/{id}/generate` - generate STL/3MF from bin

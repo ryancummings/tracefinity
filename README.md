@@ -238,7 +238,7 @@ No API key and prefer not to use the local model? Upload a mask manually:
 - **Bin projects** -- Plan a group of tools and bins together, track which tools still need bins, and create project-scoped bins
 - **Tool editor** -- Rotate tools, add/remove points, adjust outlines, scale to a measured size, snap to grid
 - **Smoothing** -- Off, Light, Medium or Strong; the editor draws the outline that SVG and STL exports use
-- **Finger grips** -- Room to pinch a tool or lift one end, with automatic depth and a check that a finger fits
+- **Finger grips** -- Room to pinch a tool or lift one end, with automatic depth and a check that a finger fits, or one slot for a whole row
 - **Interior rings** -- Hollow tools (e.g. spanners) traced correctly with holes preserved
 - **Bin builder** -- Drag and arrange tools with snap-to-grid, auto-sizing to fit the gridfinity grid
 - **Cutout clearance** -- Configurable tolerance so tools fit without being too loose
