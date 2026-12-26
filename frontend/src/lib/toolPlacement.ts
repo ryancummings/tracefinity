@@ -1,5 +1,6 @@
 import type { BinConfig, FingerHole, PlacedTool, Point } from '@/types'
 import { GRID_UNIT, binFitMargin, gridCellCount, requiredGridUnits } from '@/lib/constants'
+import { isGrip, resolveGrip } from '@/lib/grips'
 
 type Outline = Pick<PlacedTool, 'points' | 'finger_holes'>
 type PlacementConfig = Pick<
@@ -22,7 +23,7 @@ function boxOf(points: Point[]): Box {
   return box
 }
 
-function union(a: Box, b: Box): Box {
+export function union(a: Box, b: Box): Box {
   return {
     minX: Math.min(a.minX, b.minX),
     minY: Math.min(a.minY, b.minY),
@@ -43,9 +44,21 @@ function holeBox(hole: FingerHole): Box {
   return { minX: hole.x - halfW, minY: hole.y - halfH, maxX: hole.x + halfW, maxY: hole.y + halfH }
 }
 
+/**
+ * What an auto-sized bin makes room for: the outline and its grips. Plain cutouts
+ * are left out, or bins made before grips would change size.
+ * Matches space_box in backend/app/services/tool_layout.py.
+ */
+export function toolSpace(tool: Outline): Box {
+  return tool.finger_holes
+    .flatMap(h => (h.disabled ? [] : resolveGrip(h, tool.points)?.pads ?? []))
+    .map(boxOf)
+    .reduce(union, boxOf(tool.points))
+}
+
 /** Everything a tool cuts: its outline and any finger cutouts reaching past it. */
 export function toolFootprint(tool: Outline): Box {
-  return tool.finger_holes.filter(h => !h.disabled).map(holeBox).reduce(union, boxOf(tool.points))
+  return tool.finger_holes.filter(h => !h.disabled && !isGrip(h.shape)).map(holeBox).reduce(union, toolSpace(tool))
 }
 
 /** Outline spacing that leaves one wall between two finished pockets. */
@@ -67,7 +80,25 @@ export function findToolSpot(
   config: PlacementConfig,
   autoSize: boolean,
 ): { dx: number; dy: number } | null {
-  const outline = boxOf(tool.points)
+  const spot = spotFor(toolSpace(tool), tool, placed, config, autoSize)
+  if (autoSize || !tool.finger_holes.some(h => isGrip(h.shape))) return spot
+  // in a fixed-size bin a tool still goes in when only its grips are short of room
+  const inset = binFitMargin(config) / 2
+  const space = toolSpace(tool)
+  const fits = spot && space.minX + spot.dx >= inset - EPSILON && space.minY + spot.dy >= inset - EPSILON
+    && space.maxX + spot.dx <= config.grid_x * GRID_UNIT - inset + EPSILON
+    && space.maxY + spot.dy <= config.grid_y * GRID_UNIT - inset + EPSILON
+  return fits ? spot : spotFor(boxOf(tool.points), tool, placed, config, false)
+}
+
+// `outline` is the part of the tool that has to stay within the walls
+function spotFor(
+  outline: Box,
+  tool: Outline,
+  placed: Outline[],
+  config: PlacementConfig,
+  autoSize: boolean,
+): { dx: number; dy: number } | null {
   const binW = config.grid_x * GRID_UNIT, binH = config.grid_y * GRID_UNIT
   const centred = {
     dx: binW / 2 - (outline.minX + outline.maxX) / 2,
@@ -77,7 +108,7 @@ export function findToolSpot(
 
   const foot = toolFootprint(tool)
   const others = placed.map(toolFootprint)
-  const placedOutlines = placed.map(t => boxOf(t.points)).reduce(union)
+  const placedOutlines = placed.map(toolSpace).reduce(union)
   const spacing = pocketSpacing(config)
   const margin = binFitMargin(config)
   const inset = margin / 2

@@ -1,6 +1,7 @@
 import type { BinConfig, FingerHole, PlacedTool } from '@/types'
 import { GRID_UNIT } from '@/lib/constants'
 import { cutoutFootprint, isRectangularCutout } from '@/lib/cutouts'
+import { isGrip } from '@/lib/grips'
 
 // Match the stacking-lip inset used by the backend's interior clipping rect.
 const STACKING_LIP_INSET_MM = 2.6
@@ -54,7 +55,8 @@ export function cutoutWallWarnings(
   for (const tool of tools) {
     const reasons = new Map<string, string>()
     for (const hole of tool.finger_holes) {
-      if (hole.disabled) continue
+      // grips stop at the wall; lib/grips.ts says whether a finger still fits
+      if (hole.disabled || isGrip(hole.shape)) continue
       const left = wallLeftByCutout(hole, config)
       if (left >= config.wall_thickness - 0.005) continue
       reasons.set(hole.id, left < 0.05

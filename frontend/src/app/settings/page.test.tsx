@@ -11,18 +11,28 @@ beforeEach(() => { getAppVersion.mockReset().mockResolvedValue('0.6.0') })
 afterEach(() => { cleanup(); localStorage.clear() })
 
 describe('cutout settings', () => {
-  it('saves a scoop diameter and text size for later creation', () => {
+  it('saves a cutout diameter and text size for later creation', () => {
     render(<SettingsPage />)
-    const scoop = screen.getByRole('group', { name: 'Finger scoop' })
-    const diameter = within(scoop).getByLabelText(/Diameter/i)
+    const cylinder = screen.getByRole('group', { name: 'Round, flat floor' })
+    const diameter = within(cylinder).getByLabelText(/Diameter/i)
     fireEvent.change(diameter, { target: { value: '24' } })
     fireEvent.blur(diameter)
-    expect(getCutoutDefaults('scoop').radius).toBe(12)
+    expect(getCutoutDefaults('cylinder').radius).toBe(12)
 
     const text = screen.getByLabelText(/Default text size/i)
     fireEvent.change(text, { target: { value: '7.5' } })
     fireEvent.blur(text)
     expect(getSettings().textSize).toBe(7.5)
+  })
+
+  it('uses one finger room for both kinds of grip', () => {
+    render(<SettingsPage />)
+    const button = (name: string) => within(screen.getByRole('group', { name: 'Finger room' })).getByRole('button', { name })
+    expect(button('Normal').getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(button('Gloves'))
+    expect(button('Gloves').getAttribute('aria-pressed')).toBe('true')
+    expect(getCutoutDefaults('pinch')).toMatchObject({ width: 34, height: 24 })
+    expect(getCutoutDefaults('lift')).toMatchObject({ width: 34, height: 24 })
   })
 })
 

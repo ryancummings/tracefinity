@@ -50,9 +50,10 @@ from app.models.schemas import (
     ToolDetailResponse,
     ToolShapeView,
 )
+from app.services.grips import is_grip, tool_grips
 from app.services.height_correction import outline_size_mm
 from app.services.stl_generator_manifold import _max_pocket_depth, bin_interior_inset
-from app.services.tool_layout import bounds, grid_units, outline_box
+from app.services.tool_layout import bounds, grid_units, outline_box, space_box
 
 MCP_PATH = "/api/mcp"
 # the headers that carry identity; everything else on the MCP request stays there
@@ -133,19 +134,23 @@ class LabelSpec(BaseModel):
 
 
 class HoleSpec(BaseModel):
-    """A cutout for fingers, in mm from the tool's centre, y down, before any rotation in a bin."""
+    """A cutout, in mm from the tool's centre, y down, before any rotation in a bin.
+
+    To let fingers reach the tool use a grip: "pinch" makes room on both sides of the tool, "lift" makes
+    room at one spot of the edge and goes under the tool there, for flat tools. A grip moves to the nearest
+    point of the outline and sets its own size and depth, so x, y and shape are enough."""
 
     model_config = {"extra": "forbid"}
 
     id: str | None = Field(None, description="give an existing cutout's id to change it; leave out for a new one")
     x: float
     y: float
-    shape: Literal["circle", "cylinder", "scoop", "square", "rectangle", "filleted_rectangle"] = "circle"
-    radius: float = Field(12.0, gt=0, le=100, description="for a square, half its side")
-    width: float | None = Field(None, gt=0, le=500, description="rectangles only")
-    height: float | None = Field(None, gt=0, le=500, description="rectangles only")
+    shape: Literal["pinch", "lift", "circle", "cylinder", "scoop", "square", "rectangle", "filleted_rectangle"] = "circle"
+    radius: float = Field(12.0, gt=0, le=100, description="for a square, half its side; not used by grips")
+    width: float | None = Field(None, gt=0, le=500, description="rectangles; for a grip, its length along the edge")
+    height: float | None = Field(None, gt=0, le=500, description="rectangles; for a grip, the room beside the tool")
     rotation: float = 0.0
-    depth_override: float | None = Field(None, gt=0, le=200, description="mm; leave out for the bin's pocket depth")
+    depth_override: float | None = Field(None, gt=0, le=200, description="mm; leave out for the bin's pocket depth, or for a grip's own")
 
 
 # ids become path segments of the inner request. pydantic's $ does not match before a trailing newline
@@ -303,6 +308,13 @@ def _wall_left(hole: FingerHole, bc: BinConfig) -> float:
     return (shell.exterior.distance(cutout) if shell.contains(cutout) else 0.0) - bc.cutout_chamfer
 
 
+GRIP_BLOCKED = {
+    "size": "make it wider or give it more room",
+    "wall": "the bin wall is in the way",
+    "tool": "a tool is in the way",
+}
+
+
 def _bin_problems(bin_data: BinModel, shaped: set[str]) -> list[str]:
     """what would make the printed bin wrong, by the rules the generator cuts with.
     `shaped` names the library tools that have a shape."""
@@ -320,8 +332,15 @@ def _bin_problems(bin_data: BinModel, shaped: set[str]) -> list[str]:
             if a.distance(shapes[j]) < 2 * bc.cutout_clearance + 1e-6:
                 problems.append(f"the pockets of {outlined[i].name} and {outlined[j].name} run into each other")
     for pt in bin_data.placed_tools:
-        if any(not h.disabled and _wall_left(h, bc) < bc.wall_thickness - 0.05 for h in pt.finger_holes):
+        if any(not h.disabled and not is_grip(h.shape) and _wall_left(h, bc) < bc.wall_thickness - 0.05 for h in pt.finger_holes):
             problems.append(f"a finger cutout of {pt.name} cuts into or through the bin wall")
+    wall = edge - bc.cutout_clearance
+    space = (wall, wall, bc.grid_x * GF_GRID - wall, bc.grid_y * GF_GRID - wall)
+    rings = [[(p.x, p.y) for p in pt.points] for pt in outlined]
+    for pt in outlined:
+        for grip in tool_grips(pt.points, pt.finger_holes):
+            if reason := grip.blocked(space, rings):
+                problems.append(f"no room for a finger in the {grip.shape} grip of {pt.name}: {GRIP_BLOCKED[reason]}")
     limit = _max_pocket_depth(bc)
     for pt in outlined:
         depth = pt.depth_override if pt.depth_override is not None else bc.cutout_depth
@@ -398,7 +417,7 @@ def _fit_grid(bin_data: BinModel) -> None:
         return
     bc = bin_data.bin_config
     margin = 2 * (bin_interior_inset(bc.wall_thickness, bc.stacking_lip) + bc.cutout_clearance) + 0.5
-    x0, y0, x1, y1 = bounds([outline_box(pt.points) for pt in outlined])
+    x0, y0, x1, y1 = bounds([space_box(pt.points, pt.finger_holes) for pt in outlined])
     grid_x = grid_units(x1 - x0, margin, bc.half_grid_base)
     grid_y = grid_units(y1 - y0, margin, bc.half_grid_base)
     if max(grid_x, grid_y) > MAX_BIN_GRID_UNITS or math.ceil(grid_x) * math.ceil(grid_y) > MAX_BIN_GRID_CELLS:
@@ -483,9 +502,12 @@ def _draw_bin(bin_data: BinModel) -> PILImage.Image:
             if len(ring) > 1:
                 _loop(draw, [at(p.x, p.y) for p in ring], colour)
         for hole in pt.finger_holes:
-            if hole.disabled:
+            if hole.disabled or is_grip(hole.shape):
                 continue
             _loop(draw, [at(x, y) for x, y in _hole_outline(hole)], colour, 2)
+        for grip in tool_grips(pt.points, pt.finger_holes):
+            for pad in grip.pads:
+                _loop(draw, [at(x, y) for x, y in pad], colour, 2)
         x0, y0, x1, y1 = outline_box(pt.points)
         _badge(draw, at((x0 + x1) / 2, (y0 + y1) / 2), str(i), colour)
     for label in bin_data.text_labels:

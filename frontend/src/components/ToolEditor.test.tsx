@@ -184,6 +184,70 @@ describe('ToolEditor outline view', () => {
   })
 })
 
+describe('ToolEditor finger grips', () => {
+  afterEach(() => { cleanup(); vi.restoreAllMocks() })
+
+  // a bar 80 x 20 mm; the view spans -20..100 by -20..40mm at 8 svg units per mm
+  const bar = [{ x: 0, y: 0 }, { x: 80, y: 0 }, { x: 80, y: 20 }, { x: 0, y: 20 }]
+
+  function setup() {
+    const latest: { holes: FingerHole[] } = { holes: [] }
+    function Editor() {
+      const [outline, setOutline] = useState(bar)
+      const [holes, setHoles] = useState<FingerHole[]>([])
+      return <ToolEditor points={outline} fingerHoles={holes} smoothed={false} smoothLevel={.5}
+        onPointsChange={setOutline} onFingerHolesChange={next => { latest.holes = next; setHoles(next) }}
+        onSmoothedChange={() => {}} onSmoothLevelChange={() => {}} />
+    }
+    vi.spyOn(SVGElement.prototype, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 960, height: 480 } as DOMRect)
+    const { container } = render(<Editor />)
+    return {
+      latest,
+      place(label: string, x: number, y: number) {
+        fireEvent.click(screen.getByRole('button', { name: 'Grip or cutout' }))
+        fireEvent.click(screen.getByText(label, { selector: '[role=group] button > span' }))
+        fireEvent.click(container.querySelector('svg.cursor-crosshair')!, { clientX: 160 + 8 * x, clientY: 160 + 8 * y })
+      },
+    }
+  }
+
+  it('puts a grip on the edge and opens its settings, which can be undone', () => {
+    const { latest, place } = setup()
+    place('Pinch', 30, 33)
+    expect(latest.holes).toEqual([expect.objectContaining({ shape: 'pinch', x: 30, y: 20, width: 26, height: 18 })])
+    expect(screen.getByText('A finger fits.')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Gloves' }))
+    expect(latest.holes[0]).toMatchObject({ width: 34, height: 24 })
+    fireEvent.click(screen.getByRole('button', { name: 'Undo (Ctrl+Z)' }))
+    expect(latest.holes[0]).toMatchObject({ width: 26, height: 18 })
+  })
+
+  it('mirrors a grip to the other end, but not a pinch onto its own far side', () => {
+    const { latest, place } = setup()
+    fireEvent.click(screen.getByRole('button', { name: 'Mirror' }))
+    place('Pinch', 20, -3)
+    expect(latest.holes.map(h => [h.x, h.y])).toEqual([[20, 0], [60, 0]])
+
+    fireEvent.click(screen.getByTitle('Horizontal axis (mirror top/bottom)'))
+    const before = latest.holes.length
+    place('Pinch', 40, -3)
+    expect(latest.holes).toHaveLength(before + 1)
+  })
+
+  it('edits the size and depth of a plain cutout', () => {
+    const { latest, place } = setup()
+    place('Round, flat floor', 30, 30)
+    fireEvent.click(screen.getByRole('button', { name: 'Select' }))
+    fireEvent.mouseDown(document.querySelector('circle.cursor-move[r="80"]')!)
+    fireEvent.mouseUp(window)
+    const depth = screen.getByLabelText('Depth (mm)')
+    fireEvent.change(depth, { target: { value: '12' } })
+    fireEvent.blur(depth)
+    expect(latest.holes[0].depth_override).toBe(12)
+  })
+})
+
 describe('ToolEditor point eraser', () => {
   afterEach(cleanup)
 
@@ -285,7 +349,7 @@ describe('ToolEditor outline size', () => {
   ]
   const centre = { x: 1.6, y: -3.1 }
   const ring = [{ x: -10, y: -5 }, { x: 10, y: -5 }, { x: 10, y: 5 }, { x: -10, y: 5 }]
-  // overhangs the right edge by 4.1 mm
+  // a turned square, 20.5 mm across, that overhangs the right and bottom edges
   const hole: FingerHole = { id: 'fh', x: 36.6, y: 6.9, radius: 7.5, rotation: 30, shape: 'square', depth_override: 12 }
   // image px -> mm, rotated so every matrix term takes part
   const transform: AffineMatrix = [0.08, 0.06, -0.06, 0.08, -35, 12]
@@ -352,7 +416,7 @@ describe('ToolEditor outline size', () => {
     expect(editor.field('width').value).toBe('80')
     expect(editor.field('height').value).toBe('30.5')
     expect(editor.field('scale').value).toBe('100')
-    expect(screen.getByText(/84\.1×30\.5 mm$/)).toBeTruthy()
+    expect(screen.getByText(/ vertices/).textContent).toMatch(/86\.8×32\.6 mm$/)
     fireEvent.click(screen.getByRole('button', { name: 'Rotate 90 clockwise' }))
     expect(editor.field('width').value).toBe('30.5')
     expect(editor.field('height').value).toBe('80')

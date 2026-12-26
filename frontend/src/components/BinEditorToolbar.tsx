@@ -3,6 +3,7 @@
 import { MousePointer2, Trash2, Magnet, Plus, Type, Maximize2 } from 'lucide-react'
 import type { CutoutShape, TextLabel } from '@/types'
 import { SNAP_GRID_MIN, SNAP_GRID_MAX } from '@/lib/constants'
+import { CutoutShapeOptions } from '@/components/CutoutShapeOptions'
 import { NumericInput } from '@/components/NumericInput'
 
 type Tool = 'select' | 'text' | 'choose-cutout-tool' | 'cutout'
@@ -60,12 +61,12 @@ export function BinEditorToolbar({
         <Type className="w-3.5 h-3.5" />
         Text
       </button>
-      <label className="flex-shrink-0 text-2xs text-text-muted flex items-center gap-1">
-        <button onClick={onStartCutout} className={`${tbBtn} ${activeTool === 'cutout' || activeTool === 'choose-cutout-tool' ? tbActive : tbInactive}`} title="Add cutout to a tool"><Plus className="h-3.5 w-3.5 sm:hidden" /><span className="max-sm:sr-only">Add cutout</span></button>
+      <div className="flex-shrink-0 text-2xs text-text-muted flex items-center gap-1">
+        <button onClick={onStartCutout} className={`${tbBtn} ${activeTool === 'cutout' || activeTool === 'choose-cutout-tool' ? tbActive : tbInactive}`} title="Add a finger grip or an extra pocket"><Plus className="h-3.5 w-3.5 sm:hidden" /><span className="max-sm:sr-only">Add cutout</span></button>
         <select aria-label="Cutout shape" value={cutoutShape} onChange={e => onCutoutShapeChange(e.target.value as CutoutShape)} className="rounded bg-elevated px-1 py-1 text-text-primary coarse:min-h-11 max-sm:w-28">
-          <option value="scoop">Finger scoop</option><option value="circle">Sphere</option><option value="cylinder">Cylinder</option><option value="square">Square</option><option value="rectangle">Rectangle</option><option value="filleted_rectangle">Filleted rectangle</option>
+          <CutoutShapeOptions />
         </select>
-      </label>
+      </div>
 
       <div className="w-px h-4 bg-border mx-1 flex-shrink-0" />
 

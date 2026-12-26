@@ -46,7 +46,7 @@ so a site open in a browser on your network cannot use it.
 | Bins | `list_bins`, `list_projects`, `get_bin`, `view_bin`, `create_bin`, `update_bin`, `place_tool`, `generate_bin` |
 
 No tool deletes a photo, library tool or bin. An agent can still change them:
-rename or rescale a tool, replace its finger cutouts, rearrange a bin, or replace outlines. Tracing a photo
+rename or rescale a tool, replace its finger grips and cutouts, rearrange a bin, or replace outlines. Tracing a photo
 again discards its outlines, so `trace_photo` refuses unless told to replace
 them. There is no undo for an agent's changes.
 

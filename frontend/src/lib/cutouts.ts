@@ -12,7 +12,18 @@ const CUTOUT_SHAPE_LABELS: Record<CutoutShape, string> = {
   square: 'square',
   rectangle: 'rectangle',
   filleted_rectangle: 'filleted rectangle',
+  pinch: 'pinch grip',
+  lift: 'lift grip',
 }
+
+/** The plain shapes on offer. Finger scoops are no longer added, but old ones still work. */
+export const POCKET_SHAPES: { shape: CutoutShape; label: string }[] = [
+  { shape: 'cylinder', label: 'Round, flat floor' },
+  { shape: 'circle', label: 'Round, dished' },
+  { shape: 'square', label: 'Square' },
+  { shape: 'rectangle', label: 'Rectangle' },
+  { shape: 'filleted_rectangle', label: 'Filleted rectangle' },
+]
 
 export function isRectangularCutout(shape?: CutoutShape): boolean {
   return shape === 'rectangle' || shape === 'filleted_rectangle'

@@ -39,7 +39,7 @@ If the outline strays, [fix the outline](fix-a-trace.md). If the size is off, [f
 
 In your library, hover over the tool and click the box icon, **Create bin**. Type a name and click **Create**. The bin opens with the tool in it and the grid sized to fit. The 3D preview rebuilds after every change.
 
-The starting settings give a 4u high bin with a 20 mm deep pocket, 1 mm of **Clearance** round the tool, magnet holes and a stacking lip. To change the fit, see [Get a snug fit](snug-fit.md). To give your fingers room to lift the tool out, [add a finger hole](finger-holes.md).
+The starting settings give a 4u high bin with a 20 mm deep pocket, 1 mm of **Clearance** round the tool, magnet holes and a stacking lip. To change the fit, see [Get a snug fit](snug-fit.md). To give your fingers room to lift the tool out, [add a finger grip](finger-holes.md).
 
 ## 6. Export and print
 

@@ -12,28 +12,31 @@ Open the editor by clicking a tool in your library. The toolbar controls what ha
 
 **Fill in**: only appears when the tool has interior rings (donut shapes). Click a ring to fill it solid.
 
-## Cutouts
+## Grips and cutouts
 
-The cutout dropdown provides six pocket types. Click on the canvas to place one. New cutout sizes come from the Settings page.
+The **Grip or cutout** menu adds finger grips and plain pockets. New sizes come from the Settings page.
 
 | Type | Default size | Shape |
 |-|-|-|
-| Finger scoop | 15mm radius | Straight opening with a bevel at the flat floor for finger access |
-| Circle | 10mm radius | Spherical pocket |
-| Cylinder | 10mm radius | Flat-bottomed circular pocket |
+| Pinch | 26 x 18mm | Finger room on both sides of the tool |
+| Lift an end | 26 x 18mm | Finger room at one spot, deeper than the tool and partly under it |
+| Round, flat floor | 20mm across | Flat-bottomed circular pocket |
+| Round, dished | 20mm across | Spherical pocket |
 | Square | 20mm side | Square pocket |
 | Rectangle | 30 x 20mm | Rectangular pocket |
 | Filleted rectangle | 30 x 20mm | Rectangular pocket whose floor curves up at the two sides along its height (the 20mm sides at the default size) |
 
+A grip goes on the edge nearest to where you click and stays on it when you change the outline. It sets its own depth. See [Add finger grips so tools lift out](../guides/finger-holes.md). Finger scoops placed in earlier versions still work but are no longer in the menu.
+
 Once placed:
 
-- Drag to move any cutout.
-- Corner handles to resize circle, cylinder, square, and rectangle cutouts.
-- Rotation handle on rectangular cutouts.
-- Per-hole depth override (overrides the bin's cutout depth for this hole only).
-- Select a hole and click Delete to remove it.
+- Drag to move. A grip slides along the edge.
+- Select one to change its kind, size and depth. A blank depth follows the bin's pocket.
+- Corner handles resize the plain shapes. Rectangles also have a rotation handle.
+- Click Delete to remove the selected one.
+- With Mirror on, changes apply to both sides. A pinch across the mirror line already covers both sides and gets no twin.
 
-The bin editor also places cutouts on individual tool placements. Choose Add cutout, select the tool that will own it, then click where the cutout should go. The target tool is highlighted and named while you place cutouts. Select a cutout to drag it or use its inspector to change its shape, dimensions, position, rotation, and depth. Round cutouts also have a drag handle for resizing. These changes belong to that bin; source tool cutouts still update other bins. Select a tool in the bin editor to open its settings panel and set its pocket depth. The panel shows the maximum depth allowed by the current bin height and floor. The tool uses the bin's Cutout Depth until you enter a different value; an individual cutout can override that depth again. Settings holds saved cutout sizes, default text size, and new-bin options.
+The bin editor adds the same shapes to one bin. Choose the shape, then **Add cutout**. A grip goes on the nearest tool. A plain pocket belongs to the selected tool, or to the one you tap if there are several. Select it to drag it or change its settings. These changes belong to that bin; source tool cutouts still update other bins. Select a tool in the bin editor to open its settings panel and set its pocket depth. The panel shows the maximum depth allowed by the current bin height and floor. The tool uses the bin's Cutout Depth until you enter a different value; an individual cutout can override that depth again.
 
 ## Smooth vs Accurate
 

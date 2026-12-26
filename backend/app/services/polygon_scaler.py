@@ -8,6 +8,7 @@ from shapely.geometry import Polygon as ShapelyPolygon
 from shapely.validation import make_valid
 
 from app.models.schemas import DepthSplit, FingerHole, Point, Polygon
+from app.services.grips import Grip, is_grip, resolve_grip
 from app.services.tool_shape import Relief
 
 logger = logging.getLogger(__name__)
@@ -127,7 +128,7 @@ class DepthDivider(NamedTuple):
 
 
 class ScaledPolygon:
-    def __init__(self, id: str, points_mm: list[tuple[float, float]], label: str, finger_holes: list[ScaledFingerHole] = None, interior_rings_mm: list[list[tuple[float, float]]] = None, depth_override: float | None = None, depth_divider: DepthDivider | None = None, relief: Relief | None = None):
+    def __init__(self, id: str, points_mm: list[tuple[float, float]], label: str, finger_holes: list[ScaledFingerHole] = None, interior_rings_mm: list[list[tuple[float, float]]] = None, depth_override: float | None = None, depth_divider: DepthDivider | None = None, relief: Relief | None = None, grips: list[Grip] | None = None):
         self.id = id
         self.points_mm = points_mm
         self.label = label
@@ -136,12 +137,18 @@ class ScaledPolygon:
         self.depth_override = depth_override
         self.depth_divider = depth_divider
         self.relief = relief  # the pocket floor follows this shape
+        # placed on the outline as given, so smoothing and clearance do not move them
+        self.grips = grips if grips is not None else [
+            resolve_grip(points_mm, h.shape, h.x_mm, h.y_mm, h.width_mm, h.height_mm, h.depth_override)
+            for h in self.finger_holes
+            if is_grip(h.shape) and not h.disabled and len(points_mm) >= 3
+        ]
 
     def reshaped(self, points_mm: list[tuple[float, float]], interior_rings_mm: list[list[tuple[float, float]]]) -> ScaledPolygon:
         """the same pocket with another outline. single rebuild path, so a new field cannot be dropped."""
         return ScaledPolygon(
             self.id, points_mm, self.label, self.finger_holes, interior_rings_mm,
-            depth_override=self.depth_override, depth_divider=self.depth_divider, relief=self.relief,
+            depth_override=self.depth_override, depth_divider=self.depth_divider, relief=self.relief, grips=self.grips,
         )
 
 

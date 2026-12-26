@@ -144,7 +144,7 @@ from app.services.side_profile import read_profile
 from app.services.stacking import bin_stick_out
 from app.services.stl_generator_manifold import STL_GEOMETRY_VERSION, ManifoldSTLGenerator, bin_interior_inset
 from app.services.store_errors import StoreClosedError
-from app.services.tool_layout import bounds, footprint, grid_units, outline_box, pocket_spacing, spread_tools
+from app.services.tool_layout import bounds, footprint, grid_units, pocket_spacing, space_box, spread_tools
 from app.services.tool_model import FittedModel, ToolModelError, fit_model, load_model, tool_from_model
 from app.services.tool_namer import fallback_label, name_polygons
 from app.services.tool_shape import follow_outline, placed_relief, shape_from_profile, view_shape
@@ -698,14 +698,14 @@ def _build_bin_from_tools(
         inset = bin_interior_inset(bc.wall_thickness, bc.stacking_lip)
         margin = 2 * bc.cutout_clearance + 2 * inset + 0.5
         spread = spread_tools(
-            [outline_box(pt.points) for pt in outlined],
+            [space_box(pt.points, pt.finger_holes) for pt in outlined],
             [footprint(pt.points, pt.finger_holes) for pt in outlined],
             pocket_spacing(bc), margin, bc.half_grid_base,
         )
         for pt, (dx, dy) in zip(outlined, spread, strict=True):
             _move_placed_tool(pt, dx, dy)
 
-        min_x, min_y, max_x, max_y = bounds([outline_box(pt.points) for pt in outlined])
+        min_x, min_y, max_x, max_y = bounds([space_box(pt.points, pt.finger_holes) for pt in outlined])
         grid_x = grid_units(max_x - min_x, margin, bc.half_grid_base)
         grid_y = grid_units(max_y - min_y, margin, bc.half_grid_base)
         grid_cells = math.ceil(grid_x) * math.ceil(grid_y)

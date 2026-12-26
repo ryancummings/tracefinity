@@ -1,12 +1,14 @@
 'use client'
 
 import { ReactNode, useState } from 'react'
-import { MousePointer2, Plus, Minus, Eraser, Undo2, Redo2, Trash2, Circle, Disc, Square, RectangleHorizontal, Fingerprint, Magnet, RotateCw, RotateCcw, FlipHorizontal2, FlipVertical2, ChevronDown, PaintBucket, Locate, Columns2, Rows2, ArrowLeftRight, Waypoints } from 'lucide-react'
+import { MousePointer2, Plus, Minus, Eraser, Undo2, Redo2, Trash2, Circle, Disc, Square, RectangleHorizontal, Grab, Pointer, type LucideIcon, Magnet, RotateCw, RotateCcw, FlipHorizontal2, FlipVertical2, ChevronDown, PaintBucket, Locate, Columns2, Rows2, ArrowLeftRight, Waypoints } from 'lucide-react'
 import type { AxisOrientation, KeepSide } from '@/lib/symmetry'
 import type { CutoutShape, FingerHole } from '@/types'
 import { ERASER_MAX, ERASER_MIN, SNAP_GRID_MIN, SNAP_GRID_MAX, OUTLINE_SIZE_MIN, OUTLINE_SIZE_MAX, OUTLINE_SCALE_MIN, OUTLINE_SCALE_MAX } from '@/lib/constants'
 import { NumericInput } from '@/components/NumericInput'
 import { getCutoutDefaults } from '@/lib/settings'
+import { POCKET_SHAPES } from '@/lib/cutouts'
+import { GRIP_KINDS } from '@/lib/grips'
 import { sliderFill } from '@/lib/utils'
 
 function savedCutoutSize(shape: CutoutShape): string {
@@ -14,7 +16,23 @@ function savedCutoutSize(shape: CutoutShape): string {
   return size.width && size.height ? `${size.width}×${size.height}mm` : `${size.radius * 2}mm`
 }
 
-export type EditMode = 'select' | 'add-vertex' | 'delete-vertex' | 'erase' | 'finger-hole' | 'circle' | 'cylinder' | 'square' | 'rectangle' | 'filleted_rectangle' | 'fill-ring'
+export type EditMode = 'select' | 'add-vertex' | 'delete-vertex' | 'erase' | PlacedShape | 'fill-ring'
+
+/** Shapes the tool editor can add. Old finger scoops are kept but no longer offered. */
+export type PlacedShape = Exclude<CutoutShape, 'scoop'>
+
+export const CUTOUT_ICONS: Record<PlacedShape, LucideIcon> = {
+  pinch: Grab, lift: Pointer, circle: Circle, cylinder: Disc, square: Square, rectangle: RectangleHorizontal, filleted_rectangle: RectangleHorizontal,
+}
+
+export function isPlacedShape(mode: EditMode): mode is PlacedShape {
+  return mode in CUTOUT_ICONS
+}
+
+const CUTOUT_GROUPS = [
+  { title: 'Finger grips', items: GRIP_KINDS },
+  { title: 'Extra pockets', items: POCKET_SHAPES },
+]
 
 export type Selection =
   | { type: 'vertex'; pointIdx: number }
@@ -237,25 +255,27 @@ export function ToolEditorToolbar({
               <>
                 <div className="fixed inset-0 z-30" onClick={() => setCutoutOpen(false)} />
                 <div className="absolute top-full left-0 z-40 mt-1 min-w-[230px] rounded-lg border border-border-subtle bg-surface py-1 shadow-pop max-lg:fixed max-lg:inset-x-3 max-lg:bottom-3 max-lg:top-auto">
-                  {([
-                    { mode: 'finger-hole' as EditMode, icon: <Fingerprint className="w-4 h-4" />, label: 'Finger scoop', size: savedCutoutSize('scoop') },
-                    { mode: 'circle' as EditMode, icon: <Circle className="w-4 h-4" />, label: 'Circle (sphere)', size: savedCutoutSize('circle') },
-                    { mode: 'cylinder' as EditMode, icon: <Disc className="w-4 h-4" />, label: 'Cylinder (flat)', size: savedCutoutSize('cylinder') },
-                    { mode: 'square' as EditMode, icon: <Square className="w-4 h-4" />, label: 'Square', size: savedCutoutSize('square') },
-                    { mode: 'rectangle' as EditMode, icon: <RectangleHorizontal className="w-4 h-4" />, label: 'Rectangle', size: savedCutoutSize('rectangle') },
-                    { mode: 'filleted_rectangle' as EditMode, icon: <RectangleHorizontal className="w-4 h-4" />, label: 'Filleted rectangle', size: savedCutoutSize('filleted_rectangle') },
-                  ]).map(item => (
-                    <button
-                      key={item.mode}
-                      onClick={() => { setEditMode(item.mode); setCutoutOpen(false) }}
-                      className={`w-full flex items-center gap-2.5 px-3 py-2 text-sm text-left hover:bg-hover ${
-                        editMode === item.mode ? 'text-accent' : 'text-text-primary'
-                      }`}
-                    >
-                      <span className="flex-shrink-0">{item.icon}</span>
-                      <span className="flex-1 text-left">{item.label}</span>
-                      <span className="text-text-muted text-xs flex-shrink-0">{item.size}</span>
-                    </button>
+                  {CUTOUT_GROUPS.map(({ title, items }) => (
+                    <div key={title} role="group" aria-label={title}>
+                      <p className="px-3 pb-1 pt-2 text-2xs font-medium text-text-muted">{title}</p>
+                      {items.map(({ shape, label }) => {
+                        const mode = shape as PlacedShape
+                        const Icon = CUTOUT_ICONS[mode]
+                        return (
+                          <button
+                            key={mode}
+                            onClick={() => { setEditMode(mode); setCutoutOpen(false) }}
+                            className={`w-full flex items-center gap-2.5 px-3 py-2 text-sm text-left hover:bg-hover ${
+                              editMode === mode ? 'text-accent' : 'text-text-primary'
+                            }`}
+                          >
+                            <Icon className="w-4 h-4 flex-shrink-0" />
+                            <span className="flex-1 text-left">{label}</span>
+                            <span className="text-text-muted text-xs flex-shrink-0">{savedCutoutSize(mode)}</span>
+                          </button>
+                        )
+                      })}
+                    </div>
                   ))}
                 </div>
               </>

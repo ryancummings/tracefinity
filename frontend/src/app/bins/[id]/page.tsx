@@ -34,7 +34,8 @@ import {
   requiredGridUnits,
 } from '@/lib/constants'
 import { cutoutWallWarnings, toolsOutsidePrintableArea } from '@/lib/binSizing'
-import { findToolSpot } from '@/lib/toolPlacement'
+import { binSpace, gripWarnings } from '@/lib/grips'
+import { type Box as BoundingBox, findToolSpot, toolSpace, union } from '@/lib/toolPlacement'
 
 type Pane = 'layout' | 'preview' | 'settings' | 'tools'
 
@@ -97,8 +98,12 @@ export default function BinPage() {
   const [exportOpen, setExportOpen] = useState(false)
   const [pane, setPane] = useState<Pane>('layout')
   const oversizedToolIds = useMemo(() => toolsOutsidePrintableArea(placedTools, config), [placedTools, config])
-  const cutoutWarnings = useMemo(() => cutoutWallWarnings(placedTools, config), [placedTools, config])
-  const wallCutoutCount = [...cutoutWarnings.values()].reduce((sum, reasons) => sum + reasons.size, 0)
+  const wallWarnings = useMemo(() => cutoutWallWarnings(placedTools, config), [placedTools, config])
+  const blockedGrips = useMemo(() => gripWarnings(placedTools, config), [placedTools, config])
+  const cutoutWarnings = useMemo(() => new Map(placedTools.map(({ id }) =>
+    [id, new Map([...(wallWarnings.get(id) ?? []), ...(blockedGrips.get(id) ?? [])])])), [placedTools, wallWarnings, blockedGrips])
+  const count = (warnings: typeof wallWarnings) => [...warnings.values()].reduce((sum, reasons) => sum + reasons.size, 0)
+  const wallCutoutCount = count(wallWarnings), blockedGripCount = count(blockedGrips)
   const { binDefaults } = useSettings()
   const [project, setProject] = useState<BinProject | null>(null)
   // until a bin's project is here, its defaults are not known
@@ -114,19 +119,18 @@ export default function BinPage() {
   const requiredGridSize = useMemo(() => {
     if (!autoSize || placedTools.length === 0) return null
 
-    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
-    for (const tool of placedTools) {
-      for (const point of tool.points) {
-        minX = Math.min(minX, point.x)
-        minY = Math.min(minY, point.y)
-        maxX = Math.max(maxX, point.x)
-        maxY = Math.max(maxY, point.y)
-      }
-    }
+    const units = (box: BoundingBox) => ({
+      x: requiredGridUnits(box.maxX - box.minX, fitMargin, config.half_grid_base),
+      y: requiredGridUnits(box.maxY - box.minY, fitMargin, config.half_grid_base),
+    })
+    const { minX, minY, maxX, maxY } = placedTools.map(toolSpace).reduce(union)
+    const without = units(placedTools.map(tool => toolSpace({ ...tool, finger_holes: [] })).reduce(union))
+    const needed = units({ minX, minY, maxX, maxY })
 
     return {
-      x: requiredGridUnits(maxX - minX, fitMargin, config.half_grid_base),
-      y: requiredGridUnits(maxY - minY, fitMargin, config.half_grid_base),
+      ...needed,
+      // a bigger bin costs plastic and drawer space, so say when grips caused it
+      grownByGrips: needed.x > without.x || needed.y > without.y ? without : null,
       minX,
       minY,
       maxX,
@@ -615,6 +619,7 @@ export default function BinPage() {
                   placedTools={placedTools}
                   oversizedToolIds={oversizedToolIds}
                   cutoutWarnings={cutoutWarnings}
+                  gripSpace={autoSize ? undefined : binSpace(config)}
                   onPlacedToolsChange={handlePlacedToolsChange}
                   textLabels={textLabels}
                   onTextLabelsChange={setTextLabels}
@@ -650,6 +655,17 @@ export default function BinPage() {
                   <p role="status" className="flex items-center gap-1.5 rounded border border-warning-line bg-warning-soft px-2.5 py-1 text-xs text-warning">
                     <TriangleAlert className="h-3.5 w-3.5 flex-shrink-0" />
                     {wallCutoutCount} cutout{wallCutoutCount !== 1 ? 's cut' : ' cuts'} into the bin wall (amber outline)
+                  </p>
+                )}
+                {blockedGripCount > 0 && (
+                  <p role="status" className="flex items-center gap-1.5 rounded border border-warning-line bg-warning-soft px-2.5 py-1 text-xs text-warning">
+                    <TriangleAlert className="h-3.5 w-3.5 flex-shrink-0" />
+                    No room for a finger at {blockedGripCount} grip{blockedGripCount !== 1 ? 's' : ''} (amber outline)
+                  </p>
+                )}
+                {requiredGridSize?.grownByGrips && (
+                  <p role="status" className="rounded border border-border bg-surface px-2.5 py-1 text-xs tabular-nums text-text-secondary">
+                    Grips make this bin bigger: {requiredGridSize.grownByGrips.x} × {requiredGridSize.grownByGrips.y} without them
                   </p>
                 )}
                 <p className="rounded border border-border bg-surface px-2.5 py-1 text-xs tabular-nums text-text-secondary">

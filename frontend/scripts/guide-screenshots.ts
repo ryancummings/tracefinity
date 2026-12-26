@@ -657,37 +657,28 @@ const shots: Shot[] = [
     file: 'finger-holes/cutout-menu@2x.png',
     async capture(page) {
       await openTool(page, TOOLS.scraper)
-      await page.getByRole('button', { name: 'Cutout' }).click()
-      const menu = page.locator('div.min-w-\\[210px\\]')
-      await menu.waitFor()
+      const button = page.getByRole('button', { name: 'Grip or cutout' })
+      await button.click()
       // off the menu, so no row shows its hover colour
       await page.mouse.move(0, 300)
-      // the menu drops over the toolbar's second row, so it is shown under the
-      // buttons rather than in place
-      const modes = page.getByTitle('Select and drag vertices / cutouts').locator('..')
-      return sideBySide(page, [[await crop(page, [modes], 2), await panel(page, menu)]])
+      const menu = page.getByRole('group', { name: 'Extra pockets' }).locator('..')
+      return crop(page, [button, menu], 4)
     },
   },
   {
-    file: 'finger-holes/cutout-depth@2x.png',
+    file: 'finger-holes/grip-settings@2x.png',
     async capture(page) {
-      // bins take their cutouts from the library tool; the spanner has two finger holes
-      const id = await guideBin('Finger hole depth', [TOOLS.spanner], { cutout_depth: 10 })
+      const id = await guideBin('Finger grip', [TOOLS.scraper])
       await openBin(page, id)
-      const hole = page.getByTestId('bin-canvas').locator('circle.cursor-default').first()
-      await hole.click()
-      const depth = page.getByTitle(/Set deeper than the tool/).locator('input')
-      await depth.fill('15')
-      await depth.press('Enter')
-      await page.getByTitle('Reset to default').waitFor()
-      await page.mouse.move(0, 300)
-      const toolbar = page
-        .getByTitle('Place text label')
-        .locator("xpath=ancestor::div[contains(@class, 'glass-toolbar')][1]")
-      const { width } = (await toolbar.boundingBox())!
-      return sideBySide(page, [
-        [await crop(page, [toolbar], 4), await cropAround(page, hole, page.getByTestId('bin-editor'), width + 8, 220)],
-      ])
+      await page.getByLabel('Cutout shape').selectOption('pinch')
+      await page.getByRole('button', { name: 'Add cutout' }).click()
+      const canvas = page.getByTestId('bin-canvas')
+      const { width, height } = (await canvas.boundingBox())!
+      await canvas.click({ position: { x: width * 0.3, y: height * 0.3 } })
+      const settings = page.getByRole('complementary', { name: 'Cutout settings' })
+      await settings.getByText('A finger fits.').waitFor()
+      await page.waitForTimeout(1500)
+      return crop(page, [canvas, settings], 8)
     },
   },
   {

@@ -1,4 +1,5 @@
 import type { BinOverrides, CutoutShape, PaperSize } from '@/types'
+import { FINGER_ROOM } from '@/lib/grips'
 
 export type CutoutDefaults = Record<CutoutShape, { radius: number; width?: number; height?: number }>
 
@@ -9,6 +10,8 @@ export const FACTORY_CUTOUT_DEFAULTS: CutoutDefaults = {
   square: { radius: 10 },
   rectangle: { radius: 15, width: 30, height: 20 },
   filleted_rectangle: { radius: 15, width: 30, height: 20 },
+  pinch: { radius: 15, width: FINGER_ROOM.normal.width, height: FINGER_ROOM.normal.height },
+  lift: { radius: 15, width: FINGER_ROOM.normal.width, height: FINGER_ROOM.normal.height },
 }
 
 export interface UserSettings {

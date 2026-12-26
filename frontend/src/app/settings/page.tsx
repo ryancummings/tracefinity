@@ -9,18 +9,12 @@ import { ConfirmModal } from '@/components/ConfirmModal'
 import { useSettings, useSettingsSyncStatus } from '@/hooks/useSettings'
 import { getAppVersion } from '@/lib/api'
 import { FACTORY_BIN_CONFIG, getDefaultBinConfig, resetDefaultBinConfig, saveDefaultBinConfig } from '@/lib/binDefaults'
+import { FingerRoomChoice } from '@/components/GripFields'
+import { POCKET_SHAPES } from '@/lib/cutouts'
+import { FINGER_ROOM, fingerRoomOf, type FingerRoom } from '@/lib/grips'
 import { changedBinSettings } from '@/lib/binSettings'
 import { flushSettings } from '@/lib/settingsSync'
 import { DEFAULT_TEXT_SIZE, FACTORY_CUTOUT_DEFAULTS, PAPER_SIZE_OPTIONS, getDefaultPaperSize, saveSettings, type CutoutDefaults } from '@/lib/settings'
-
-const shapes: { key: CutoutShape; label: string }[] = [
-  { key: 'scoop', label: 'Finger scoop' },
-  { key: 'circle', label: 'Spherical hole' },
-  { key: 'cylinder', label: 'Cylinder' },
-  { key: 'square', label: 'Square' },
-  { key: 'rectangle', label: 'Rectangle' },
-  { key: 'filleted_rectangle', label: 'Filleted rectangle' },
-]
 
 const SECTIONS = [
   { id: 'bins', label: 'Bins' },
@@ -56,7 +50,7 @@ export default function SettingsPage() {
   const paperSizeChosen = saved.paperSize !== undefined
   const paperSize = getDefaultPaperSize()
   const textSize = saved.textSize ?? DEFAULT_TEXT_SIZE
-  const cutouts = Object.fromEntries(shapes.map(({ key }) => [key, {
+  const cutouts = Object.fromEntries((Object.keys(FACTORY_CUTOUT_DEFAULTS) as CutoutShape[]).map(key => [key, {
     ...FACTORY_CUTOUT_DEFAULTS[key], ...saved.cutoutDefaults?.[key],
   }])) as CutoutDefaults
   const changedCount = changedBinSettings(config, FACTORY_BIN_CONFIG).length
@@ -74,6 +68,11 @@ export default function SettingsPage() {
 
   const updateCutout = (shape: CutoutShape, key: 'radius' | 'width' | 'height', value: number) => {
     saveSettings({ cutoutDefaults: { ...cutouts, [shape]: { ...cutouts[shape], [key]: value } } })
+  }
+
+  const chooseFingerRoom = (room: FingerRoom) => {
+    const { width, height } = FINGER_ROOM[room]
+    saveSettings({ cutoutDefaults: { ...cutouts, pinch: { ...cutouts.pinch, width, height }, lift: { ...cutouts.lift, width, height } } })
   }
 
   return (
@@ -138,9 +137,16 @@ export default function SettingsPage() {
       </section>
       <section id="cutouts" className="border-t border-border pt-6 scroll-mt-20">
         <h2 className="text-lg font-semibold mb-1">Cutouts and labels</h2>
-        <p className="text-xs text-text-secondary mb-5">Sizes are in millimetres. Finger scoops have straight sides and a bevel near the flat floor.</p>
+        <p className="text-xs text-text-secondary mb-5">Sizes are in millimetres.</p>
         <div className="divide-y divide-border">
-          {shapes.map(({ key, label }) => (
+          <div role="group" aria-label="Finger grips" className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
+            <div>
+              <h3 className="text-sm font-medium">Finger room for new grips</h3>
+              <p className="text-xs text-text-secondary">Snug saves space. Gloves suits thick fingers too.</p>
+            </div>
+            <div className="w-56"><FingerRoomChoice value={fingerRoomOf(cutouts.pinch)} onChange={chooseFingerRoom} /></div>
+          </div>
+          {POCKET_SHAPES.map(({ shape: key, label }) => (
             <div key={key} role="group" aria-label={label} className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
               <h3 className="text-sm font-medium">{label}</h3>
               <div className="flex flex-wrap gap-4">

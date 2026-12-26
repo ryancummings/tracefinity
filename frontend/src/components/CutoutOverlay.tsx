@@ -1,9 +1,14 @@
-import type { FingerHole } from '@/types'
+import { useId } from 'react'
+import type { FingerHole, Point } from '@/types'
 import { DEFAULT_CUTOUT_DEPTH, DISPLAY_SCALE } from '@/lib/constants'
 import { filletedRectangleRadius, isFilletedRectangleCutout, isRectangularCutout, scoopFloorRadius } from '@/lib/cutouts'
+import { isGrip, resolveGrip } from '@/lib/grips'
+import { polygonPathData } from '@/lib/svg'
 
 interface Props {
   holes: FingerHole[]
+  // the tool the cutouts belong to; grips are drawn on its edge
+  outline?: Point[]
   zoom?: number
   interactive?: boolean
   selectedId?: string
@@ -17,9 +22,16 @@ interface Props {
   onClick?: (e: React.MouseEvent) => void
 }
 
-export function CutoutOverlay({ holes, zoom = 1, interactive, selectedId, editMode, defaultCutoutDepth, maxCutoutDepth, insertAllowance = 0, warnings, onMouseDown, onClick }: Props) {
+export function CutoutOverlay({ holes, outline = [], zoom = 1, interactive, selectedId, editMode, defaultCutoutDepth, maxCutoutDepth, insertAllowance = 0, warnings, onMouseDown, onClick }: Props) {
+  const clipId = useId()
   return (
     <>
+      {/* a pinch grip is cut beside the tool, never under it */}
+      {holes.some(fh => fh.shape === 'pinch') && (
+        <clipPath id={clipId}>
+          <path clipRule="evenodd" d={`M-1e5,-1e5H1e5V1e5H-1e5Z ${polygonPathData(outline, [], DISPLAY_SCALE)}`} />
+        </clipPath>
+      )}
       {holes.filter(fh => !fh.disabled).map(fh => {
         const x = fh.x * DISPLAY_SCALE
         const y = fh.y * DISPLAY_SCALE
@@ -44,6 +56,29 @@ export function CutoutOverlay({ holes, zoom = 1, interactive, selectedId, editMo
         const top = y - h / 2
         const bottom = y + h / 2
         const cursor = interactive && editMode === 'select' ? 'cursor-move' : interactive ? 'cursor-default' : 'pointer-events-none'
+
+        if (isGrip(shape)) {
+          const grip = resolveGrip(fh, outline)
+          if (!grip) return null
+          return (
+            <g
+              key={fh.id} data-testid="grip" className={cursor}
+              onMouseDown={interactive && onMouseDown ? (e) => onMouseDown(fh.id, e) : undefined}
+              onClick={interactive && onClick ? onClick : undefined}
+            >
+              {warning && <title>{warning}</title>}
+              <path
+                d={grip.pads.map(pad => polygonPathData(pad, [], DISPLAY_SCALE)).join(' ')}
+                fill={fill} stroke={stroke} strokeWidth={strokeWidth}
+                clipPath={shape === 'pinch' ? `url(#${clipId})` : undefined}
+              />
+              <circle
+                cx={grip.edge.x * DISPLAY_SCALE} cy={grip.edge.y * DISPLAY_SCALE} r={(isSelected ? 12 : 8) / zoom}
+                fill={warning ? 'var(--canvas-warning)' : 'white'} stroke="var(--canvas-line)" strokeWidth={2 / zoom}
+              />
+            </g>
+          )
+        }
 
         return (
           <g key={fh.id} transform={rotation !== 0 ? `rotate(${rotation} ${x} ${y})` : undefined}>

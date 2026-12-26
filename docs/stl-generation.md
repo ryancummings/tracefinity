@@ -16,6 +16,17 @@ The pocket is still a straight cutter through the outline, so its walls and the 
 
 With a shaped floor the body is simplified by 0.003 mm before export. The many small faces next to the walls otherwise leave tiny cracks in the mesh once a bevel is added.
 
+## Finger grips
+
+A cutout whose `shape` is `pinch` or `lift` is a grip. Its `x` and `y` only say which part of the edge it belongs to: `resolve_grip` moves them to the nearest point of the raw outline every time, so a grip follows the outline without being updated. `width` runs along the edge and `height` is the room outward. The direction outward comes from the whole stretch of edge the grip covers, because one traced segment can point anywhere.
+
+- A pinch cuts a pad on each side and never under the tool. Its depth is the pocket's at that place, and at least 10 mm.
+- A lift reaches 8 mm under the edge and goes 8 mm deeper than the pocket at that place.
+
+`depth_override` replaces the automatic depth. Both kinds are limited to the deepest pocket the bin allows and clipped to the bin interior, unlike the other cutouts. A bin with grips gets the same 0.003 mm simplification as one with a shaped floor.
+
+`services/grips.py` and `frontend/src/lib/grips.ts` must agree, or the editor shows a grip the generator does not cut. `backend/tests/fixtures/grips.json` holds cases that both test suites check.
+
 ## Pocket bevels
 
 `cutout_chamfer` cuts a 45-degree bevel. `_bevel_cutter` lofts through the pocket outline offset in 0.25mm steps, so the bevel has the same width along every edge. Do not go back to `scale_top` for outlines: it widens edges in proportion to their distance from the centre. Scaling is exact only for the centred, axis-aligned cutout shapes, which are rotated afterwards. The bevel is limited to 1mm less than the pocket depth (the shallower one, if there are two) and stops at the bin interior, so it cannot thin the wall.
@@ -145,6 +156,9 @@ For NxM bins multiply grid centres by `(ix - (N-1)/2) * 42`.
 inset = max(wall_thickness, 2.6 if stacking_lip else 0)
 grid_units = ceil((tool_dimension + 2*inset + 2*clearance + 0.5) / 42)
 ```
+
+`tool_dimension` covers the outlines and their finger grips. Other cutouts are left
+out, so that bins made before grips keep their size.
 
 Half-grid bins round up to the next 0.5 unit instead. Creation, browser
 auto-size, and adding tools reserve the same wall/lip inset used by pocket
