@@ -46,7 +46,7 @@ The pocket should be the outline plus twice the **Clearance**: a 150.0 mm outlin
 
 - Pocket right, fit wrong: change **Clearance** in the bin's sidebar. Each 0.1 mm adds 0.2 mm to the pocket. See [Get a snug fit](snug-fit.md).
 - Pocket off: measure across the bin's walls. Each side should be 42 mm per grid unit less 0.5 mm, so 83.5 mm on a 2u side. If the outside is off by the same percentage, check the slicer's scale is 100%, then calibrate your printer. If only the pocket is small, your printer prints holes small: raise Clearance by half the shortfall.
-- Tight only at sharp corners or tips: the smoothed outline rounds them. Set the tool to **Output: Accurate**, as in [Fix a trace](fix-a-trace.md).
+- Tight only at sharp corners or tips: the smoothed outline rounds them. Set the tool's **Smoothing** to **Off**, as in [Fix a trace](fix-a-trace.md).
 
 ## Common mistakes
 

@@ -236,8 +236,8 @@ No API key and prefer not to use the local model? Upload a mask manually:
 - **Selective saving** -- Choose which traced outlines to keep before saving to your library
 - **Tool library** -- Save traced tools and reuse them across multiple bins
 - **Bin projects** -- Plan a group of tools and bins together, track which tools still need bins, and create project-scoped bins
-- **Tool editor** -- Rotate tools, add/remove vertices, adjust outlines, scale to a measured size, snap to grid
-- **Smooth or accurate** -- Toggle Chaikin subdivision for smooth curves, or keep the raw trace; SVG and STL exports both respect this
+- **Tool editor** -- Rotate tools, add/remove points, adjust outlines, scale to a measured size, snap to grid
+- **Smoothing** -- Off, Light, Medium or Strong; the editor draws the outline that SVG and STL exports use
 - **Finger grips** -- Room to pinch a tool or lift one end, with automatic depth and a check that a finger fits
 - **Interior rings** -- Hollow tools (e.g. spanners) traced correctly with holes preserved
 - **Bin builder** -- Drag and arrange tools with snap-to-grid, auto-sizing to fit the gridfinity grid

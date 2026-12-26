@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight, X } from 'lucide-react'
 
 const COLLAPSE_KEY = 'tracefinity.binInspector.collapsed'
 
@@ -17,6 +17,8 @@ function loadCollapsed(): boolean {
 interface Props {
   label: string
   title: React.ReactNode
+  // for a pane opened from a button: it closes instead of collapsing
+  onClose?: () => void
   children: React.ReactNode
 }
 
@@ -25,7 +27,7 @@ interface Props {
  * leaves a small tab with the title, and the choice is remembered across
  * selections and visits so it stays out of the way while arranging.
  */
-export function BinInspectorPanel({ label, title, children }: Props) {
+export function BinInspectorPanel({ label, title, onClose, children }: Props) {
   const [collapsed, setCollapsed] = useState(loadCollapsed)
 
   const toggle = (next: boolean) => {
@@ -37,7 +39,7 @@ export function BinInspectorPanel({ label, title, children }: Props) {
     }
   }
 
-  if (collapsed) {
+  if (collapsed && !onClose) {
     return (
       <aside aria-label={label} className="absolute right-3 top-16 z-30 max-w-60 rounded-xl max-lg:bottom-14 max-lg:top-auto border border-border bg-surface shadow-pop text-text-primary">
         <button
@@ -60,13 +62,13 @@ export function BinInspectorPanel({ label, title, children }: Props) {
         <h3 className="text-sm font-semibold min-w-0 break-words">{title}</h3>
         <button
           type="button"
-          onClick={() => toggle(true)}
-          aria-expanded={true}
-          aria-label="Collapse settings"
-          title="Collapse settings"
+          onClick={onClose ?? (() => toggle(true))}
+          aria-expanded={onClose ? undefined : true}
+          aria-label={onClose ? 'Close' : 'Collapse settings'}
+          title={onClose ? 'Close' : 'Collapse settings'}
           className="touch-target -mr-2 -mt-2 inline-flex items-center justify-center rounded p-2 text-text-muted hover:text-text-primary hover:bg-elevated flex-shrink-0"
         >
-          <ChevronRight className="w-3.5 h-3.5" />
+          {onClose ? <X className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
         </button>
       </div>
       {children}

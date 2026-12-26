@@ -10,7 +10,7 @@ The trace can lose a thin blade, a jaw tip or a narrow handle. Click **Add point
 
 ## The outline bulges into a shadow
 
-In **Select** mode, drag the bulge's points back to the tool's edge, or click **Remove** and click the points you do not need. If the bulge has dozens of points, first drag the slider with the point count beside it to the left. It thins the whole outline, so stop while the rest still follows the tool.
+In **Select** mode, drag the bulge's points back to the tool's edge, or click **Remove** and click the points you do not need. If the bulge has dozens of points, first click **Smoothing** and drag **Points to drag** to the left. It thins the whole outline, so stop while the rest still follows the tool.
 
 ### Mirror a symmetric tool
 
@@ -23,7 +23,7 @@ A screwdriver, scraper or squeegee is the same either side of its centre line, s
 5. Any point you move, add or remove is matched on the other side, and new cutouts are mirrored.
 6. Click **Mirror** again to finish. The outline stays mirrored.
 
-The axis and swap buttons beside Mirror work on the outline as it now is, so they cannot restore a replaced half; press Ctrl+Z instead. Holes inside the outline are not mirrored, and the Detail slider is off while Mirror is on.
+The axis and swap buttons beside Mirror work on the outline as it now is, so they cannot restore a replaced half; press Ctrl+Z instead. Holes inside the outline are not mirrored, and the **Points to drag** slider is off while Mirror is on.
 
 ![The tool editor with Mirror on: a screwdriver outline running up the screen with a dashed axis down its middle, a round handle at the top of the axis, and the Mirror button lit in the toolbar.](images/fix-a-trace/mirror@2x.png "Line the tool up before you click Mirror; it copies the left half.")
 
@@ -35,7 +35,7 @@ Leave holes that match a real gap, like the inside of a hacksaw frame. If a real
 
 ## Ragged edges or rounded corners
 
-New tools print from the smoothed outline: the button reads **Output: Smooth**. Smoothing evens out small wobbles but rounds sharp corners. Click **Smooth** to see it and drag the slider that appears for more or less: bins use that setting while the output is Smooth. For crisp corners, as on a speed square, click the button so it reads **Output: Accurate**. The **Accurate** and **Smooth** buttons only change the view.
+New tools print with **Smoothing** on Medium. It evens out small wobbles but rounds sharp corners slightly. The green line on the canvas is the outline that will be cut. If it still looks ragged, click **Smoothing** and pick **Strong**. For crisp corners, as on a speed square, pick **Light** or **Off**.
 
 ## When to trace again
 
@@ -47,6 +47,5 @@ Each of these means uploading a photo and tracing it again. With several tracers
 
 ## Common mistakes
 
-- **Editing in the Smooth view.** Points can only be moved, added or removed in the Accurate view.
+- **Expecting one point to move the green line.** With smoothing on, a small move is evened out. Move the point further, or pick a lighter setting.
 - **Clicking Mirror before lining the tool up.** Press Ctrl+Z, click **Mirror** to switch it off, rotate or flip, then click **Mirror** again.
-- **Expecting the view to change the print.** The **Accurate** and **Smooth** buttons only change the view. The Output button changes the bin, and so does the Smooth slider while the output is Smooth.

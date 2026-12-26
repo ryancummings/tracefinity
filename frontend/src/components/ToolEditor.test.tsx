@@ -3,6 +3,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useMemo, useState } from 'react'
 import { ToolEditor } from './ToolEditor'
+import { DISPLAY_SCALE } from '@/lib/constants'
+import { cutPathData, polygonPathData } from '@/lib/svg'
 import type { AffineMatrix, FingerHole, Point } from '@/types'
 
 const points = [
@@ -33,9 +35,10 @@ describe('ToolEditor detail after outline edits', () => {
       const [outline, setOutline] = useState(original)
       return <ToolEditor points={outline} fingerHoles={[]} smoothed={false} smoothLevel={.5}
         onPointsChange={next => { current = next; setOutline(next) }}
-        onFingerHolesChange={() => {}} onSmoothedChange={() => {}} onSmoothLevelChange={() => {}} />
+        onFingerHolesChange={() => {}} onSmoothingChange={() => {}} />
     }
     const result = render(<Editor />)
+    fireEvent.click(screen.getByRole('button', { name: /^Smoothing:/ }))
     const slider = result.container.querySelector('input[type="range"][step="0.01"]')!
     return {
       ...result,
@@ -114,52 +117,102 @@ describe('ToolEditor detail after outline edits', () => {
   })
 })
 
-function renderEditor(outputSmoothed = true) {
-  const onSmoothedChange = vi.fn()
+function renderEditor(props: Partial<React.ComponentProps<typeof ToolEditor>> = {}) {
+  const onSmoothingChange = vi.fn()
+  const onPointsChange = vi.fn()
   const result = render(
     <ToolEditor
       points={points}
       fingerHoles={[]}
-      smoothed={outputSmoothed}
+      smoothed
       smoothLevel={0.5}
-      onPointsChange={() => {}}
+      onPointsChange={onPointsChange}
       onFingerHolesChange={() => {}}
-      onSmoothedChange={onSmoothedChange}
-      onSmoothLevelChange={() => {}}
+      onSmoothingChange={onSmoothingChange}
+      {...props}
     />
   )
-  return { ...result, onSmoothedChange }
+  const line = () => result.container.querySelector('path[fill-rule="evenodd"]')!.getAttribute('d')
+  return { ...result, onSmoothingChange, onPointsChange, line }
 }
 
-describe('ToolEditor outline view', () => {
-  afterEach(cleanup)
+const openSmoothing = () => fireEvent.click(screen.getByRole('button', { name: /^Smoothing:/ }))
 
-  it('opens in the accurate editable view without changing the smooth output preference', () => {
-    const { container, onSmoothedChange } = renderEditor(true)
+describe('ToolEditor smoothing', () => {
+  afterEach(() => { cleanup(); localStorage.clear() })
 
-    expect(screen.getByRole('button', { name: 'Accurate' }).getAttribute('aria-pressed')).toBe('true')
-    expect(screen.getByRole('button', { name: 'Output: Smooth' }).getAttribute('aria-pressed')).toBe('true')
+  it('draws the smoothed outline that is cut, with every point still there to edit', () => {
+    const { container, line } = renderEditor()
+
+    expect(line()).toBe(cutPathData(points, [], true, 0.5, DISPLAY_SCALE))
+    expect(line()).not.toBe(polygonPathData(points, [], DISPLAY_SCALE))
     expect(container.querySelectorAll('circle.cursor-move')).toHaveLength(points.length)
-    expect(onSmoothedChange).not.toHaveBeenCalled()
+    for (const name of ['Add point', 'Erase']) {
+      expect((screen.getByRole('button', { name }) as HTMLButtonElement).disabled).toBe(false)
+    }
   })
 
-  it('previews smoothing independently from the saved output preference', () => {
-    const { container, onSmoothedChange } = renderEditor(false)
+  it('shows the trace beside the cut line only while they differ', () => {
+    renderEditor()
+    expect(screen.getByTestId('trace-line').getAttribute('d')).toBe(polygonPathData(points, [], DISPLAY_SCALE))
+    cleanup()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Smooth' }))
-
-    expect(screen.getByRole('button', { name: 'Smooth' }).getAttribute('aria-pressed')).toBe('true')
-    expect(screen.getByRole('button', { name: 'Output: Accurate' }).getAttribute('aria-pressed')).toBe('false')
-    expect(container.querySelectorAll('circle.cursor-move')).toHaveLength(0)
-    expect(onSmoothedChange).not.toHaveBeenCalled()
+    const { line } = renderEditor({ smoothed: false })
+    expect(screen.queryByTestId('trace-line')).toBeNull()
+    expect(line()).toBe(polygonPathData(points, [], DISPLAY_SCALE))
   })
 
-  it('changes the saved output preference only through the output control', () => {
-    const { onSmoothedChange } = renderEditor(true)
+  it('names the current smoothing on its button and changes it in the panel', () => {
+    const { onSmoothingChange } = renderEditor()
+    expect(screen.getByRole('button', { name: 'Smoothing: Medium' })).toBeTruthy()
+    openSmoothing()
+    expect(screen.getByRole('button', { name: 'Medium' }).getAttribute('aria-pressed')).toBe('true')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Output: Smooth' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Strong' }))
+    expect(onSmoothingChange).toHaveBeenLastCalledWith({ smoothed: true, level: 1 })
+    fireEvent.click(screen.getByRole('button', { name: 'Off' }))
+    expect(onSmoothingChange).toHaveBeenLastCalledWith({ smoothed: false, level: 0.5 })
+  })
 
-    expect(onSmoothedChange).toHaveBeenCalledWith(false)
+  it('opens the panel even when the cutout settings were left collapsed', () => {
+    localStorage.setItem('tracefinity.binInspector.collapsed', '1')
+    renderEditor()
+    openSmoothing()
+    expect(screen.getByRole('group', { name: 'Smoothing' })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('group', { name: 'Smoothing' })).toBeNull()
+  })
+
+  it('says how far leaving points out moved the outline', () => {
+    function Editor() {
+      const [outline, setOutline] = useState<Point[]>([
+        { x: 0, y: 0 }, { x: 40, y: -0.8 }, { x: 80, y: 0 }, { x: 80, y: 30 }, { x: 0, y: 30 },
+      ])
+      return <ToolEditor points={outline} fingerHoles={[]} smoothed smoothLevel={0.5}
+        onPointsChange={setOutline} onFingerHolesChange={() => {}} onSmoothingChange={() => {}} />
+    }
+    render(<Editor />)
+    openSmoothing()
+    expect(screen.getByText('All 5')).toBeTruthy()
+
+    const slider = screen.getByRole('slider', { name: 'Points to drag' })
+    fireEvent.change(slider, { target: { value: 0.5 } })
+    fireEvent.pointerUp(slider)
+
+    expect(screen.getByText('4 of 5')).toBeTruthy()
+    expect(screen.getByText(/moved the outline by up to 0\.8 mm/)).toBeTruthy()
+  })
+
+  it('adds no undo step when the points slider is only focused or tapped', () => {
+    const { onPointsChange } = renderEditor()
+    openSmoothing()
+    const slider = screen.getByRole('slider', { name: 'Points to drag' })
+    fireEvent.keyUp(slider, { key: 'Tab' })
+    fireEvent.pointerUp(slider)
+
+    expect(onPointsChange).not.toHaveBeenCalled()
+    expect((screen.getByTitle('Undo (Ctrl+Z)') as HTMLButtonElement).disabled).toBe(true)
   })
 
   it('uses Delete to remove a selected finger hole', () => {
@@ -170,7 +223,7 @@ describe('ToolEditor outline view', () => {
         fingerHoles={[{ id: 'hole', x: 10, y: 10, radius: 2 }]}
         smoothed={false} smoothLevel={0.5}
         onPointsChange={vi.fn()} onFingerHolesChange={onFingerHolesChange}
-        onSmoothedChange={vi.fn()} onSmoothLevelChange={vi.fn()}
+        onSmoothingChange={vi.fn()}
       />
     )
     const hole = container.querySelector('circle.cursor-move[cx="80"][cy="80"][r="16"]')
@@ -197,7 +250,7 @@ describe('ToolEditor finger grips', () => {
       const [holes, setHoles] = useState<FingerHole[]>([])
       return <ToolEditor points={outline} fingerHoles={holes} smoothed={false} smoothLevel={.5}
         onPointsChange={setOutline} onFingerHolesChange={next => { latest.holes = next; setHoles(next) }}
-        onSmoothedChange={() => {}} onSmoothLevelChange={() => {}} />
+        onSmoothingChange={() => {}} />
     }
     vi.spyOn(SVGElement.prototype, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 960, height: 480 } as DOMRect)
     const { container } = render(<Editor />)
@@ -314,7 +367,7 @@ describe('ToolEditor point eraser', () => {
         fingerHoles={[]}
         smoothed={false} smoothLevel={0.5}
         onPointsChange={onPointsChange} onFingerHolesChange={vi.fn()}
-        onSmoothedChange={vi.fn()} onSmoothLevelChange={vi.fn()}
+        onSmoothingChange={vi.fn()}
         onInteriorRingsChange={onInteriorRingsChange}
         {...overrides}
       />
@@ -360,11 +413,13 @@ describe('ToolEditor point eraser', () => {
     expect(onPointsChange).not.toHaveBeenCalled()
   })
 
-  it('is unavailable in the smoothed preview, where the drawn points are not the saved ones', () => {
-    renderEraser()
-    fireEvent.click(screen.getByRole('button', { name: 'Smooth' }))
+  it('works on a smoothed outline too', () => {
+    const { canvas, onPointsChange } = renderEraser({ smoothed: true })
+    fireEvent.click(screen.getByRole('button', { name: 'Erase' }))
+    fireEvent.pointerDown(canvas, at(4, 0))
+    fireEvent.pointerUp(window, at(16, 0))
 
-    expect(screen.getByRole('button', { name: 'Erase' }).hasAttribute('disabled')).toBe(true)
+    expect(onPointsChange).toHaveBeenCalledTimes(1)
   })
 
   it('resizes the brush with [ and ]', () => {
@@ -429,9 +484,10 @@ describe('ToolEditor outline size', () => {
         onPointsChange={next => { onPointsChange(next); update({ points: next }) }}
         onFingerHolesChange={next => update({ holes: next })}
         onInteriorRingsChange={next => update({ rings: next })}
-        onSmoothedChange={() => {}} onSmoothLevelChange={() => {}} />
+        onSmoothingChange={() => {}} />
     }
     const result = render(<Editor />)
+    fireEvent.click(screen.getByRole('button', { name: /^Smoothing:/ }))
     const slider = result.container.querySelector('input[type="range"][step="0.01"]') as HTMLInputElement
     const field = (name: 'width' | 'height' | 'scale') =>
       screen.getByTitle(new RegExp(`^Outline ${name} `)) as HTMLInputElement
@@ -459,7 +515,7 @@ describe('ToolEditor outline size', () => {
     expect(editor.field('width').value).toBe('80')
     expect(editor.field('height').value).toBe('30.5')
     expect(editor.field('scale').value).toBe('100')
-    expect(screen.getByText(/ vertices/).textContent).toMatch(/86\.8×32\.6 mm$/)
+    expect(screen.getByText(/ points,/).textContent).toMatch(/86\.8×32\.6 mm$/)
     fireEvent.click(screen.getByRole('button', { name: 'Rotate 90 clockwise' }))
     expect(editor.field('width').value).toBe('30.5')
     expect(editor.field('height').value).toBe('80')

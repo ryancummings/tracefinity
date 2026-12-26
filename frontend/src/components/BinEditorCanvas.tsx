@@ -2,7 +2,7 @@
 
 import { RefObject } from 'react'
 import type { CutoutShape, FingerHole, PlacedTool, Point, TextLabel } from '@/types'
-import { polygonPathData, smoothPathData, simplifyPolygon, smoothEpsilon } from '@/lib/svg'
+import { cutPathData } from '@/lib/svg'
 import { GRID_UNIT, DISPLAY_SCALE } from '@/lib/constants'
 import { CutoutOverlay } from '@/components/CutoutOverlay'
 import { getCutoutDefaults } from '@/lib/settings'
@@ -221,13 +221,9 @@ export function BinEditorCanvas({
           })()}
 
           {placedTools.map(tool => {
-            let pathData: string
-            if (smoothedToolIds?.has(tool.tool_id)) {
-              const level = smoothLevels?.get(tool.tool_id) ?? 0.5
-              pathData = smoothPathData(simplifyPolygon(tool.points, smoothEpsilon(level)), tool.interior_rings, DISPLAY_SCALE)
-            } else {
-              pathData = polygonPathData(tool.points, tool.interior_rings, DISPLAY_SCALE)
-            }
+            const pathData = cutPathData(
+              tool.points, tool.interior_rings, smoothedToolIds?.has(tool.tool_id) ?? false, smoothLevels?.get(tool.tool_id) ?? 0.5, DISPLAY_SCALE,
+            )
             const isSelected = (selection?.type === 'tool' && selection.toolId === tool.id) || (activeTool === 'cutout' && cutoutToolId === tool.id)
             const isOversized = oversizedToolIds?.has(tool.id) ?? false
 

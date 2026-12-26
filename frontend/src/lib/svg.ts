@@ -14,6 +14,11 @@ function perpendicularDist(p: Point, a: Point, b: Point): number {
   return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))
 }
 
+/** Distance from a point to the nearest edge of a closed outline. */
+export function distanceToOutline(p: Point, outline: Point[]): number {
+  return outline.reduce((nearest, a, i) => Math.min(nearest, perpendicularDist(p, a, outline[(i + 1) % outline.length])), Infinity)
+}
+
 function rdpSimplify(pts: Point[], epsilon: number): Point[] {
   if (pts.length <= 2) return pts
   let maxDist = 0, maxIdx = 0
@@ -138,7 +143,14 @@ export function smoothEpsilon(level: number): number {
   return 0.3 + lv * 1.2
 }
 
-// RDP tolerance for the node-count slider. `accuracy` runs 1 (keep every vertex)
+/** The path bins and SVG files are cut from, smoothed the way the backend smooths it. */
+export function cutPathData(points: Point[], rings: Point[][] | undefined, smoothed: boolean, level: number, scale: number): string {
+  if (!smoothed) return polygonPathData(points, rings, scale)
+  const epsilon = smoothEpsilon(level)
+  return smoothPathData(simplifyPolygon(points, epsilon), rings?.map(ring => simplifyPolygon(ring, epsilon)), scale)
+}
+
+// RDP tolerance for the points slider. `accuracy` runs 1 (keep every vertex)
 // down to 0 (aggressive). Quadratic so the accurate end stays fine-grained while
 // the simple end decimates hard (up to ~6% of the bounding-box diagonal).
 export function simplifyEpsilon(points: Point[], accuracy: number): number {

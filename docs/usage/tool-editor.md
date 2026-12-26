@@ -4,11 +4,11 @@ Open the editor by clicking a tool in your library. The toolbar controls what ha
 
 ## Editing modes
 
-**Select**: drag vertices and cutouts to reposition them.
+**Select**: drag points, grips and cutouts to reposition them.
 
-**Add point**: click on an edge to insert a new vertex. Disabled in smooth mode.
+**Add point**: click on an edge to insert a new point.
 
-**Remove**: click a vertex to delete it. Disabled when the shape has 3 or fewer vertices, or in smooth mode.
+**Remove**: click a point to delete it. Disabled when the shape has 3 or fewer points.
 
 **Fill in**: only appears when the tool has interior rings (donut shapes). Click a ring to fill it solid.
 
@@ -38,18 +38,22 @@ Once placed:
 
 The bin editor adds the same shapes to one bin. Choose the shape, then **Add cutout**. A grip goes on the nearest tool. A plain pocket belongs to the selected tool, or to the one you tap if there are several. Select it to drag it or change its settings. These changes belong to that bin; source tool cutouts still update other bins. Select a tool in the bin editor to open its settings panel and set its pocket depth. The panel shows the maximum depth allowed by the current bin height and floor. The tool uses the bin's Cutout Depth until you enter a different value; an individual cutout can override that depth again.
 
-## Smooth vs Accurate
+## Smoothing
 
-The editor always opens in the **Accurate** view so the editable vertices are
-visible. Toggle the canvas preview using the Accurate/Smooth buttons; this does
-not change which outline bins and exports use.
+The **Smoothing** button shows the current setting and opens its panel. The setting is saved with the tool and applies to every bin with it and to SVG exports. The bin editor has the same setting in the tool's panel.
 
-**Accurate**: the raw traced polygon with all vertices. You can add, remove, and drag points.
+| Setting | What it does |
+|-|-|
+| Off | Follows the trace to within 0.3 mm and keeps corners sharp |
+| Light | Evens out wobbles up to 0.3 mm |
+| Medium | Evens out wobbles up to 0.9 mm. New tools start here |
+| Strong | Evens out wobbles up to 1.5 mm |
 
-**Smooth**: a simplified outline. A slider controls smoothing aggressiveness: range 0 to 1, step 0.05. Uses physically bounded Chaikin subdivision, which stays within the control polygon without bowing long straight runs. Vertex editing is unavailable in this preview.
+Light, Medium and Strong also round sharp corners slightly.
 
-Use the separate **Output: Smooth/Accurate** button to choose which outline is
-used for bins and SVG exports. This preference is saved with the tool.
+The canvas always draws the outline that will be cut, in green. While smoothing is on, a thin pale line shows the trace the points lie on. You can add, remove, erase and drag points at any setting. A small move of one point can have no effect on the green line, because smoothing evens it out.
+
+**Points to drag**, in the same panel, leaves out the points that matter least so the outline is easier to edit by hand. The panel says how far that moved the outline. Slide back to **All** to restore the points. Once you move, add or remove a point, or leave the page, the points that are left become the full set; Ctrl+Z still steps back through edits. The slider is off while Mirror is on.
 
 ## Transforms
 
@@ -65,7 +69,7 @@ The **Floor** button in the header opens the shape of the tool's underside. With
 
 ## Grid snap
 
-Toggle the Snap button to snap vertices to a 5mm grid. Off by default so outline corrections keep their traced precision. Grid lines are drawn at 10mm intervals for reference.
+Toggle the Snap button to snap points to a 5mm grid. Off by default so outline corrections keep their traced precision. Grid lines are drawn at 10mm intervals for reference.
 
 ## Undo / Redo
 

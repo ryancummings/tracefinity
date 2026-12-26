@@ -13,7 +13,7 @@ SVG/layout/bin-space is Y-down (0 = top edge). Manifold3d is Y-up. Always negate
 
 ## Cutout pipeline order
 
-Smoothing/simplification runs BEFORE clearance (`prepare_for_generation`), never after -- vertex reduction erodes the outline by up to its tolerance and must not eat the clearance. The printed pocket is the previewed shape grown by exactly the clearance. The smoothing epsilon is absolute mm (`smooth_epsilon`), duplicated in `lib/svg.ts smoothEpsilon`. After simplification, both pipelines add support points 2mm from each corner before Chaikin subdivision so corner influence cannot bow long edges. Keep the epsilon and Chaikin corner span in lockstep between backend and frontend or preview and print diverge.
+Smoothing/simplification runs BEFORE clearance (`prepare_for_generation`), never after -- vertex reduction erodes the outline by up to its tolerance and must not eat the clearance. The printed pocket is the previewed shape grown by exactly the clearance. The smoothing epsilon is absolute mm (`smooth_epsilon`), duplicated in `lib/svg.ts smoothEpsilon`. After simplification, both pipelines add support points 2mm from each corner before Chaikin subdivision so corner influence cannot bow long edges. Keep the epsilon and Chaikin corner span in lockstep between backend and frontend or preview and print diverge. Both editors draw tools with `cutPathData`, which smooths holes as well as the outline; points and grips always use the raw outline.
 
 ## Auto-size and the stacking lip
 
@@ -99,16 +99,16 @@ mesh booleans were measured at 10-100x faster for this workload. See
 - Library outlines are centred on their bounding box, so their vertex mean is usually off the origin. Only `sync_placed_tools` maps library geometry onto existing placements. A second copy of that mapping on the bin page left out the library's vertex mean, moved every hole on load, and the forced save before generation stored the moved copy.
 - Bin and session generation also serialize per output entity, from reading saved geometry through publishing all export files. Aborting a frontend request does not cancel its backend worker: overlapping workers can otherwise overwrite newer geometry with an older result. The lock is process-local, matching the JSON stores and single Uvicorn worker; multiple processes sharing storage need shared coordination.
 - Undo/redo uses the `useHistory` hook (deep-clone, Cmd+Z handling). The `set()` method pushes to history; `undo()`/`redo()` call the `onChange` callback.
-- The tool editor's Detail slider derives from the latest edited outline. Keep
+- The tool editor's **Points to drag** slider derives from the latest edited outline. Keep
   its full-detail base and slider level in undo history with the points. Manual
   vertex edits establish a new base; rotation, reflection and scaling transform
-  the base with the displayed outline; changing Detail alone preserves it.
+  the base with the displayed outline; moving the slider alone preserves it.
   Retaining the mount-time base can silently undo a saved size correction. An
   edit after undo must create a new history entry and replace the redo branch.
 - The tool editor's Size fields scale on Enter only (`commitOnBlur={false}` on `NumericInput`). A drag
   snapshots the outline on mousedown, before the blur that mousedown causes, so a
   scale committed on blur would be overwritten by the drag while the photo matrix
-  and Detail base stayed scaled.
+  and full set of points stayed scaled.
 - ToolEditor and BinEditor are split into orchestrator + toolbar + canvas sub-components. `CutoutOverlay` renders finger grips and cutouts in both. It needs the raw outline, because a grip is drawn from the outline and not from its own x and y.
 
 ## AVX / ONNX requirement

@@ -1,7 +1,7 @@
 'use client'
 
 import { ReactNode, useState } from 'react'
-import { MousePointer2, Plus, Minus, Eraser, Undo2, Redo2, Trash2, Circle, Disc, Square, RectangleHorizontal, Grab, Pointer, type LucideIcon, Magnet, RotateCw, RotateCcw, FlipHorizontal2, FlipVertical2, ChevronDown, PaintBucket, Locate, Columns2, Rows2, ArrowLeftRight, Waypoints } from 'lucide-react'
+import { MousePointer2, Plus, Minus, Eraser, Undo2, Redo2, Trash2, Circle, Disc, Square, RectangleHorizontal, Grab, Pointer, type LucideIcon, Magnet, RotateCw, RotateCcw, FlipHorizontal2, FlipVertical2, ChevronDown, PaintBucket, Locate, Columns2, Rows2, ArrowLeftRight, Spline } from 'lucide-react'
 import type { AxisOrientation, KeepSide } from '@/lib/symmetry'
 import type { CutoutShape, FingerHole } from '@/types'
 import { ERASER_MAX, ERASER_MIN, SNAP_GRID_MIN, SNAP_GRID_MAX, OUTLINE_SIZE_MIN, OUTLINE_SIZE_MAX, OUTLINE_SCALE_MIN, OUTLINE_SCALE_MAX } from '@/lib/constants'
@@ -11,6 +11,7 @@ import { POCKET_SHAPES } from '@/lib/cutouts'
 import { SuggestGripButton } from '@/components/SuggestGripButton'
 import { GRIP_KINDS } from '@/lib/grips'
 import { sliderFill } from '@/lib/utils'
+import type { SmoothingLabel } from '@/lib/smoothing'
 
 function savedCutoutSize(shape: CutoutShape): string {
   const size = getCutoutDefaults(shape)
@@ -50,7 +51,7 @@ const sizeInput = 'field h-8 w-14 flex-shrink-0 px-1 text-center text-xs tabular
 
 // the fields scale on Enter only. a drag snapshots the outline on mousedown,
 // before the blur that mousedown causes, so a scale committed on blur would
-// be overwritten by the drag while the photo and Detail base stayed scaled
+// be overwritten by the drag while the photo and the full set of points stayed scaled
 function SizeFields({ width, height, scaleAll }: SizeFieldsProps) {
   // remounts the percentage field, which then reads 100 again
   const [percentKey, setPercentKey] = useState(0)
@@ -114,12 +115,9 @@ function SizeFields({ width, height, scaleAll }: SizeFieldsProps) {
 interface Props {
   editMode: EditMode
   setEditMode: (mode: EditMode) => void
-  previewSmoothed: boolean
-  setPreviewSmoothed: (smoothed: boolean) => void
-  outputSmoothed: boolean
-  smoothLevel: number
-  onOutputSmoothedChange: (smoothed: boolean) => void
-  onSmoothLevelChange: (level: number) => void
+  smoothing: SmoothingLabel
+  smoothingOpen: boolean
+  toggleSmoothing: () => void
   snapEnabled: boolean
   setSnapEnabled: (enabled: boolean) => void
   snapGrid: number
@@ -130,11 +128,6 @@ interface Props {
   setAxisOrientation: (o: AxisOrientation) => void
   keepSide: KeepSide
   flipKeepSide: () => void
-  simplifyLevel: number
-  onSimplifyPreview: (level: number) => void
-  onSimplifyCommit: () => void
-  simplifyDisabled: boolean
-  nodeCount: number
   canUndo: boolean
   canRedo: boolean
   handleUndo: () => void
@@ -149,7 +142,7 @@ interface Props {
   handleDeleteHole: () => void
   // false when no spot suits a grip
   onSuggestGrip: () => boolean
-  displayPointsCount: number
+  pointCount: number
   rotateAll: (angleDeg: number) => void
   flipAll: (axis: 'horizontal' | 'vertical') => void
   outlineSize: { width: number; height: number }
@@ -164,40 +157,58 @@ interface Props {
 
 export function ToolEditorToolbar({
   editMode, setEditMode,
-  previewSmoothed, setPreviewSmoothed, outputSmoothed, smoothLevel, onOutputSmoothedChange, onSmoothLevelChange,
+  smoothing, smoothingOpen, toggleSmoothing,
   snapEnabled, setSnapEnabled, snapGrid, setSnapGrid,
   mirrorMode, toggleMirror, axisOrientation, setAxisOrientation, keepSide, flipKeepSide,
-  simplifyLevel, onSimplifyPreview, onSimplifyCommit, simplifyDisabled, nodeCount,
   canUndo, canRedo, handleUndo, handleRedo,
   cutoutOpen, setCutoutOpen,
   isCutoutMode, cutoutModeIcon, cutoutModeLabel,
   selection, selectedHole, handleDeleteHole, onSuggestGrip,
-  displayPointsCount, rotateAll, flipAll, outlineSize, scaleAll, onAutoRotate, autoRotating, hasInteriorRings,
+  pointCount, rotateAll, flipAll, outlineSize, scaleAll, onAutoRotate, autoRotating, hasInteriorRings,
   eraseDisabled, eraserSize, setEraserSize,
 }: Props) {
-  const eraseUnavailable = previewSmoothed || eraseDisabled
   return (
     <>
-      <div className="flex items-center gap-1.5 lg:flex-wrap">
+      <div className="flex items-center gap-1.5 lg:flex-wrap lg:gap-1">
+        <div className="flex flex-shrink-0">
+          <button
+            onClick={handleUndo}
+            disabled={!canUndo}
+            className="cursor-pointer rounded p-2 text-text-secondary hover:bg-hover hover:text-text-primary lg:p-1.5 coarse:p-3 disabled:opacity-30 disabled:cursor-not-allowed"
+            title="Undo (Ctrl+Z)"
+          >
+            <Undo2 className="w-4 h-4" />
+          </button>
+          <button
+            onClick={handleRedo}
+            disabled={!canRedo}
+            className="cursor-pointer rounded p-2 text-text-secondary hover:bg-hover hover:text-text-primary lg:p-1.5 coarse:p-3 disabled:opacity-30 disabled:cursor-not-allowed"
+            title="Redo (Ctrl+Shift+Z)"
+          >
+            <Redo2 className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="mx-0.5 h-5 w-px flex-shrink-0 bg-border-subtle" />
+
         {/* mode selector */}
         <div className="flex flex-shrink-0">
           <button
             onClick={() => setEditMode('select')}
-            className={`flex min-h-8 flex-shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded px-2.5 text-xs font-medium coarse:min-h-11 transition-colors ${
+            className={`flex min-h-8 flex-shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded px-2.5 text-xs lg:gap-1 lg:px-2 font-medium coarse:min-h-11 transition-colors ${
               editMode === 'select' ? 'bg-accent-muted text-accent' : 'hover:bg-hover text-text-secondary'
             }`}
-            title="Select and drag vertices / cutouts"
+            title="Drag points, grips and cutouts"
           >
             <MousePointer2 className="w-4 h-4" />
             Select
           </button>
           <button
             onClick={() => setEditMode('add-vertex')}
-            className={`flex min-h-8 flex-shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded px-2.5 text-xs font-medium coarse:min-h-11 transition-colors ${
-              previewSmoothed ? 'opacity-30 cursor-not-allowed text-text-muted' : editMode === 'add-vertex' ? 'bg-accent-muted text-accent' : 'hover:bg-hover text-text-secondary'
+            className={`flex min-h-8 flex-shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded px-2.5 text-xs lg:gap-1 lg:px-2 font-medium coarse:min-h-11 transition-colors ${
+              editMode === 'add-vertex' ? 'bg-accent-muted text-accent' : 'hover:bg-hover text-text-secondary'
             }`}
-            title={previewSmoothed ? 'Switch to Accurate view to add points' : 'Add vertex on edge'}
-            disabled={previewSmoothed}
+            title="Click the outline to add a point"
           >
             <Plus className="w-4 h-4" />
             Add point
@@ -205,30 +216,29 @@ export function ToolEditorToolbar({
           <button
             onClick={() => setEditMode('delete-vertex')}
             data-delete-shortcut
-            className={`flex min-h-8 flex-shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded px-2.5 text-xs font-medium coarse:min-h-11 transition-colors ${
-              previewSmoothed || displayPointsCount <= 3 ? 'opacity-30 cursor-not-allowed text-text-muted' : editMode === 'delete-vertex' ? 'bg-accent-muted text-accent' : 'hover:bg-hover text-text-secondary'
+            className={`flex min-h-8 flex-shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded px-2.5 text-xs lg:gap-1 lg:px-2 font-medium coarse:min-h-11 transition-colors ${
+              pointCount <= 3 ? 'opacity-30 cursor-not-allowed text-text-muted' : editMode === 'delete-vertex' ? 'bg-accent-muted text-accent' : 'hover:bg-hover text-text-secondary'
             }`}
-            title={previewSmoothed ? 'Switch to Accurate view to remove points' : 'Delete vertex'}
-            disabled={previewSmoothed || displayPointsCount <= 3}
+            title="Click a point to remove it"
+            disabled={pointCount <= 3}
           >
             <Minus className="w-4 h-4" />
             Remove
           </button>
           <button
             onClick={() => setEditMode('erase')}
-            className={`flex min-h-8 flex-shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded px-2.5 text-xs font-medium coarse:min-h-11 transition-colors ${
-              eraseUnavailable ? 'opacity-30 cursor-not-allowed text-text-muted' : editMode === 'erase' ? 'bg-accent-muted text-accent' : 'hover:bg-hover text-text-secondary'
+            className={`flex min-h-8 flex-shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded px-2.5 text-xs lg:gap-1 lg:px-2 font-medium coarse:min-h-11 transition-colors ${
+              eraseDisabled ? 'opacity-30 cursor-not-allowed text-text-muted' : editMode === 'erase' ? 'bg-accent-muted text-accent' : 'hover:bg-hover text-text-secondary'
             }`}
-            title={previewSmoothed ? 'Switch to Accurate view to erase points'
-              : eraseDisabled ? 'Turn off Mirror to erase points'
+            title={eraseDisabled ? 'Turn off Mirror to erase points'
               : 'Erase points: drag over the outline to delete the points under the brush. [ and ] resize it'}
             aria-pressed={editMode === 'erase'}
-            disabled={eraseUnavailable}
+            disabled={eraseDisabled}
           >
             <Eraser className="w-4 h-4" />
             Erase
           </button>
-          {editMode === 'erase' && !eraseUnavailable && (
+          {editMode === 'erase' && !eraseDisabled && (
             <label className="px-1.5 flex items-center gap-1.5 text-2xs text-text-muted">
               Brush
               <input
@@ -246,7 +256,7 @@ export function ToolEditorToolbar({
           <div className="relative">
             <button
               onClick={() => setCutoutOpen(prev => !prev)}
-              className={`flex min-h-8 flex-shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded px-2.5 text-xs font-medium coarse:min-h-11 transition-colors ${
+              className={`flex min-h-8 flex-shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded px-2.5 text-xs lg:gap-1 lg:px-2 font-medium coarse:min-h-11 transition-colors ${
                 isCutoutMode ? 'bg-accent-muted text-accent' : 'hover:bg-hover text-text-secondary'
               }`}
             >
@@ -298,7 +308,7 @@ export function ToolEditorToolbar({
           {hasInteriorRings && (
             <button
               onClick={() => setEditMode('fill-ring')}
-              className={`flex min-h-8 flex-shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded px-2.5 text-xs font-medium coarse:min-h-11 transition-colors ${
+              className={`flex min-h-8 flex-shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded px-2.5 text-xs lg:gap-1 lg:px-2 font-medium coarse:min-h-11 transition-colors ${
                 editMode === 'fill-ring' ? 'bg-accent-muted text-accent' : 'hover:bg-hover text-text-secondary'
               }`}
               title="Fill in interior holes"
@@ -309,34 +319,46 @@ export function ToolEditorToolbar({
           )}
         </div>
 
+        <button
+          onClick={toggleSmoothing}
+          aria-expanded={smoothingOpen}
+          className={`flex min-h-8 flex-shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded px-2.5 text-xs lg:gap-1 lg:px-2 font-medium coarse:min-h-11 transition-colors ${
+            smoothingOpen ? 'bg-accent-muted text-accent' : 'hover:bg-hover text-text-secondary'
+          }`}
+          title="How closely the pocket follows the trace, and how many points it has"
+        >
+          <Spline className="w-4 h-4" />
+          Smoothing: {smoothing}
+        </button>
+
         <div className="mx-0.5 h-5 w-px flex-shrink-0 bg-border-subtle" />
 
         {/* utility actions */}
         <div className="flex flex-shrink-0 items-center">
           <button
             onClick={() => rotateAll(-90)}
-            className="cursor-pointer rounded p-2 text-text-secondary hover:bg-hover hover:text-text-primary coarse:p-3"
+            className="cursor-pointer rounded p-2 text-text-secondary hover:bg-hover hover:text-text-primary lg:p-1.5 coarse:p-3"
             title="Rotate 90 counter-clockwise"
           >
             <RotateCcw className="w-4 h-4" />
           </button>
           <button
             onClick={() => rotateAll(90)}
-            className="cursor-pointer rounded p-2 text-text-secondary hover:bg-hover hover:text-text-primary coarse:p-3"
+            className="cursor-pointer rounded p-2 text-text-secondary hover:bg-hover hover:text-text-primary lg:p-1.5 coarse:p-3"
             title="Rotate 90 clockwise"
           >
             <RotateCw className="w-4 h-4" />
           </button>
           <button
             onClick={() => flipAll('horizontal')}
-            className="cursor-pointer rounded p-2 text-text-secondary hover:bg-hover hover:text-text-primary coarse:p-3"
+            className="cursor-pointer rounded p-2 text-text-secondary hover:bg-hover hover:text-text-primary lg:p-1.5 coarse:p-3"
             title="Flip horizontally"
           >
             <FlipHorizontal2 className="w-4 h-4" />
           </button>
           <button
             onClick={() => flipAll('vertical')}
-            className="cursor-pointer rounded p-2 text-text-secondary hover:bg-hover hover:text-text-primary coarse:p-3"
+            className="cursor-pointer rounded p-2 text-text-secondary hover:bg-hover hover:text-text-primary lg:p-1.5 coarse:p-3"
             title="Flip vertically"
           >
             <FlipVertical2 className="w-4 h-4" />
@@ -417,96 +439,6 @@ export function ToolEditorToolbar({
             </button>
           </>
         )}
-
-        <div
-          className="flex flex-shrink-0 items-center overflow-hidden rounded border border-border-subtle"
-          aria-label="Outline view"
-        >
-          <button
-            onClick={() => setPreviewSmoothed(false)}
-            aria-pressed={!previewSmoothed}
-            className={`min-h-7 cursor-pointer px-2.5 text-xs font-medium transition-colors coarse:min-h-10 ${!previewSmoothed ? 'bg-accent-muted text-accent' : 'text-text-secondary hover:bg-hover'}`}
-          >
-            Accurate
-          </button>
-          <button
-            onClick={() => { setPreviewSmoothed(true); if (editMode === 'add-vertex' || editMode === 'delete-vertex') setEditMode('select') }}
-            aria-pressed={previewSmoothed}
-            className={`min-h-7 cursor-pointer px-2.5 text-xs font-medium transition-colors coarse:min-h-10 ${previewSmoothed ? 'bg-accent-muted text-accent' : 'text-text-secondary hover:bg-hover'}`}
-          >
-            Smooth
-          </button>
-        </div>
-        {previewSmoothed && (
-          <input
-            type="range"
-            min={0}
-            max={1}
-            step={0.05}
-            value={smoothLevel}
-            onChange={e => onSmoothLevelChange(parseFloat(e.target.value))}
-            aria-label="Smooth level"
-            className="w-20"
-            style={sliderFill(smoothLevel, 0, 1)}
-            title={`Smooth level: ${Math.round(smoothLevel * 100)}%`}
-          />
-        )}
-        <button
-          onClick={() => onOutputSmoothedChange(!outputSmoothed)}
-          aria-pressed={outputSmoothed}
-          className={`min-h-8 flex-shrink-0 cursor-pointer whitespace-nowrap rounded px-2 text-xs font-medium transition-colors ${
-            outputSmoothed ? 'bg-accent-muted text-accent' : 'hover:bg-hover text-text-secondary'
-          }`}
-          title={`Bins and exports use the ${outputSmoothed ? 'smooth' : 'accurate'} outline`}
-        >
-          Output: {outputSmoothed ? 'Smooth' : 'Accurate'}
-        </button>
-
-        <div className="mx-0.5 h-5 w-px flex-shrink-0 bg-border-subtle" />
-
-        {/* node-count slider: simple <-> accurate (re-derives from the original trace) */}
-        <div
-          className={`flex flex-shrink-0 items-center gap-1.5 text-text-secondary ${simplifyDisabled ? 'opacity-30' : ''}`}
-          title={simplifyDisabled
-            ? 'Detail is unavailable while Mirror mode is on'
-            : `Detail: ${nodeCount} nodes — drag toward Accurate for full trace detail, Simple for fewer nodes`}
-        >
-          <Waypoints className="w-4 h-4" />
-          <input
-            type="range"
-            min={0}
-            max={1}
-            step={0.01}
-            value={simplifyLevel}
-            disabled={simplifyDisabled}
-            onChange={e => onSimplifyPreview(parseFloat(e.target.value))}
-            onPointerUp={onSimplifyCommit}
-            onKeyUp={onSimplifyCommit}
-            aria-label="Outline detail"
-            className="w-24 disabled:cursor-not-allowed"
-            style={sliderFill(simplifyLevel, 0, 1)}
-          />
-          <span className="text-2xs tabular-nums w-8 text-right">{nodeCount}</span>
-        </div>
-
-        <div className="mx-0.5 h-5 w-px flex-shrink-0 bg-border-subtle" />
-
-        <button
-          onClick={handleUndo}
-          disabled={!canUndo}
-          className="max-lg:order-first cursor-pointer rounded p-2 text-text-secondary hover:bg-hover hover:text-text-primary coarse:p-3 disabled:opacity-30 disabled:cursor-not-allowed"
-          title="Undo (Ctrl+Z)"
-        >
-          <Undo2 className="w-4 h-4" />
-        </button>
-        <button
-          onClick={handleRedo}
-          disabled={!canRedo}
-          className="max-lg:order-first cursor-pointer rounded p-2 text-text-secondary hover:bg-hover hover:text-text-primary coarse:p-3 disabled:opacity-30 disabled:cursor-not-allowed"
-          title="Redo (Ctrl+Shift+Z)"
-        >
-          <Redo2 className="w-4 h-4" />
-        </button>
 
         {selection?.type === 'hole' && (
           <>
