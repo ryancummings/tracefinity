@@ -27,6 +27,15 @@ describe('per-feature depth controls', () => {
     expect(screen.getByText('Maximum for this bin: 0.25 mm')).toBeTruthy()
   })
 
+  it('drops the reason for no suggestion once it no longer applies', () => {
+    const props = { tool: selectedTool, binDepth: 20, maxDepth: 14.25, smoothed: false, smoothLevel: 0.5, onDepthChange: vi.fn(), onRemove: vi.fn(), onSuggestGrip: () => false }
+    const { rerender } = render(<BinToolInspector {...props} thickness={35} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Add a suggested grip' }))
+    expect(screen.getByRole('status').textContent).toMatch(/high enough to grab/)
+    rerender(<BinToolInspector {...props} thickness={15} />)
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
   it('shows the tool depth as a cutout’s inherited depth and permits an override', () => {
     const onDepthChange = vi.fn()
     render(<BinCutoutInspector hole={{ id: 'hole', x: 1, y: 1, radius: 2, shape: 'cylinder' }}

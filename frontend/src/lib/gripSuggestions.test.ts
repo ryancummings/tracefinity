@@ -42,6 +42,9 @@ describe('suggestGrips', () => {
     expect(needsNoGrip(context)).toBe(true)
     expect(suggest(rect(0, 0, 70, 60), context)).toEqual([])
     expect(suggest(rect(0, 0, 70, 60), { ...context, thickness: 25 })).not.toEqual([])
+    // an insert under the tool lifts it
+    expect(needsNoGrip({ thickness: 28.5, bin: deepBin })).toBe(false)
+    expect(needsNoGrip({ thickness: 28.5, bin: { ...deepBin, restDepth: 18 } })).toBe(true)
   })
 
   it('does not lift where the bin has no depth left to get under the tool', () => {
@@ -90,19 +93,24 @@ describe('suggestGrips', () => {
 })
 
 describe('nextSuggestion', () => {
-  const spots = [{ shape: 'lift' as const, x: 0, y: 0 }, { shape: 'pinch' as const, x: 50, y: 0 }]
+  const spots = [{ shape: 'lift' as const, x: -100, y: 0 }, { shape: 'pinch' as const, x: 50, y: 14 }]
 
   it('goes through every spot and back to the first', () => {
-    expect(nextSuggestion(spots, spots[0])).toBe(spots[1])
-    expect(nextSuggestion(spots, spots[1])).toBe(spots[0])
+    expect(nextSuggestion(spots, spots[0], ruler)).toBe(spots[1])
+    expect(nextSuggestion(spots, spots[1], ruler)).toBe(spots[0])
+  })
+
+  it('knows a pinch from the other side of the tool', () => {
+    expect(nextSuggestion(spots, { shape: 'pinch', x: 50, y: -14 }, ruler)).toBe(spots[0])
+    expect(nextSuggestion(spots.slice(1), { shape: 'pinch', x: 50, y: -14 }, ruler)).toBeNull()
   })
 
   it('starts at the best for a grip placed by hand', () => {
-    expect(nextSuggestion(spots, { shape: 'pinch', x: 20, y: 0 })).toBe(spots[0])
+    expect(nextSuggestion(spots, { shape: 'pinch', x: 20, y: 14 }, ruler)).toBe(spots[0])
   })
 
   it('has nothing when the grip is on the only spot', () => {
-    expect(nextSuggestion(spots.slice(0, 1), spots[0])).toBeNull()
-    expect(nextSuggestion([], spots[0])).toBeNull()
+    expect(nextSuggestion(spots.slice(0, 1), spots[0], ruler)).toBeNull()
+    expect(nextSuggestion([], spots[0], ruler)).toBeNull()
   })
 })
