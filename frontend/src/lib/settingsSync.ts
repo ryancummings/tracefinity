@@ -32,6 +32,7 @@ const SERVER_NAMES: Record<SettingName, keyof ServerSettings> = {
   snapEnabled: 'snap_enabled',
   snapGrid: 'snap_grid',
   toolSort: 'tool_sort',
+  autoGrips: 'auto_grips',
 }
 const NAMES = Object.keys(SERVER_NAMES) as SettingName[]
 const EMPTY_VALUES: Partial<ServerSettings> = { bin_defaults: {}, cutout_defaults: {} }

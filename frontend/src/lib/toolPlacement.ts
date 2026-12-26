@@ -12,7 +12,7 @@ export interface Box { minX: number; minY: number; maxX: number; maxY: number }
 
 const EPSILON = 1e-6
 
-function boxOf(points: Point[]): Box {
+export function boxOf(points: Point[]): Box {
   const box = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity }
   for (const p of points) {
     box.minX = Math.min(box.minX, p.x)

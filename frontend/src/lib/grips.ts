@@ -38,7 +38,7 @@ export const GRIP_KINDS: { shape: GripShape; label: string; hint: string }[] = [
   { shape: 'lift', label: 'Lift an end', hint: 'Room at one spot, deeper than the tool, to get a finger under it.' },
 ]
 
-const MAX_PINCH_MM = 90
+export const MAX_PINCH_MM = 90
 const LIFT_REACH_MM = 8
 export const LIFT_GAP_MM = 8
 export const MIN_PINCH_DEPTH_MM = 10

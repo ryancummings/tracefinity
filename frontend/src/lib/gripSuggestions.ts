@@ -1,6 +1,12 @@
+/**
+ * The best places for a grip on a tool.
+ *
+ * Mirrors backend/app/services/grip_suggestions.py, which picks the grips a new bin
+ * starts with; backend/tests/fixtures/grip_suggestions.json checks both.
+ */
 import type { FingerHole, Point } from '@/types'
 import {
-  EASY_GRAB_MM, LIFT_GAP_MM, MIN_LIFT_GAP_MM, type Grip, type GripShape, type Space,
+  EASY_GRAB_MM, LIFT_GAP_MM, MAX_PINCH_MM, MIN_LIFT_GAP_MM, type Grip, type GripShape, type Space,
   edgeNormalAt, farEdge, gripBlocked, isGrip, resolveGrip,
 } from '@/lib/grips'
 import { type Box, toolSpace, union } from '@/lib/toolPlacement'
@@ -105,11 +111,11 @@ export function suggestGrips(context: SuggestionContext): Suggestion[] {
 
   // lower is better. 1 is about as bad as holding the tool by the wrong part
   const scoreOf = (grip: Grip): number | null => {
-    const offCentre = Math.min(1, Math.abs(along(grip.edge)) / reach)
+    const offCentre = reach ? Math.min(1, Math.abs(along(grip.edge)) / reach) : 0
     let score: number
     if (grip.shape === 'pinch') {
       const facing = -dot(grip.normal, edgeNormalAt(points, farEdge(grip), grip.width))
-      if (grip.span > 90 || facing < 0.8) return null
+      if (grip.span > MAX_PINCH_MM || facing < 0.8) return null
       // near the balance point, across the tool, between two parallel edges
       score = offCentre + 3 * (1 - facing) + Math.max(0, grip.span - COMFORTABLE_SPAN_MM) / 30
       if (long) score += Math.abs(dot(grip.normal, axis))
@@ -124,7 +130,8 @@ export function suggestGrips(context: SuggestionContext): Suggestion[] {
       const box = toolSpace({ points: grip.pads.flat(), finger_holes: [] })
       score += Math.min(2, 0.7 * Math.max(0, bin.cellsFor(union(bin.contents, box)) - cellsNow))
     }
-    return score
+    // equal spots keep their order along the outline
+    return Math.round(score * 1e6) / 1e6
   }
 
   const candidates = alongOutline(points)

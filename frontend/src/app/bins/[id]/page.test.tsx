@@ -121,4 +121,19 @@ describe('bin reload', () => {
     expect(screen.getByText(/No free space for Scissors/)).toBeTruthy()
     await waitFor(() => expect(screen.getByText('Export')).toBeTruthy())
   })
+
+  it('says when a tool that was just added got no grip, and makes room on request', async () => {
+    render(<BinPage />)
+    await waitFor(() => expect(screen.getByTestId('auto-size').textContent).toBe('false'))
+    expect(screen.queryByText(/No finger grip fits/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Toggle auto size' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add large tool' }))
+    expect(screen.getByText(/No finger grip fits on Scissors/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /^Make it \d+ × \d+$/ }))
+    expect(screen.queryByText(/No finger grip fits/)).toBeNull()
+    await waitFor(() => {
+      const saved = vi.mocked(updateBin).mock.lastCall![1].placed_tools!
+      expect(saved.map(t => t.finger_holes.length)).toEqual([0, 1])
+    })
+  })
 })

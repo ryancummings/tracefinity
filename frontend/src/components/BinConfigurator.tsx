@@ -4,6 +4,7 @@ import { createContext, useContext, useId, useState } from 'react'
 import { ChevronDown, Info } from 'lucide-react'
 import type { BinConfig, BinDefaults } from '@/types'
 import { BinCrossSection } from '@/components/BinCrossSection'
+import { Switch } from '@/components/Switch'
 import { NumericInput } from '@/components/NumericInput'
 import { calcMaxCutoutDepth, createPartialBinsValues } from '@/lib/binDefaults'
 import { changedBinSettings, formatBinSetting, restoreBinSetting } from '@/lib/binSettings'
@@ -133,25 +134,7 @@ function Toggle({ checked, onChange, label, help, disabled, setting }: {
     <div className={disabled ? 'text-text-muted' : ''}>
       <div className="flex min-h-9 items-center justify-between gap-3 coarse:min-h-11">
         <SettingLabel label={label} help={help} open={open} onToggle={() => setOpen(!open)} helpId={helpId} />
-        <button
-          type="button"
-          role="switch"
-          aria-label={label}
-          aria-checked={checked}
-          disabled={disabled}
-          onClick={() => onChange(!checked)}
-          className="group flex flex-shrink-0 cursor-pointer items-center rounded-full disabled:cursor-not-allowed disabled:opacity-50 coarse:min-h-11"
-        >
-          <span className={`relative inline-flex h-6 w-10 items-center rounded-full border transition-colors ${
-            checked ? 'border-accent bg-accent' : 'border-text-muted bg-elevated'
-          }`}>
-            <span
-              className={`inline-block h-4 w-4 rounded-full transition-transform duration-150 ${
-                checked ? 'translate-x-[19px] bg-on-accent' : 'translate-x-[3px] bg-text-muted'
-              }`}
-            />
-          </span>
-        </button>
+        <Switch label={label} checked={checked} onChange={onChange} disabled={disabled} />
       </div>
       <SettingNotes help={help} open={open} helpId={helpId} setting={setting} />
     </div>

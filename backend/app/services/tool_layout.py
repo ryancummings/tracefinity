@@ -3,8 +3,9 @@
 import math
 
 from app.constants import GF_GRID, MAX_BIN_GRID_CELLS, MAX_BIN_GRID_UNITS
-from app.models.schemas import BinConfig, FingerHole, Point
+from app.models.schemas import BinConfig, FingerHole, PlacedTool, Point
 from app.services.grips import is_grip, tool_grips
+from app.services.stl_generator_manifold import bin_interior_inset
 
 Box = tuple[float, float, float, float]
 
@@ -95,3 +96,25 @@ def spread_tools(
 
     widths = [GF_GRID * step * n - margin for n in range(1, int(MAX_BIN_GRID_UNITS / step) + 1)]
     return min((_rows(footprints, order, w, spacing) for w in widths), key=cost)
+
+
+def fit_margin(config: BinConfig) -> float:
+    """what a bin needs beyond its tools' outlines, both sides together.
+    matches binFitMargin in the frontend"""
+    return 2 * config.cutout_clearance + 2 * bin_interior_inset(config.wall_thickness, config.stacking_lip) + 0.5
+
+
+def spread_placed(tools: list[PlacedTool], config: BinConfig) -> list[tuple[float, float]]:
+    return spread_tools(
+        [space_box(pt.points, pt.finger_holes) for pt in tools],
+        [footprint(pt.points, pt.finger_holes) for pt in tools],
+        pocket_spacing(config), fit_margin(config), config.half_grid_base,
+    )
+
+
+def grid_size(box: Box, config: BinConfig) -> tuple[float, float]:
+    margin = fit_margin(config)
+    return (
+        grid_units(box[2] - box[0], margin, config.half_grid_base),
+        grid_units(box[3] - box[1], margin, config.half_grid_base),
+    )

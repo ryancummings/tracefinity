@@ -10,7 +10,7 @@ vi.mock('./api', () => ({ getServerSettings: vi.fn(), updateServerSettings: vi.f
 const NOTHING: ServerSettings = {
   account: 'a',
   bin_defaults: {}, cutout_defaults: {}, text_size: null, paper_size: null, cutout_shape: null,
-  snap_enabled: null, snap_grid: null, tool_sort: null, updated_at: null,
+  snap_enabled: null, snap_grid: null, tool_sort: null, auto_grips: null, updated_at: null,
 }
 let server: ServerSettings
 let stop: () => void = () => {}

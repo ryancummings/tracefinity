@@ -25,6 +25,8 @@ export interface UserSettings {
   snapEnabled?: boolean
   snapGrid?: number
   toolSort?: 'date' | 'name'
+  // unset counts as on
+  autoGrips?: boolean
 }
 
 export type SettingName = keyof UserSettings

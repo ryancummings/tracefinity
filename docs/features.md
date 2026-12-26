@@ -51,6 +51,7 @@ Reference for AI agents. Check here before suggesting new features or claiming s
 ## Cutouts (Finger Grips and Pockets)
 
 - Finger grips: Pinch (room on both sides) and Lift an end (room under one spot), 26x18mm default
+- A tool going into a bin starts with a grip where one fits without a bigger bin; can be turned off in Settings
 - One tap adds a grip at the best spot; Try another spot goes through the alternatives
 - A grip snaps to the nearest edge, follows outline changes, and takes its depth from the pocket
 - Finger room presets (snug, normal, gloves), with a warning when a wall or a tool leaves no room for a finger

@@ -107,6 +107,8 @@ from app.services.bin_service import sync_placed_tools
 from app.services.bin_store import BinStore
 from app.services.generation_lock import generation_lock
 from app.services.geometry import optimal_rotation_angle as _optimal_rotation_angle
+from app.services.grip_suggestions import GripSizes, add_starting_grips
+from app.services.grips import GRIP_SHAPES
 from app.services.height_correction import (
     HeightCorrectionError,
     camera_pose,
@@ -142,9 +144,9 @@ from app.services.session_store import SessionStore
 from app.services.settings_store import SettingsStore
 from app.services.side_profile import read_profile
 from app.services.stacking import bin_stick_out
-from app.services.stl_generator_manifold import STL_GEOMETRY_VERSION, ManifoldSTLGenerator, bin_interior_inset
+from app.services.stl_generator_manifold import STL_GEOMETRY_VERSION, ManifoldSTLGenerator
 from app.services.store_errors import StoreClosedError
-from app.services.tool_layout import bounds, footprint, grid_units, pocket_spacing, space_box, spread_tools
+from app.services.tool_layout import bounds, fit_margin, grid_units, space_box, spread_placed
 from app.services.tool_model import FittedModel, ToolModelError, fit_model, load_model, tool_from_model
 from app.services.tool_namer import fallback_label, name_polygons
 from app.services.tool_shape import follow_outline, placed_relief, shape_from_profile, view_shape
@@ -668,6 +670,15 @@ def _new_bin_config(user_id: str, project: BinProject | None, requested: dict | 
         raise HTTPException(status_code=422, detail="; ".join(err["msg"] for err in e.errors())) from e
 
 
+def _auto_grip_sizes(user_id: str) -> GripSizes | None:
+    """how much finger room a new bin's grips get, or None when the user turned them off"""
+    settings = get_settings_store(user_id).get()
+    if settings.auto_grips is False:
+        return None
+    saved = {shape: settings.cutout_defaults.get(shape) for shape in GRIP_SHAPES}
+    return {shape: (size.width, size.height) if size else (None, None) for shape, size in saved.items()}
+
+
 def _build_bin_from_tools(
     bin_id: str,
     name: str | None,
@@ -675,7 +686,10 @@ def _build_bin_from_tools(
     tool_ids: list[str],
     user_tools: ToolStore,
     default_config: BinDefaults | None = None,
+    grip_sizes: GripSizes | None = None,
 ) -> BinModel:
+    """with grip_sizes, a tool that has no cutouts of its own gets a grip where that
+    leaves the bin the same size"""
     placed: list[PlacedTool] = []
 
     for tool_id in tool_ids:
@@ -695,13 +709,10 @@ def _build_bin_from_tools(
     bc = BinConfig(**default_config.model_dump(exclude={"text_labels"}), text_labels=[]) if default_config else BinConfig()
     outlined = [pt for pt in placed if pt.points]
     if outlined:
-        inset = bin_interior_inset(bc.wall_thickness, bc.stacking_lip)
-        margin = 2 * bc.cutout_clearance + 2 * inset + 0.5
-        spread = spread_tools(
-            [space_box(pt.points, pt.finger_holes) for pt in outlined],
-            [footprint(pt.points, pt.finger_holes) for pt in outlined],
-            pocket_spacing(bc), margin, bc.half_grid_base,
-        )
+        margin = fit_margin(bc)
+        if grip_sizes:
+            add_starting_grips(outlined, bc, user_tools, grip_sizes)
+        spread = spread_placed(outlined, bc)
         for pt, (dx, dy) in zip(outlined, spread, strict=True):
             _move_placed_tool(pt, dx, dy)
 
@@ -2570,6 +2581,7 @@ async def create_bin_from_project(
         tool_ids=tool_ids,
         user_tools=user_tools,
         default_config=_new_bin_config(user_id, project, req.bin_config),
+        grip_sizes=_auto_grip_sizes(user_id),
     )
     user_bins.set(bin_id, bin_data)
     add_bin_to_project(project_store, project_id, bin_id)
@@ -2635,6 +2647,7 @@ async def create_bin(request: Request, req: CreateBinRequest, user_id: str = Dep
         tool_ids=req.tool_ids,
         user_tools=user_tools,
         default_config=_new_bin_config(user_id, project, req.bin_config),
+        grip_sizes=_auto_grip_sizes(user_id),
     )
     user_bins.set(bin_id, bin_data)
     add_bin_to_project(project_store, req.project_id, bin_id)

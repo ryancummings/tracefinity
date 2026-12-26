@@ -51,6 +51,11 @@ class Grip:
     pads: list[Ring]
 
     @property
+    def far_edge(self) -> XY:
+        """the far edge a pinch reaches to"""
+        return self.edge[0] - self.normal[0] * self.span, self.edge[1] - self.normal[1] * self.span
+
+    @property
     def under(self) -> list[XY]:
         """places under the tool that decide how deep the grip goes"""
         reach = self.span if self.shape == "pinch" else min(LIFT_REACH_MM, self.span)
@@ -63,10 +68,10 @@ class Grip:
 
     def fingers(self) -> list[Ring]:
         """outline of each fingertip in the grip, against the tool"""
-        (x, y), (nx, ny) = self.edge, self.normal
+        nx, ny = self.normal
         rings = [_fingertip(self.edge, self.normal)]
         if self.shape == "pinch":
-            rings.append(_fingertip((x - nx * self.span, y - ny * self.span), (-nx, -ny)))
+            rings.append(_fingertip(self.far_edge, (-nx, -ny)))
         return rings
 
     def blocked(self, inside: tuple[float, float, float, float] | None, tools: list[Ring]) -> Blocked | None:
@@ -156,6 +161,12 @@ def _normal(points: Sequence[XY], edge: XY, at: float, width: float) -> XY:
         ny = edge[1] - sum(p[1] for p in points) / len(points)
         length = math.hypot(nx, ny)
     return (nx / length, ny / length) if length > 1e-6 else (0.0, -1.0)
+
+
+def edge_normal_at(points: Sequence[XY], near: XY, width: float) -> XY:
+    """out of the tool at the point of its edge nearest to `near`"""
+    edge, at = nearest_edge(points, *near)
+    return _normal(points, edge, at, width)
 
 
 def _span(points: Sequence[XY], edge: XY, normal: XY) -> tuple[float, float, float]:

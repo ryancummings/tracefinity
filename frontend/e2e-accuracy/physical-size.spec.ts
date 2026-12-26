@@ -29,6 +29,8 @@ function clearanceInput(page: Page) {
 async function createScannedBin(page: Page, { accurate = true } = {}) {
   const fixture = await page.request.get('http://127.0.0.1:8011/__accuracy/photo.jpg')
   expect(fixture.ok()).toBeTruthy()
+  // a grip would widen the pocket that is measured
+  await page.request.patch('/api/settings', { data: { auto_grips: false } })
   await page.goto('/')
   await page.locator('input[type="file"][accept="image/*"]').setInputFiles({
     name: '80-by-30-mm-rectangle.jpg',
