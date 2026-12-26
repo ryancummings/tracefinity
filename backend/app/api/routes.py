@@ -2586,6 +2586,9 @@ async def create_bin_from_project(
         default_config=_new_bin_config(user_id, project, req.bin_config),
         grip_sizes=_auto_grip_sizes(user_id),
     )
+    # it can be deleted while the grips are worked out
+    if not project_store.get(project_id):
+        raise HTTPException(status_code=404, detail="project not found")
     user_bins.set(bin_id, bin_data)
     add_bin_to_project(project_store, project_id, bin_id)
     return bin_data
@@ -2654,6 +2657,9 @@ async def create_bin(request: Request, req: CreateBinRequest, user_id: str = Dep
         default_config=_new_bin_config(user_id, project, req.bin_config),
         grip_sizes=_auto_grip_sizes(user_id),
     )
+    # it can be deleted while the grips are worked out
+    if req.project_id and not project_store.get(req.project_id):
+        raise HTTPException(status_code=404, detail=f"project {req.project_id} not found")
     user_bins.set(bin_id, bin_data)
     add_bin_to_project(project_store, req.project_id, bin_id)
     return bin_data

@@ -112,7 +112,7 @@ export default function BinPage() {
     [id, new Map([...(wallWarnings.get(id) ?? []), ...(blockedGrips.get(id) ?? [])])])), [placedTools, wallWarnings, blockedGrips])
   const count = (warnings: typeof wallWarnings) => [...warnings.values()].reduce((sum, reasons) => sum + reasons.size, 0)
   const wallCutoutCount = count(wallWarnings), blockedGripCount = count(blockedGrips)
-  const { binDefaults, autoGrips } = useSettings()
+  const { binDefaults, autoGrips, cutoutDefaults } = useSettings()
   const [project, setProject] = useState<BinProject | null>(null)
   // until a bin's project is here, its defaults are not known
   const layersKnown = binData !== null && (!binData.project_id || project !== null)
@@ -420,7 +420,8 @@ export default function BinPage() {
     // a second tool can arrive before this one renders
     placedToolsRef.current = next
     setPlacedTools(next)
-    setNewToolIds(ids => new Set(ids).add(tool.id))
+    // a tool with no free space gets its own message, and no grip note on top
+    if (spot) setNewToolIds(ids => new Set(ids).add(tool.id))
     setNoRoomFor(spot ? null : tool.name || 'the tool')
   }, [autoSize, config, autoGrips, toolThickness, shapedToolIds, fingerSlots])
 
@@ -432,10 +433,12 @@ export default function BinPage() {
   const gripless = useMemo(() => autoGrips === false ? [] : placedTools.filter(t =>
     newToolIds.has(t.id) && !inSlot.has(t.id) && lacksGrip(t, config, toolThickness.get(t.tool_id) ?? null, shapedToolIds.has(t.tool_id))),
   [autoGrips, placedTools, newToolIds, inSlot, config, toolThickness, shapedToolIds])
+  // new grips take their size from cutoutDefaults, which another tab can change
   const gripRoom = useMemo(() => isDragging || gripless.length === 0 ? null : waysToMakeRoom(
     new Set(gripless.map(t => t.id)), placedTools, config, autoSize,
     t => ({ thickness: toolThickness.get(t.tool_id) ?? null, hasShape: shapedToolIds.has(t.tool_id) }), slotBoxes(fingerSlots, placedTools),
-  ), [isDragging, gripless, placedTools, fingerSlots, config, autoSize, toolThickness, shapedToolIds])
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- read through getCutoutDefaults
+  ), [isDragging, gripless, placedTools, fingerSlots, config, autoSize, toolThickness, shapedToolIds, cutoutDefaults])
 
   // the retention sweep purges exports, so a stale tab's file may be gone;
   // downloadExport regenerates from saved state and retries before failing
