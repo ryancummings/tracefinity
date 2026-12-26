@@ -4,6 +4,7 @@ import type { CutoutShape, FingerHole, PlacedTool } from '@/types'
 import { CutoutShapeOptions } from '@/components/CutoutShapeOptions'
 import { GripFields, PocketSizeFields } from '@/components/GripFields'
 import { NumericInput } from '@/components/NumericInput'
+import { SuggestGripButton } from '@/components/SuggestGripButton'
 import { BinInspectorPanel } from '@/components/BinInspectorPanel'
 import { cutoutOverlapsOutline, isRectangularCutout } from '@/lib/cutouts'
 import { changeShape, gripDepthNote, isGrip, nearestEdge } from '@/lib/grips'
@@ -21,12 +22,14 @@ interface Props {
   wallWarning?: string
   onUpdate: (updates: Partial<FingerHole>) => void
   onDepthChange: (depth: number | null) => void
+  // false when there is no other spot
+  onTryAnother?: () => boolean
   onRemove: () => void
 }
 
 const inputClass = 'w-16 rounded bg-elevated px-2 py-1 text-right text-xs text-text-primary border border-border-subtle'
 
-export function BinCutoutInspector({ hole, tool, placedTools, binDepth, maxDepth, thickness = null, wallWarning, onUpdate, onDepthChange, onRemove }: Props) {
+export function BinCutoutInspector({ hole, tool, placedTools, binDepth, maxDepth, thickness = null, wallWarning, onUpdate, onDepthChange, onTryAnother, onRemove }: Props) {
   const shape = hole.shape ?? 'circle'
   const isRect = isRectangularCutout(shape)
   const inheritedDepth = Math.min(maxDepth, Math.max(5, tool.depth_override ?? binDepth))
@@ -49,6 +52,7 @@ export function BinCutoutInspector({ hole, tool, placedTools, binDepth, maxDepth
           note={gripDepthNote(hole, inheritedDepth, maxDepth, thickness)}
           onUpdate={onUpdate} onDepthChange={onDepthChange}
         />
+        {onTryAnother && <SuggestGripButton key={hole.id} label="Try another spot" none="There is no other good spot for a grip." onSuggest={onTryAnother} className="mt-2 block" />}
         <button onClick={() => updateShape('cylinder')} className="mt-3 text-xs text-accent">Use a plain pocket instead</button>
         <button onClick={onRemove} data-delete-shortcut className="mt-4 w-full rounded border border-danger-line px-2 py-1.5 text-xs text-danger hover:bg-danger-soft">Remove grip</button>
       </BinInspectorPanel>

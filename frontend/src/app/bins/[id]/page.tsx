@@ -116,16 +116,21 @@ export default function BinPage() {
   const fitMargin = binFitMargin(config)
   const contents = useMemo(() => binContents(placedTools, textLabels, config, toolThickness, shapedToolIds), [placedTools, textLabels, config, toolThickness, shapedToolIds])
 
+  const unitsFor = useCallback((box: BoundingBox) => ({
+    x: requiredGridUnits(box.maxX - box.minX, fitMargin, config.half_grid_base),
+    y: requiredGridUnits(box.maxY - box.minY, fitMargin, config.half_grid_base),
+  }), [fitMargin, config.half_grid_base])
+  const cellsFor = useCallback((box: BoundingBox) => {
+    const units = unitsFor(box)
+    return gridCellCount(units.x, units.y)
+  }, [unitsFor])
+
   const requiredGridSize = useMemo(() => {
     if (!autoSize || placedTools.length === 0) return null
 
-    const units = (box: BoundingBox) => ({
-      x: requiredGridUnits(box.maxX - box.minX, fitMargin, config.half_grid_base),
-      y: requiredGridUnits(box.maxY - box.minY, fitMargin, config.half_grid_base),
-    })
     const { minX, minY, maxX, maxY } = placedTools.map(toolSpace).reduce(union)
-    const without = units(placedTools.map(tool => toolSpace({ ...tool, finger_holes: [] })).reduce(union))
-    const needed = units({ minX, minY, maxX, maxY })
+    const without = unitsFor(placedTools.map(tool => toolSpace({ ...tool, finger_holes: [] })).reduce(union))
+    const needed = unitsFor({ minX, minY, maxX, maxY })
 
     return {
       ...needed,
@@ -136,7 +141,7 @@ export default function BinPage() {
       maxX,
       maxY,
     }
-  }, [autoSize, placedTools, fitMargin, config.half_grid_base])
+  }, [autoSize, placedTools, unitsFor])
 
   const requiredGridError = requiredGridSize
     ? getGridSizeError(requiredGridSize.x, requiredGridSize.y)
@@ -620,6 +625,7 @@ export default function BinPage() {
                   oversizedToolIds={oversizedToolIds}
                   cutoutWarnings={cutoutWarnings}
                   gripSpace={autoSize ? undefined : binSpace(config)}
+                  cellsFor={autoSize ? cellsFor : undefined}
                   onPlacedToolsChange={handlePlacedToolsChange}
                   textLabels={textLabels}
                   onTextLabelsChange={setTextLabels}

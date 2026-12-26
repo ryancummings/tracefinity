@@ -4,6 +4,8 @@ import type { DepthSplit, PlacedTool } from '@/types'
 import { NumericInput } from '@/components/NumericInput'
 import { OptionalNumber } from '@/components/OptionalNumber'
 import { BinInspectorPanel } from '@/components/BinInspectorPanel'
+import { SuggestGripButton } from '@/components/SuggestGripButton'
+import { EASY_GRAB_MM, isGrip } from '@/lib/grips'
 import { sliderFill } from '@/lib/utils'
 import { formatMm, TOOL_THICKNESS_MAX } from '@/lib/stacking'
 import { defaultDepthSplit, normaliseAngle, swapSplitSides } from '@/lib/depthSplit'
@@ -27,17 +29,22 @@ interface Props {
   onDepthSplitChange?: (split: DepthSplit | null) => void
   // only for tools with a shape
   onShapedFloorChange?: (shaped: boolean) => void
+  // false when no spot suits a grip
+  onSuggestGrip?: () => boolean
   onEdit?: (toolId: string) => void
   onRemove: () => void
 }
 
-export function BinToolInspector({ tool, binDepth, maxDepth, smoothed, smoothLevel, thickness = null, onThicknessChange, insertHeight = 0, onToggleSmoothed, onSmoothLevelChange, onDepthChange, onDepthSplitChange, onShapedFloorChange, onEdit, onRemove }: Props) {
+export function BinToolInspector({ tool, binDepth, maxDepth, smoothed, smoothLevel, thickness = null, onThicknessChange, insertHeight = 0, onToggleSmoothed, onSmoothLevelChange, onDepthChange, onDepthSplitChange, onShapedFloorChange, onSuggestGrip, onEdit, onRemove }: Props) {
   const clampDepth = (value: number) => Math.min(maxDepth, Math.max(Math.min(5, maxDepth), value))
   const defaultDepth = clampDepth(binDepth)
   const effectiveDepth = clampDepth(tool.depth_override ?? binDepth)
   const split = tool.depth_split
   const restDepth = Math.max(...[tool.depth_override ?? binDepth, ...(split ? [split.depth] : [])].map(depth => clampDepth(depth + insertHeight))) - insertHeight
   const stickOut = thickness === null ? null : thickness - restDepth
+  const noGrip = stickOut !== null && stickOut >= EASY_GRAB_MM
+    ? `This tool stands ${formatMm(stickOut)} out of the bin, high enough to grab without a grip.`
+    : 'No spot on this tool has room for a finger. Move it away from the walls and other tools, or use a bigger bin.'
   const addSplit = () => {
     // half as deep suits a thin handle; a pocket already at the minimum can only go deeper
     const half = clampDepth(Math.round(effectiveDepth / 2 * 4) / 4)
@@ -102,6 +109,11 @@ export function BinToolInspector({ tool, binDepth, maxDepth, smoothed, smoothLev
       ) : maxDepth > 5 && (
         <button className={`mt-1 block ${linkClass}`} onClick={addSplit}>Add a second depth</button>
       ))}
+      {onSuggestGrip && !tool.finger_holes.some(h => !h.disabled && isGrip(h.shape)) && (
+        <div className="mt-1">
+          <SuggestGripButton label="Add a suggested grip" none={noGrip} onSuggest={onSuggestGrip} />
+        </div>
+      )}
       {onThicknessChange && (
         <div className="mt-4">
           <div className="flex items-center justify-between gap-2 text-xs">

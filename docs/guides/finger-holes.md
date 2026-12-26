@@ -15,6 +15,17 @@ A pinch works up to 90 mm across. On a wider tool, use **Lift an end**.
 
 ## 2. Place it
 
+### Let the app choose
+
+- **In a bin:** click the tool, then **Add a suggested grip**.
+- **For every bin with this tool:** open the tool from your library, then choose **Suggest a grip** at the top of the **Grip or cutout** menu.
+
+You get the best spot for that tool: near the middle of its weight for a pinch, or out at an end for a flat tool. A suggestion has room for a finger, and prefers a spot that does not make the bin bigger. Not what you want? Click **Try another spot**, or drag the grip along the edge.
+
+Enter the tool's **Thickness** first for a better choice. Without it, the app cannot tell a flat tool from a thick one, or see that a tool already stands high enough to grab.
+
+### Choose the spot yourself
+
 **For every bin with this tool**, open the tool from your library. In the toolbar, open **Grip or cutout** and choose a grip.
 
 ![The Grip or cutout menu in the tool editor, with Pinch and Lift an end under Finger grips, and five shapes under Extra pockets.](images/finger-holes/cutout-menu@2x.png "Finger grips come first in the menu.")

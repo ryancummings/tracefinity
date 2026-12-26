@@ -176,6 +176,9 @@ def _span(points: Sequence[XY], edge: XY, normal: XY) -> tuple[float, float, flo
             hits.append(reach)
     hits = sorted(hits) or [1.0]
     near = [h for h in hits if h <= MAX_PINCH_MM] or hits[:1]
+    # the last one within reach can be the near side of a part that ends out of reach
+    if len(near) > 1 and (len(hits) - len(near)) % 2 == 1:
+        near.pop()
     return near[-1], near[0], near[-1] - near[-2] if len(near) > 1 else near[-1]
 
 

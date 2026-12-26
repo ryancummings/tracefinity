@@ -1,4 +1,4 @@
-import { FINGER_ROOM, nearestEdge, resolveGrip, type Grip } from '@/lib/grips'
+import { FINGER_ROOM, farEdge, nearestEdge, resolveGrip } from '@/lib/grips'
 import type { Point, FingerHole } from '@/types'
 
 // Symmetry helpers for the tool editor.
@@ -270,11 +270,6 @@ export function findHolePartner(
 ): FingerHole | undefined {
   const t = reflectPoint({ x: fh.x, y: fh.y }, axis)
   return holes.find(h => h.id !== fh.id && Math.hypot(h.x - t.x, h.y - t.y) < HOLE_AXIS_TOL)
-}
-
-// the far edge a pinch reaches to
-function farEdge(grip: Grip): Point {
-  return { x: grip.edge.x - grip.normal.x * grip.span, y: grip.edge.y - grip.normal.y * grip.span }
 }
 
 /**

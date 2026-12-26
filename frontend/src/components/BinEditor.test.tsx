@@ -57,6 +57,36 @@ describe('bin cutouts', () => {
     expect(screen.getByLabelText('Tool pocket depth (mm)').getAttribute('value')).toBe('10')
   })
 
+  it('adds a suggested grip in one tap and moves it to the next spot', () => {
+    const ruler: PlacedTool = {
+      id: 'placed', tool_id: 'source', name: 'Rule', rotation: 0,
+      points: [{ x: 30, y: 30 }, { x: 130, y: 30 }, { x: 130, y: 50 }, { x: 30, y: 50 }],
+      finger_holes: [], interior_rings: [],
+    }
+    let latest: PlacedTool[] = []
+    function Harness() {
+      const [tools, setTools] = useState([ruler])
+      return <BinEditor {...baseProps} gridX={4} toolThickness={new Map([['source', 2]])} placedTools={tools}
+        onPlacedToolsChange={next => { latest = next; setTools(next) }} />
+    }
+    render(<Harness />)
+    const canvas = screen.getByTestId('bin-canvas')
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 742, height: 702 } as DOMRect)
+    const path = canvas.querySelector('path')!
+    fireEvent.mouseDown(path, { clientX: 210, clientY: 210 })
+    fireEvent.mouseUp(window)
+    fireEvent.click(path, { clientX: 210, clientY: 210 })
+    fireEvent.click(screen.getByRole('button', { name: 'Add a suggested grip' }))
+    const [first] = latest[0].finger_holes
+    expect(first).toMatchObject({ shape: 'lift', bin_override: true })
+    // its settings open, with a way to the next spot
+    fireEvent.click(screen.getByRole('button', { name: 'Try another spot' }))
+    const [second, ...rest] = latest[0].finger_holes
+    expect(rest).toEqual([])
+    expect(second.id).toBe(first.id)
+    expect({ x: second.x, y: second.y }).not.toEqual({ x: first.x, y: first.y })
+  })
+
   it('offers a flat floor only for a tool with a shape', () => {
     const onPlacedToolsChange = vi.fn()
     const tool = {

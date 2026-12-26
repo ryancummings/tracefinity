@@ -220,6 +220,7 @@ export default function ToolPage() {
         key={toolId}
         points={tool.points}
         fingerHoles={tool.finger_holes}
+        thickness={tool.height_mm}
         interiorRings={tool.interior_rings}
         smoothed={tool.smoothed}
         smoothLevel={tool.smooth_level}
