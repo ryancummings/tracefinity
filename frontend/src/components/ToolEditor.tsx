@@ -16,6 +16,8 @@ import { useSettings } from '@/hooks/useSettings'
 import { saveSettings } from '@/lib/settings'
 import { DISPLAY_SCALE, SNAP_GRID, ZOOM_FACTOR, OUTLINE_SIZE_MIN, OUTLINE_SIZE_MAX } from '@/lib/constants'
 import { POCKET_SHAPES, isRectangularCutout, resizeRectCutout, resizeRoundCutout } from '@/lib/cutouts'
+import { nextSuggestion, suggestGrips } from '@/lib/gripSuggestions'
+import { SuggestGripButton } from '@/components/SuggestGripButton'
 import { GRIP_KINDS, changeShape, gripBlocked, gripBlockedText, isGrip, nearestEdge, resolveGrip } from '@/lib/grips'
 import { toolFootprint } from '@/lib/toolPlacement'
 import { BinInspectorPanel } from '@/components/BinInspectorPanel'
@@ -52,6 +54,8 @@ interface Props {
   onInteriorRingsChange?: (rings: Point[][]) => void
   onAutoRotate?: () => Promise<number | null>
   autoRotating?: boolean
+  // the tool's thickness in mm, when known
+  thickness?: number | null
 }
 
 const PADDING_MM = 20
@@ -75,7 +79,7 @@ interface HistoryEntry {
   detailLevel: number
 }
 
-export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoothLevel, sourceImageContext, outlineTransform = sourceImageContext?.transform ?? null, showSourceImage = false, onShowSourceImageChange, sourceImageOpacity = 0.45, onSourceImageOpacityChange, onImageTransformChange, onPointsChange, onFingerHolesChange, onSmoothedChange, onSmoothLevelChange, onInteriorRingsChange, onAutoRotate, autoRotating }: Props) {
+export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoothLevel, sourceImageContext, outlineTransform = sourceImageContext?.transform ?? null, showSourceImage = false, onShowSourceImageChange, sourceImageOpacity = 0.45, onSourceImageOpacityChange, onImageTransformChange, onPointsChange, onFingerHolesChange, onSmoothedChange, onSmoothLevelChange, onInteriorRingsChange, onAutoRotate, autoRotating, thickness = null }: Props) {
   const svgRef = useRef<SVGSVGElement>(null)
   const [selection, setSelection] = useState<Selection>(null)
   const [editMode, setEditMode] = useState<EditMode>('select')
@@ -535,21 +539,19 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
   }
 
   // add a cutout, mirroring it across the axis when symmetric editing is on
-  const commitCutout = (xMm: number, yMm: number) => {
-    const cutout = createCutout(xMm, yMm)
-    if (!cutout) return
+  const addCutout = (cutout: FingerHole, others: FingerHole[]) => {
     const axis = axisRef.current
     let updated: FingerHole[]
     if (mirrorModeRef.current && axis) {
       if (isHoleOnAxis(cutout, axis)) {
-        updated = [...fingerHoles, { ...cutout, ...constrainToAxis(cutout, axis) }]
+        updated = [...others, { ...cutout, ...constrainToAxis(cutout, axis) }]
       } else if (pinchSpansAxis(cutout, points, axis)) {
-        updated = [...fingerHoles, cutout]
+        updated = [...others, cutout]
       } else {
-        updated = [...fingerHoles, cutout, reflectHole(cutout, axis, newHoleId(cutout.id))]
+        updated = [...others, cutout, reflectHole(cutout, axis, newHoleId(cutout.id))]
       }
     } else {
-      updated = [...fingerHoles, cutout]
+      updated = [...others, cutout]
     }
     pushHistory({ points, fingerHoles: updated, interiorRings: currentRings })
     onFingerHolesChange(updated)
@@ -558,6 +560,33 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
       setSelection({ type: 'hole', holeId: cutout.id })
       setEditMode('select')
     }
+  }
+
+  const commitCutout = (xMm: number, yMm: number) => {
+    const cutout = createCutout(xMm, yMm)
+    if (cutout) addCutout(cutout, fingerHoles)
+  }
+
+  const suggestGrip = (): boolean => {
+    const best = suggestGrips({
+      points, thickness, existing: fingerHoles, outlines: [points],
+      sizes: { pinch: getCutoutDefaults('pinch'), lift: getCutoutDefaults('lift') },
+    })[0]
+    if (!best) return false
+    addCutout({ id: `fh-${Date.now()}`, rotation: 0, ...getCutoutDefaults(best.shape), ...best }, fingerHoles)
+    return true
+  }
+
+  const tryAnotherSpot = (hole: FingerHole): boolean => {
+    const axis = axisRef.current
+    const partner = mirrorModeRef.current && axis ? findHolePartner(hole, fingerHoles, axis) : undefined
+    const others = fingerHoles.filter(fh => fh.id !== hole.id && fh.id !== partner?.id)
+    const next = nextSuggestion(suggestGrips({
+      points, thickness, existing: others, outlines: [points], sizes: { pinch: hole, lift: hole },
+    }), hole)
+    if (!next) return false
+    addCutout({ ...hole, ...(next.shape === hole.shape ? {} : changeShape(hole, next.shape)), x: next.x, y: next.y }, others)
+    return true
   }
 
   // vertex interactions
@@ -945,6 +974,7 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
           selection={selection}
           selectedHole={selectedHole}
           handleDeleteHole={handleDeleteHole}
+          onSuggestGrip={suggestGrip}
           displayPointsCount={displayPoints.length}
           rotateAll={rotateAll}
           flipAll={flipAll}
@@ -1020,6 +1050,7 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
                 hole={selectedHole} maxDepth={200} blocked={blockedText(selectedHole)}
                 onUpdate={updateSelectedHole} onDepthChange={depth_override => updateSelectedHole({ depth_override })}
               />
+              <SuggestGripButton key={selectedHole.id} label="Try another spot" none="There is no other good spot for a grip." onSuggest={() => tryAnotherSpot(selectedHole)} className="mt-2 block" />
               <button onClick={() => updateSelectedHole(changeShape(selectedHole, 'cylinder'))} className="mt-3 text-xs text-accent">Use a plain pocket instead</button>
             </>
           ) : (

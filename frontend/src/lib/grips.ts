@@ -43,9 +43,9 @@ const LIFT_REACH_MM = 8
 export const LIFT_GAP_MM = 8
 export const MIN_PINCH_DEPTH_MM = 10
 // less than this under a tool and a finger cannot hook it
-const MIN_LIFT_GAP_MM = 5
+export const MIN_LIFT_GAP_MM = 5
 // a tool standing this far out of the bin can be grabbed without a grip
-const EASY_GRAB_MM = 10
+export const EASY_GRAB_MM = 10
 const CORNER_MM = 6
 const CORNER_STEPS = 6
 const FINGER_WIDTH_MM = 18
@@ -136,6 +136,12 @@ function edgeNormal(points: Point[], edge: Point, at: number, width: number): Po
   return length > 1e-6 ? { x: nx / length, y: ny / length } : { x: 0, y: -1 }
 }
 
+/** Out of the tool at the point of its edge nearest to `near`. */
+export function edgeNormalAt(points: Point[], near: Point, width: number): Point {
+  const { edge, at } = nearestEdge(points, near.x, near.y)
+  return edgeNormal(points, edge, at, width)
+}
+
 // to the far side of the tool if a hand can close on that, so both handles of a
 // pair of pliers count, or else to the first edge met. also how thick the part at
 // each end is, one handle for example
@@ -155,6 +161,8 @@ function spanFrom(points: Point[], edge: Point, normal: Point): { span: number; 
   hits.sort((a, b) => a - b)
   const within = hits.filter(h => h <= MAX_PINCH_MM)
   const near = within.length > 0 ? within : hits.slice(0, 1)
+  // the last one within reach can be the near side of a part that ends out of reach
+  if (near.length > 1 && (hits.length - near.length) % 2 === 1) near.pop()
   const span = near[near.length - 1]
   return { span, thickness: near[0], farThickness: near.length > 1 ? span - near[near.length - 2] : span }
 }
@@ -174,7 +182,7 @@ function pad(edge: Point, normal: Point, width: number, inner: number, room: num
 }
 
 const opposite = (grip: Pick<Grip, 'edge' | 'normal' | 'span'>) => ({
-  edge: { x: grip.edge.x - grip.normal.x * grip.span, y: grip.edge.y - grip.normal.y * grip.span },
+  edge: farEdge(grip),
   normal: { x: -grip.normal.x, y: -grip.normal.y },
 })
 
@@ -187,6 +195,11 @@ export function nearestToolEdge(tools: PlacedTool[], x: number, y: number): { to
     if (!best || distance < best.distance) best = { toolId: tool.id, edge, distance }
   }
   return best
+}
+
+/** The far edge a pinch reaches to. */
+export function farEdge(grip: Pick<Grip, 'edge' | 'normal' | 'span'>): Point {
+  return { x: grip.edge.x - grip.normal.x * grip.span, y: grip.edge.y - grip.normal.y * grip.span }
 }
 
 /** Where a grip is cut on an outline, or null for any other cutout. */

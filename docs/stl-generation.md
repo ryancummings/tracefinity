@@ -25,6 +25,8 @@ A cutout whose `shape` is `pinch` or `lift` is a grip. Its `x` and `y` only say 
 
 `depth_override` replaces the automatic depth. Both kinds are limited to the deepest pocket the bin allows and clipped to the bin interior, unlike the other cutouts. A bin with grips gets the same 0.003 mm simplification as one with a shaped floor.
 
+Suggested spots are chosen in the browser, by `frontend/src/lib/gripSuggestions.ts`. It tries both kinds of grip along the outline, drops every spot where no finger fits, and ranks the rest by balance, the tool's thickness, and the extra grid cells a spot needs. A suggestion is saved as an ordinary grip, so the generator does not know about them.
+
 `services/grips.py` and `frontend/src/lib/grips.ts` must agree, or the editor shows a grip the generator does not cut. `backend/tests/fixtures/grips.json` holds cases that both test suites check.
 
 ## Pocket bevels

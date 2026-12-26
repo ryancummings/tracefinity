@@ -8,6 +8,7 @@ import { ERASER_MAX, ERASER_MIN, SNAP_GRID_MIN, SNAP_GRID_MAX, OUTLINE_SIZE_MIN,
 import { NumericInput } from '@/components/NumericInput'
 import { getCutoutDefaults } from '@/lib/settings'
 import { POCKET_SHAPES } from '@/lib/cutouts'
+import { SuggestGripButton } from '@/components/SuggestGripButton'
 import { GRIP_KINDS } from '@/lib/grips'
 import { sliderFill } from '@/lib/utils'
 
@@ -146,6 +147,8 @@ interface Props {
   selection: Selection
   selectedHole: FingerHole | null | undefined
   handleDeleteHole: () => void
+  // false when no spot suits a grip
+  onSuggestGrip: () => boolean
   displayPointsCount: number
   rotateAll: (angleDeg: number) => void
   flipAll: (axis: 'horizontal' | 'vertical') => void
@@ -168,7 +171,7 @@ export function ToolEditorToolbar({
   canUndo, canRedo, handleUndo, handleRedo,
   cutoutOpen, setCutoutOpen,
   isCutoutMode, cutoutModeIcon, cutoutModeLabel,
-  selection, selectedHole, handleDeleteHole,
+  selection, selectedHole, handleDeleteHole, onSuggestGrip,
   displayPointsCount, rotateAll, flipAll, outlineSize, scaleAll, onAutoRotate, autoRotating, hasInteriorRings,
   eraseDisabled, eraserSize, setEraserSize,
 }: Props) {
@@ -255,6 +258,17 @@ export function ToolEditorToolbar({
               <>
                 <div className="fixed inset-0 z-30" onClick={() => setCutoutOpen(false)} />
                 <div className="absolute top-full left-0 z-40 mt-1 min-w-[230px] rounded-lg border border-border-subtle bg-surface py-1 shadow-pop max-lg:fixed max-lg:inset-x-3 max-lg:bottom-3 max-lg:top-auto">
+                  <div className="px-3 pt-1">
+                    <SuggestGripButton
+                      label="Suggest a grip" none="No other spot on this tool suits a grip."
+                      onSuggest={() => {
+                        const added = onSuggestGrip()
+                        if (added) setCutoutOpen(false)
+                        return added
+                      }}
+                      className="w-full"
+                    />
+                  </div>
                   {CUTOUT_GROUPS.map(({ title, items }) => (
                     <div key={title} role="group" aria-label={title}>
                       <p className="px-3 pb-1 pt-2 text-2xs font-medium text-text-muted">{title}</p>

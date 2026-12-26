@@ -250,6 +250,34 @@ describe('ToolEditor finger grips', () => {
     expect(latest.holes).toHaveLength(before + 1)
   })
 
+  it('suggests a grip, tries another spot, and keeps mirrored grips in step', () => {
+    const { latest } = setup()
+    const suggest = () => {
+      fireEvent.click(screen.getByRole('button', { name: /Grip or cutout/ }))
+      fireEvent.click(screen.getByRole('button', { name: 'Suggest a grip' }))
+    }
+    suggest()
+    expect(latest.holes).toHaveLength(1)
+    const [first] = latest.holes
+    fireEvent.click(screen.getByRole('button', { name: 'Try another spot' }))
+    expect(latest.holes).toHaveLength(1)
+    expect(latest.holes[0].id).toBe(first.id)
+    expect([latest.holes[0].x, latest.holes[0].y]).not.toEqual([first.x, first.y])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Undo (Ctrl+Z)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Undo (Ctrl+Z)' }))
+    expect(latest.holes).toEqual([])
+    fireEvent.click(screen.getByRole('button', { name: 'Mirror' }))
+    suggest()
+    // every grip off the line has its twin, wherever the suggestions go
+    for (let i = 0; i < 4; i++) {
+      const xs = latest.holes.map(h => h.x)
+      expect(xs.length).toBeLessThanOrEqual(2)
+      expect(xs.reduce((sum, x) => sum + x - 40, 0)).toBeCloseTo(0)
+      fireEvent.click(screen.getByRole('button', { name: 'Try another spot' }))
+    }
+  })
+
   it('edits the size and depth of a plain cutout', () => {
     const { latest, place } = setup()
     place('Round, flat floor', 30, 30)

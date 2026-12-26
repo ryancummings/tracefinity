@@ -16,8 +16,9 @@ import { useSettings } from '@/hooks/useSettings'
 import { BinCutoutInspector } from '@/components/BinCutoutInspector'
 import { BinToolInspector } from '@/components/BinToolInspector'
 import { cutoutShapeLabel, resizeRoundCutout } from '@/lib/cutouts'
-import { type Space, gripBlocked, gripBlockedText, isGrip, nearestEdge, nearestToolEdge, resolveGrip } from '@/lib/grips'
-import { toolSpace, union } from '@/lib/toolPlacement'
+import { type Space, changeShape, gripBlocked, gripBlockedText, isGrip, nearestEdge, nearestToolEdge, resolveGrip } from '@/lib/grips'
+import { nextSuggestion, suggestGrips } from '@/lib/gripSuggestions'
+import { type Box, toolSpace, union } from '@/lib/toolPlacement'
 
 interface Props {
   placedTools: PlacedTool[]
@@ -34,6 +35,8 @@ interface Props {
   wallThickness: number
   // what the walls leave for a finger; not set when the bin grows to fit
   gripSpace?: Space
+  // for a bin that sizes itself: the grid cells it needs to hold a box
+  cellsFor?: (box: Box) => number
   defaultCutoutDepth: number
   maxCutoutDepth: number
   insertAllowance?: number
@@ -88,6 +91,7 @@ export function BinEditor({
   partialBinsValues,
   wallThickness,
   gripSpace,
+  cellsFor,
   defaultCutoutDepth,
   maxCutoutDepth,
   insertAllowance = 0,
@@ -630,6 +634,42 @@ export function BinEditor({
     } : t))
   }
 
+  // the best grip spots for a tool, leaving out the grip that is being moved
+  const suggestionsFor = (tool: PlacedTool, moving?: FingerHole) => {
+    const others = placedTools.map(t => ({ ...t, finger_holes: t.finger_holes.filter(h => h.id !== moving?.id) }))
+    const pocketDepth = (depth: number) => Math.min(maxCutoutDepth, Math.max(5, depth))
+    return suggestGrips({
+      points: tool.points,
+      existing: tool.finger_holes.filter(h => h.id !== moving?.id),
+      outlines: placedTools.map(t => t.points),
+      sizes: moving ? { pinch: moving, lift: moving } : { pinch: getCutoutDefaults('pinch'), lift: getCutoutDefaults('lift') },
+      thickness: toolThickness?.get(tool.tool_id) ?? null,
+      bin: {
+        pocketDepth: Math.max(pocketDepth(tool.depth_override ?? defaultCutoutDepth), tool.depth_split ? pocketDepth(tool.depth_split.depth) : 0),
+        maxDepth: maxCutoutDepth,
+        space: gripSpace,
+        contents: others.map(toolSpace).reduce(union),
+        cellsFor,
+      },
+    })
+  }
+
+  const addSuggestedGrip = (tool: PlacedTool): boolean => {
+    const best = suggestionsFor(tool)[0]
+    if (!best) return false
+    const hole: FingerHole = { id: `bin-fh-${newCutoutId()}`, rotation: 0, ...getCutoutDefaults(best.shape), ...best, bin_override: true }
+    onPlacedToolsChange(placedTools.map(t => t.id === tool.id ? { ...t, finger_holes: [...t.finger_holes, hole] } : t))
+    setSelection({ type: 'hole', toolId: tool.id, holeId: hole.id })
+    return true
+  }
+
+  const tryAnotherSpot = (tool: PlacedTool, hole: FingerHole): boolean => {
+    const next = nextSuggestion(suggestionsFor(tool, hole), hole)
+    if (!next) return false
+    updateSelectedHole({ ...(next.shape === hole.shape ? {} : changeShape(hole, next.shape)), x: next.x, y: next.y })
+    return true
+  }
+
   const removeSelectedHole = () => {
     if (selection?.type !== 'hole') return
     onPlacedToolsChange(placedTools.map(t => t.id === selection.toolId ? {
@@ -717,7 +757,8 @@ export function BinEditor({
           hole={selectedHole} tool={selectedHoleTool} placedTools={placedTools} binDepth={defaultCutoutDepth} maxDepth={maxCutoutDepth}
           thickness={toolThickness?.get(selectedHoleTool.tool_id) ?? null}
           wallWarning={cutoutWarnings?.get(selectedHoleTool.id)?.get(selectedHole.id)}
-          onUpdate={updateSelectedHole} onDepthChange={d => setHoleDepthOverride(selectedHoleTool.id, selectedHole.id, d)} onRemove={removeSelectedHole}
+          onUpdate={updateSelectedHole} onDepthChange={d => setHoleDepthOverride(selectedHoleTool.id, selectedHole.id, d)}
+          onTryAnother={() => tryAnotherSpot(selectedHoleTool, selectedHole)} onRemove={removeSelectedHole}
         />
       )}
       {selectedTool && activeTool === 'select' && (
@@ -725,6 +766,7 @@ export function BinEditor({
           key={selectedTool.id} tool={selectedTool} binDepth={defaultCutoutDepth} maxDepth={maxCutoutDepth}
           smoothed={smoothedToolIds?.has(selectedTool.tool_id) ?? false} smoothLevel={smoothLevels?.get(selectedTool.tool_id) ?? 0.5}
           onShapedFloorChange={shapedToolIds?.has(selectedTool.tool_id) ? shaped => setShapedFloor(selectedTool.id, shaped) : undefined}
+          onSuggestGrip={() => addSuggestedGrip(selectedTool)}
           onToggleSmoothed={onToggleSmoothed} onSmoothLevelChange={onSmoothLevelChange}
           thickness={toolThickness?.get(selectedTool.tool_id) ?? null} onThicknessChange={onThicknessChange} insertHeight={hasShapedFloor(selectedTool, shapedToolIds?.has(selectedTool.tool_id) ?? false) ? 0 : insertAllowance}
           onDepthChange={d => setCutoutDepthOverride(selectedTool.id, d)} onDepthSplitChange={split => setDepthSplit(selectedTool.id, split)} onEdit={onEditTool} onRemove={handleDeleteTool}
