@@ -8,7 +8,7 @@ import { rotateAround, flipAround, scaleAround } from '@/lib/affine'
 import { rotateGeometry, scaleGeometry, centroidOf, sizeOf } from '@/lib/geometry'
 import {
   symmetrize, reflectPoint, reflectHole, constrainToAxis, partnerIndex,
-  insertMirroredVertex, deleteMirroredVertex, findHolePartner, isHoleOnAxis, isOwnTwin,
+  insertMirroredVertex, deleteMirroredVertex, findHolePartner, isHoleOnAxis, pinchSpansAxis,
   type SymmetryAxis, type KeepSide,
 } from '@/lib/symmetry'
 import { ScrollRow } from '@/components/ScrollRow'
@@ -543,7 +543,7 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
     if (mirrorModeRef.current && axis) {
       if (isHoleOnAxis(cutout, axis)) {
         updated = [...fingerHoles, { ...cutout, ...constrainToAxis(cutout, axis) }]
-      } else if (isOwnTwin(cutout, points, axis)) {
+      } else if (pinchSpansAxis(cutout, points, axis)) {
         updated = [...fingerHoles, cutout]
       } else {
         updated = [...fingerHoles, cutout, reflectHole(cutout, axis, newHoleId(cutout.id))]

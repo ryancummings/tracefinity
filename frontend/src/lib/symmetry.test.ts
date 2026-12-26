@@ -13,6 +13,7 @@ import {
   type SymmetryAxis,
   type KeepSide,
 } from './symmetry'
+import { nearestEdge } from './grips'
 
 // ---- helpers ----
 
@@ -61,6 +62,49 @@ describe('symmetrize with a pinch grip', () => {
     for (const y of [-8, 30]) {
       expect(symmetrize(uneven, [pinch(y, 40)], hAxis, 'low', () => 'm')!.fingerHoles).toEqual([expect.objectContaining({ x: 40, y: -8 })])
     }
+  })
+
+  const outlines: Record<string, [number, number][]> = {
+    bar: [[0, -10], [80, -10], [80, 10], [0, 10]],
+    tapered: [[0, -25], [60, -5], [60, 5], [0, 25]],
+    uneven: [[0, -8], [80, -14], [80, 25], [0, 30]],
+    narrow: [[-20, -5], [20, -5], [20, 5], [-20, 5]],
+    handles: [[0, -17], [120, -17], [120, -8], [60, -8], [60, 8], [120, 8], [120, 17], [0, 17]],
+  }
+  it.each(Object.keys(outlines))('never adds pinches when the kept side flips or the axis moves (%s)', name => {
+    const points = outlines[name].map(([x, y]) => ({ x, y }))
+    const xs = points.map(p => p.x)
+    for (const share of [0.2, 0.35, 0.5, 0.8]) {
+      const x = Math.min(...xs) + share * (Math.max(...xs) - Math.min(...xs))
+      for (const ys of [[-40], [40], [-40, 40]]) {
+        let state = { points, fingerHoles: ys.map((y, i) => ({ ...pinch(0), id: `p${i}`, ...nearestEdge(points, x, y).edge })) }
+        let first: FingerHole[] | null = null
+        for (let turn = 0; turn < 8; turn++) {
+          state = symmetrize(state.points, state.fingerHoles, hAxis, turn % 2 ? 'high' : 'low', () => `m${++n}`)!
+          expect(state.fingerHoles.length).toBeLessThanOrEqual(ys.length)
+          expect(state.fingerHoles.length).toBeGreaterThan(0)
+          // back on the same side, it is back in the same place
+          if (turn === 0) first = state.fingerHoles
+          if (turn % 2 === 0) {
+            state.fingerHoles.forEach((h, i) => {
+              expect(h.x).toBeCloseTo(first![i].x, 6)
+              expect(h.y).toBeCloseTo(first![i].y, 6)
+            })
+          }
+        }
+        for (const pos of [3, -2, 4, 1, -3]) {
+          state = symmetrize(state.points, state.fingerHoles, { orientation: 'horizontal', pos }, pos > 0 ? 'low' : 'high', () => `m${++n}`)!
+          expect(state.fingerHoles.length).toBeLessThanOrEqual(ys.length)
+          expect(state.fingerHoles.length).toBeGreaterThan(0)
+        }
+      }
+    }
+  })
+
+  it('mirrors a pinch just beside the axis of a narrow tool', () => {
+    const narrow = outlines.narrow.map(([x, y]) => ({ x, y }))
+    const { fingerHoles } = symmetrize(narrow, [pinch(-5, -4)], vAxis, 'low', () => 'm')!
+    expect(fingerHoles.map(h => h.x)).toEqual([-4, 4])
   })
 
   it('still mirrors one to the other end', () => {
