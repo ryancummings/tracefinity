@@ -1,3 +1,4 @@
+import { FINGER_ROOM, nearestEdge, resolveGrip, type Grip } from '@/lib/grips'
 import type { Point, FingerHole } from '@/types'
 
 // Symmetry helpers for the tool editor.
@@ -176,26 +177,41 @@ export function symmetrize(
     full = buildSymmetric(keptArc, axis)
   }
 
-  const holes = symmetrizeHoles(fingerHoles, axis, keep, newId)
+  const holes = symmetrizeHoles(fingerHoles, points, full, axis, keep, newId)
   return { points: full, fingerHoles: holes }
 }
 
 function symmetrizeHoles(
   holes: FingerHole[],
+  before: Point[],
+  after: Point[],
   axis: SymmetryAxis,
   keep: KeepSide,
   newId: (seed: string) => string,
 ): FingerHole[] {
   const result: FingerHole[] = []
+  const moved: FingerHole[] = []
+  const isKept = (s: number) => (keep === 'low' ? s < 0 : s > 0)
+  const add = (fh: FingerHole) => {
+    result.push(fh)
+    // judged on the new outline, which can be much wider or narrower than the old
+    if (!pinchSpansAxis(fh, after, axis)) result.push(reflectHole(fh, axis, newId(fh.id)))
+  }
   for (const fh of holes) {
     const s = sideValue({ x: fh.x, y: fh.y }, axis)
     if (Math.abs(s) < HOLE_AXIS_TOL) {
       result.push({ ...fh, ...constrainToAxis({ x: fh.x, y: fh.y }, axis) })
-    } else if (keep === 'low' ? s < 0 : s > 0) {
-      result.push(fh)
-      result.push(reflectHole(fh, axis, newId(fh.id)))
+    } else if (isKept(s)) {
+      add(fh)
+    } else if (pinchSpansAxis(fh, before, axis)) {
+      moved.push({ ...fh, ...keptAnchor(fh, after, axis) })
     }
-    // holes on the discarded side are dropped (regenerated as mirrors of the kept side)
+    // other holes on the discarded side are dropped (regenerated as mirrors of the kept side)
+  }
+  // a pinch held from the discarded side stays, unless another one is already there
+  for (const fh of moved) {
+    const reach = (fh.width || FINGER_ROOM.normal.width) / 2
+    if (!result.some(h => h.shape === 'pinch' && Math.hypot(h.x - fh.x, h.y - fh.y) < reach)) add(fh)
   }
   return result
 }
@@ -254,6 +270,37 @@ export function findHolePartner(
 ): FingerHole | undefined {
   const t = reflectPoint({ x: fh.x, y: fh.y }, axis)
   return holes.find(h => h.id !== fh.id && Math.hypot(h.x - t.x, h.y - t.y) < HOLE_AXIS_TOL)
+}
+
+// the far edge a pinch reaches to
+function farEdge(grip: Grip): Point {
+  return { x: grip.edge.x - grip.normal.x * grip.span, y: grip.edge.y - grip.normal.y * grip.span }
+}
+
+/**
+ * True when a pinch grip has a finger on each side of the axis. Its mirror image
+ * is the same grip held the other way round, so it never gets a twin.
+ */
+export function pinchSpansAxis(hole: FingerHole, points: Point[], axis: SymmetryAxis): boolean {
+  const grip = hole.shape === 'pinch' ? resolveGrip(hole, points) : null
+  return grip !== null && sideValue(grip.edge, axis) * sideValue(farEdge(grip), axis) < 0
+}
+
+// the same place for a pinch on the other side of the axis: straight across from the
+// old one, on the outer edge of the new outline. flipping back and forth never drifts
+function keptAnchor(hole: FingerHole, after: Point[], axis: SymmetryAxis): Point {
+  const mirrored = reflectPoint(hole, axis)
+  const [along, across] = axis.orientation === 'vertical' ? ['y', 'x'] as const : ['x', 'y'] as const
+  const side = Math.sign(sideValue(mirrored, axis))
+  let outer: Point | null = null
+  after.forEach((a, i) => {
+    const b = after[(i + 1) % after.length]
+    if ((a[along] > hole[along]) === (b[along] > hole[along])) return
+    const t = (hole[along] - a[along]) / (b[along] - a[along])
+    const p = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }
+    if (!outer || (p[across] - outer[across]) * side > 0) outer = p
+  })
+  return outer ?? nearestEdge(after, mirrored.x, mirrored.y).edge
 }
 
 /** True when a hole sits on the axis (no distinct mirror twin). */

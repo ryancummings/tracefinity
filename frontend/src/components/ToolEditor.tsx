@@ -8,7 +8,7 @@ import { rotateAround, flipAround, scaleAround } from '@/lib/affine'
 import { rotateGeometry, scaleGeometry, centroidOf, sizeOf } from '@/lib/geometry'
 import {
   symmetrize, reflectPoint, reflectHole, constrainToAxis, partnerIndex,
-  insertMirroredVertex, deleteMirroredVertex, findHolePartner, isHoleOnAxis,
+  insertMirroredVertex, deleteMirroredVertex, findHolePartner, isHoleOnAxis, pinchSpansAxis,
   type SymmetryAxis, type KeepSide,
 } from '@/lib/symmetry'
 import { ScrollRow } from '@/components/ScrollRow'
@@ -534,15 +534,6 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
     return { ...base, ...at, ...getCutoutDefaults(editMode), shape: editMode }
   }
 
-  // a pinch already reaches both sides, so its mirror image can be the same grip
-  const isOwnTwin = (hole: FingerHole, axis: SymmetryAxis) => {
-    const grip = hole.shape === 'pinch' ? resolveGrip(hole, points) : null
-    if (!grip) return false
-    const twin = reflectPoint(hole, axis)
-    const far = { x: grip.edge.x - grip.normal.x * grip.span, y: grip.edge.y - grip.normal.y * grip.span }
-    return Math.hypot(twin.x - far.x, twin.y - far.y) < grip.width / 2
-  }
-
   // add a cutout, mirroring it across the axis when symmetric editing is on
   const commitCutout = (xMm: number, yMm: number) => {
     const cutout = createCutout(xMm, yMm)
@@ -552,7 +543,7 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
     if (mirrorModeRef.current && axis) {
       if (isHoleOnAxis(cutout, axis)) {
         updated = [...fingerHoles, { ...cutout, ...constrainToAxis(cutout, axis) }]
-      } else if (isOwnTwin(cutout, axis)) {
+      } else if (pinchSpansAxis(cutout, points, axis)) {
         updated = [...fingerHoles, cutout]
       } else {
         updated = [...fingerHoles, cutout, reflectHole(cutout, axis, newHoleId(cutout.id))]
@@ -907,8 +898,7 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
   const gripPreview: FingerHole | null = isGrip(editMode as CutoutShape) && gripHover
     ? { id: 'grip-preview', ...nearestEdge(points, gripHover.x, gripHover.y).edge, ...getCutoutDefaults(editMode as CutoutShape), shape: editMode as CutoutShape }
     : null
-  const canvasHoles = gripPreview ? [...displayHoles, gripPreview] : displayHoles
-  const gripNotes = new Map(canvasHoles.flatMap(hole => {
+  const gripNotes = new Map([...displayHoles, ...(gripPreview ? [gripPreview] : [])].flatMap(hole => {
     const text = blockedText(hole)
     return text ? [[hole.id, text] as const] : []
   }))
@@ -994,7 +984,8 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
         selection={selection}
         handleEdgeClick={handleEdgeClick}
         handleVertexMouseDown={handleVertexMouseDown}
-        displayHoles={canvasHoles}
+        displayHoles={displayHoles}
+        gripPreview={gripPreview}
         rawPoints={rawDisplayPoints}
         cutoutNotes={gripNotes}
         onHover={e => setGripHover(e && isGrip(editMode as CutoutShape) ? screenToMm(e.clientX, e.clientY) : null)}

@@ -137,8 +137,9 @@ function edgeNormal(points: Point[], edge: Point, at: number, width: number): Po
 }
 
 // to the far side of the tool if a hand can close on that, so both handles of a
-// pair of pliers count, or else to the first edge met
-function spanFrom(points: Point[], edge: Point, normal: Point): number {
+// pair of pliers count, or else to the first edge met. also how thick the part at
+// each end is, one handle for example
+function spanFrom(points: Point[], edge: Point, normal: Point): { span: number; thickness: number; farThickness: number } {
   const dx = -normal.x, dy = -normal.y
   const hits: number[] = []
   points.forEach((a, i) => {
@@ -150,9 +151,12 @@ function spanFrom(points: Point[], edge: Point, normal: Point): number {
     const reach = (a.x + (b.x - a.x) * t - edge.x) * dx + (a.y + (b.y - a.y) * t - edge.y) * dy
     if (reach > 0.5) hits.push(reach)
   })
-  const near = hits.filter(h => h <= MAX_PINCH_MM)
-  if (near.length > 0) return Math.max(...near)
-  return hits.length > 0 ? Math.min(...hits) : 1
+  if (hits.length === 0) hits.push(1)
+  hits.sort((a, b) => a - b)
+  const within = hits.filter(h => h <= MAX_PINCH_MM)
+  const near = within.length > 0 ? within : hits.slice(0, 1)
+  const span = near[near.length - 1]
+  return { span, thickness: near[0], farThickness: near.length > 1 ? span - near[near.length - 2] : span }
 }
 
 function pad(edge: Point, normal: Point, width: number, inner: number, room: number): Point[] {
@@ -192,11 +196,12 @@ export function resolveGrip(hole: Pick<FingerHole, 'shape' | 'x' | 'y' | 'width'
   const room = hole.height || FINGER_ROOM.normal.height
   const { edge, at } = nearestEdge(points, hole.x, hole.y)
   const normal = edgeNormal(points, edge, at, width)
-  const span = spanFrom(points, edge, normal)
-  const pads = [pad(edge, normal, width, hole.shape === 'lift' ? Math.min(LIFT_REACH_MM, span / 2) : Math.min(span, width) / 2, room)]
+  const { span, thickness, farThickness } = spanFrom(points, edge, normal)
+  // a pad reaches into its own handle only, or it would cut the wall between two
+  const pads = [pad(edge, normal, width, hole.shape === 'lift' ? Math.min(LIFT_REACH_MM, thickness / 2) : Math.min(thickness, width) / 2, room)]
   if (hole.shape === 'pinch') {
     const far = opposite({ edge, normal, span })
-    pads.push(pad(far.edge, far.normal, width, Math.min(span, width) / 2, room))
+    pads.push(pad(far.edge, far.normal, width, Math.min(farThickness, width) / 2, room))
   }
   return { shape: hole.shape, edge, normal, span, width, room, pads }
 }

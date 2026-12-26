@@ -158,9 +158,10 @@ def _normal(points: Sequence[XY], edge: XY, at: float, width: float) -> XY:
     return (nx / length, ny / length) if length > 1e-6 else (0.0, -1.0)
 
 
-def _span(points: Sequence[XY], edge: XY, normal: XY) -> float:
+def _span(points: Sequence[XY], edge: XY, normal: XY) -> tuple[float, float, float]:
     """across the tool: to its far side if a hand can close on that, so both
-    handles of a pair of pliers count, or else to the first edge met"""
+    handles of a pair of pliers count, or else to the first edge met. Also how thick
+    the part at each end is, one handle for example"""
     dx, dy = -normal[0], -normal[1]
     hits = []
     for (ax, ay), (bx, by) in zip(points, [*points[1:], points[0]], strict=True):
@@ -173,8 +174,9 @@ def _span(points: Sequence[XY], edge: XY, normal: XY) -> float:
         reach = (ax + (bx - ax) * t - edge[0]) * dx + (ay + (by - ay) * t - edge[1]) * dy
         if reach > 0.5:
             hits.append(reach)
-    near = [h for h in hits if h <= MAX_PINCH_MM]
-    return max(near) if near else min(hits, default=1.0)
+    hits = sorted(hits) or [1.0]
+    near = [h for h in hits if h <= MAX_PINCH_MM] or hits[:1]
+    return near[-1], near[0], near[-1] - near[-2] if len(near) > 1 else near[-1]
 
 
 def _pad(edge: XY, normal: XY, width: float, inner: float, room: float) -> Ring:
@@ -203,15 +205,15 @@ def resolve_grip(
     room = room or GRIP_ROOM_MM
     edge, at = nearest_edge(points, x, y)
     normal = _normal(points, edge, at, width)
-    span = _span(points, edge, normal)
+    span, thickness, far_thickness = _span(points, edge, normal)
     if shape == "lift":
-        pads = [_pad(edge, normal, width, min(LIFT_REACH_MM, span / 2), room)]
+        pads = [_pad(edge, normal, width, min(LIFT_REACH_MM, thickness / 2), room)]
     else:
-        inner = min(span, width) / 2
+        # a pad reaches into its own handle only, or it would cut the wall between two
         far = (edge[0] - normal[0] * span, edge[1] - normal[1] * span)
         pads = [
-            _pad(edge, normal, width, inner, room),
-            _pad(far, (-normal[0], -normal[1]), width, inner, room),
+            _pad(edge, normal, width, min(thickness, width) / 2, room),
+            _pad(far, (-normal[0], -normal[1]), width, min(far_thickness, width) / 2, room),
         ]
     return Grip(shape, edge, normal, span, width, room, depth_override, pads)
 

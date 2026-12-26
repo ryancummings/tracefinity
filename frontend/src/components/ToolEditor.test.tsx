@@ -203,6 +203,11 @@ describe('ToolEditor finger grips', () => {
     const { container } = render(<Editor />)
     return {
       latest,
+      hover(label: string, x: number, y: number) {
+        fireEvent.click(screen.getByRole('button', { name: 'Grip or cutout' }))
+        fireEvent.click(screen.getByText(label, { selector: '[role=group] button > span' }))
+        fireEvent.mouseMove(container.querySelector('svg.cursor-crosshair')!, { clientX: 160 + 8 * x, clientY: 160 + 8 * y })
+      },
       place(label: string, x: number, y: number) {
         fireEvent.click(screen.getByRole('button', { name: 'Grip or cutout' }))
         fireEvent.click(screen.getByText(label, { selector: '[role=group] button > span' }))
@@ -221,6 +226,16 @@ describe('ToolEditor finger grips', () => {
     expect(latest.holes[0]).toMatchObject({ width: 34, height: 24 })
     fireEvent.click(screen.getByRole('button', { name: 'Undo (Ctrl+Z)' }))
     expect(latest.holes[0]).toMatchObject({ width: 26, height: 18 })
+  })
+
+  it('previews a grip without catching clicks or panning', () => {
+    const { latest, hover } = setup()
+    hover('Pinch', 30, 33)
+    const preview = screen.getByTestId('grip')
+    expect(preview.closest('g.pointer-events-none')).toBeTruthy()
+    fireEvent.mouseDown(preview, { button: 1 })
+    fireEvent.mouseUp(window)
+    expect(latest.holes).toEqual([])
   })
 
   it('mirrors a grip to the other end, but not a pinch onto its own far side', () => {

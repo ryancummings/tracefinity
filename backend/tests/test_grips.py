@@ -195,3 +195,11 @@ def test_agents_hear_when_a_finger_does_not_fit():
     for p in (*made.placed_tools[0].points, *made.placed_tools[0].finger_holes):
         p.y -= 21
     assert "no room for a finger in the pinch grip of T: the bin wall is in the way" in _bin_problems(made, set())
+
+
+def test_a_pinch_leaves_the_wall_between_two_handles(tmp_path):
+    handles = [(45, 88), (165, 88), (165, 97), (105, 97), (105, 113), (165, 113), (165, 122), (45, 122)]
+    body = _bin(tmp_path, handles, _grip("pinch", 145, 88))
+    for y in (99, 105, 111):
+        assert _depth(body, 145, y) == pytest.approx(0, abs=0.01)
+    assert _depth(body, 145, 80) == pytest.approx(20, abs=0.01)
