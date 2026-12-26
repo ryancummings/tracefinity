@@ -29,8 +29,11 @@ vi.mock('@/lib/api', () => ({
 }))
 
 vi.mock('@/components/BinEditor', () => ({
-  BinEditor: ({ placedTools, oversizedToolIds }: { placedTools: PlacedTool[]; oversizedToolIds: Set<string> }) => (
+  BinEditor: ({ placedTools, oversizedToolIds, onPlacedToolsChange }: {
+    placedTools: PlacedTool[]; oversizedToolIds: Set<string>; onPlacedToolsChange: (tools: PlacedTool[]) => void
+  }) => (
     <>
+      <button onClick={() => onPlacedToolsChange(placedTools.map(t => ({ ...t, finger_holes: [] })))}>Remove all grips</button>
       <output data-testid="placed-rings">{JSON.stringify(placedTools[0]?.interior_rings)}</output>
       <output data-testid="oversized-tools">{[...oversizedToolIds].join(',')}</output>
     </>
@@ -135,5 +138,8 @@ describe('bin reload', () => {
       const saved = vi.mocked(updateBin).mock.lastCall![1].placed_tools!
       expect(saved.map(t => t.finger_holes.length)).toEqual([0, 1])
     })
+    // it fitted, so taking it off again is a choice and not a lack of room
+    fireEvent.click(screen.getByRole('button', { name: 'Remove all grips' }))
+    expect(screen.queryByText(/finger grip/)).toBeNull()
   })
 })

@@ -72,6 +72,22 @@ describe('a tool that got no grip', () => {
 
   it('has no way when the size is fixed and the walls leave no room', () => {
     const tight = tool('tight', 5, 5, 198, 30)
-    expect(waysToMakeRoom(new Set(['tight']), [tight], config, false, () => ({ thickness: 20, hasShape: false }))).toEqual({ wider: null, taller: null })
+    expect(waysToMakeRoom(new Set(['tight']), [tight], config, false, () => ({ thickness: 20, hasShape: false }))).toEqual({ here: null, wider: null, taller: null })
+  })
+
+  it('adds a grip as the bin is once one fits, and asks for nothing bigger', () => {
+    const { here, wider, taller } = waysToMakeRoom(new Set(['rule']), [rule], config, true, () => ({ thickness: 2, hasShape: false }))
+    expect(here?.size).toEqual({ x: 5, y: 1 })
+    expect(here?.tools[0].finger_holes[0].shape).toBe('lift')
+    expect([wider, taller]).toEqual([null, null])
+  })
+
+  it('never offers a grid past the limit', () => {
+    const long = tool('long', 5, 5, 25 * 42 - 10, 30)
+    const { here, wider } = waysToMakeRoom(new Set(['long']), [long], { ...config, height_units: 4 }, true, () => ({ thickness: 2, hasShape: false }))
+    expect(here).toBeNull()
+    expect(wider === null || (wider.size!.x <= 25 && wider.size!.y <= 25)).toBe(true)
+    const square = tool('square', 5, 5, 410, 410)
+    expect(waysToMakeRoom(new Set(['square']), [square], { ...config, height_units: 4 }, true, () => ({ thickness: 2, hasShape: false })).wider).toBeNull()
   })
 })

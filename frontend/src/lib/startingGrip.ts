@@ -1,6 +1,6 @@
 import type { BinConfig, FingerHole, PlacedTool } from '@/types'
 import { MAX_HEIGHT_UNITS, MIN_CUTOUT_DEPTH, calcMaxCutoutDepth } from '@/lib/binDefaults'
-import { binFitMargin, requiredGridUnits } from '@/lib/constants'
+import { binFitMargin, getGridSizeError, requiredGridUnits } from '@/lib/constants'
 import { type Suggestion, needsNoGrip, suggestGrips } from '@/lib/gripSuggestions'
 import { binSpace, gripBlocked, resolveGrip } from '@/lib/grips'
 import { getCutoutDefaults } from '@/lib/settings'
@@ -76,9 +76,9 @@ function gripsInPlace(
     })
       .map(spot => tools.map(t => (t.id === tool.id ? { ...t, finger_holes: [...t.finger_holes, gripAt(spot)] } : t)))
       .find(option => {
-        if (!autoSize || mayGrow) return true
+        if (!autoSize) return true
         const size = sizeOf(option)
-        return size.x <= now.x && size.y <= now.y
+        return mayGrow ? getGridSizeError(size.x, size.y) === null : size.x <= now.x && size.y <= now.y
       })
     if (!next) return null
     tools = next
@@ -86,11 +86,17 @@ function gripsInPlace(
   return { tools, size: autoSize ? sizeOf(tools) : null }
 }
 
-/** How a bin could change so these tools get grips: more grid, or one unit of height. */
+/**
+ * How these tools could get grips: as the bin is, or else with more grid or one
+ * more unit of height. A bin can come to have room after a tool went in.
+ */
 export function waysToMakeRoom(
   ids: Set<string>, placed: PlacedTool[], config: BinConfig, autoSize: boolean, factsOf: (tool: PlacedTool) => ToolFacts,
-): { wider: GripRoom | null; taller: GripRoom | null } {
+): { here: GripRoom | null; wider: GripRoom | null; taller: GripRoom | null } {
+  const here = gripsInPlace(ids, placed, config, autoSize, factsOf, false)
+  if (here) return { here, wider: null, taller: null }
   return {
+    here,
     wider: autoSize ? gripsInPlace(ids, placed, config, true, factsOf, true) : null,
     taller: config.height_units < MAX_HEIGHT_UNITS
       ? gripsInPlace(ids, placed, { ...config, height_units: config.height_units + 1 }, autoSize, factsOf, false) : null,

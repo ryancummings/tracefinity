@@ -17,7 +17,7 @@ A pinch works up to 90 mm across. On a wider tool, use **Lift an end**.
 
 ### New bins start with one
 
-A tool that goes into a bin gets a grip on its own, if it has no grip or cutout already. This happens when you make a bin from tools and when you add a tool to one. The grip never makes the bin bigger. If none fits, a note under the layout offers a taller or wider bin.
+A tool that goes into a bin gets a grip on its own, if it has no grip or cutout already. This happens when you make a bin from tools and when you add a tool to one. The grip never makes the bin bigger. If none fits, a note under the layout offers a taller or wider bin, or adds the grip once there is room.
 
 That grip belongs to the bin. Move it or remove it there and the tool stays as it was. Bins you already made do not change.
 

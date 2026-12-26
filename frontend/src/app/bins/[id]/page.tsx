@@ -96,7 +96,7 @@ export default function BinPage() {
   const [autoSize, setAutoSize] = useState(true)
   // name of a tool added to a fixed-size bin with no free space left
   const [noRoomFor, setNoRoomFor] = useState<string | null>(null)
-  // tools that just went in, to say when no grip fitted; older bins are not nagged
+  // tools that went in and have had no grip or cutout since; older bins are not nagged
   const [newToolIds, setNewToolIds] = useState<Set<string>>(new Set())
   const placedToolsRef = useRef(placedTools)
   useLayoutEffect(() => { placedToolsRef.current = placedTools }, [placedTools])
@@ -423,13 +423,17 @@ export default function BinPage() {
     setNoRoomFor(spot ? null : tool.name || 'the tool')
   }, [autoSize, config, autoGrips, toolThickness, shapedToolIds])
 
+  // a tool that had one and lost it was not short of room: someone took it off
+  const hadGrip = placedTools.filter(t => newToolIds.has(t.id) && t.finger_holes.some(h => !h.disabled)).map(t => t.id)
+  if (hadGrip.length > 0) setNewToolIds(new Set([...newToolIds].filter(id => !hadGrip.includes(id))))
+
   const gripless = useMemo(() => autoGrips === false ? [] : placedTools.filter(t =>
     newToolIds.has(t.id) && lacksGrip(t, config, toolThickness.get(t.tool_id) ?? null, shapedToolIds.has(t.tool_id))),
   [autoGrips, placedTools, newToolIds, config, toolThickness, shapedToolIds])
-  const gripRoom = useMemo(() => gripless.length === 0 ? null : waysToMakeRoom(
+  const gripRoom = useMemo(() => isDragging || gripless.length === 0 ? null : waysToMakeRoom(
     new Set(gripless.map(t => t.id)), placedTools, config, autoSize,
     t => ({ thickness: toolThickness.get(t.tool_id) ?? null, hasShape: shapedToolIds.has(t.tool_id) }),
-  ), [gripless, placedTools, config, autoSize, toolThickness, shapedToolIds])
+  ), [isDragging, gripless, placedTools, config, autoSize, toolThickness, shapedToolIds])
 
   // the retention sweep purges exports, so a stale tab's file may be gone;
   // downloadExport regenerates from saved state and retries before failing
@@ -682,8 +686,10 @@ export default function BinPage() {
                 )}
                 {gripRoom && (
                   <div role="status" className="pointer-events-auto max-w-sm rounded border border-border bg-surface px-2.5 py-1.5 text-xs text-text-secondary">
-                    {gripless.length === 1 ? `No finger grip fits on ${gripless[0].name || 'this tool'}` : `No finger grip fits on ${gripless.length} tools`} at this bin size.
+                    {gripRoom.here ? 'There is room now for a finger grip on ' : 'No finger grip fits on '}
+                    {gripless.length === 1 ? gripless[0].name || 'this tool' : `${gripless.length} tools`}{gripRoom.here ? '.' : ' at this bin size.'}
                     <span className="flex flex-wrap gap-x-4">
+                      {gripRoom.here && <button className={gripRoomClass} onClick={() => setPlacedTools(gripRoom.here!.tools)}>Add it</button>}
                       {gripRoom.taller && <button className={gripRoomClass} onClick={() => {
                         setPlacedTools(gripRoom.taller!.tools)
                         setConfig(c => ({ ...c, height_units: c.height_units + 1 }))
