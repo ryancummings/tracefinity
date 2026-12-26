@@ -53,7 +53,9 @@ Light, Medium and Strong also round sharp corners slightly.
 
 The canvas always draws the outline that will be cut, in green. While smoothing is on, a thin pale line shows the trace the points lie on. You can add, remove, erase and drag points at any setting. A small move of one point can have no effect on the green line, because smoothing evens it out.
 
-**Points to drag**, in the same panel, leaves out the points that matter least so the outline is easier to edit by hand. The panel says how far that moved the outline. Slide back to **All** to restore the points. Once you move, add or remove a point, or leave the page, the points that are left become the full set; Ctrl+Z still steps back through edits. The slider is off while Mirror is on.
+**Points to drag**, in the same panel, reduces the outline to fewer points so it is easier to edit by hand. It splits the outline into straight edges and curves, then keeps two points for a straight edge, one for a corner and a few evenly spaced along a curve. The points can move slightly, because each edge is fitted through the wobble of the trace.
+
+**Tidy up points** does this in one step and aims to stay within 0.4 mm of the trace. Drag the slider left for fewer points still. The panel says how far the outline moved. Slide back to **All** to restore the points. Once you move, add or remove a point, or leave the page, the points that are left become the full set; Ctrl+Z still steps back through edits. The slider is off while Mirror is on.
 
 ## Transforms
 

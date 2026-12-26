@@ -26,6 +26,12 @@ describe('outlineShift', () => {
     expect(outlineShift(square, square)).toBe(0)
     expect(outlineShift([square[0], { x: 5, y: -0.7 }, ...square.slice(1)], square)).toBeCloseTo(0.7)
   })
+
+  it('counts a new point that sticks out past the fuller outline', () => {
+    const blunt = [{ x: 0, y: -5 }, { x: 40, y: -0.1 }, { x: 40, y: 0.1 }, { x: 0, y: 5 }]
+    const sharp = [{ x: 0, y: -5 }, { x: 40.8, y: 0 }, { x: 0, y: 5 }]
+    expect(outlineShift(blunt, sharp)).toBeCloseTo(0.8)
+  })
 })
 
 describe('cutPathData', () => {

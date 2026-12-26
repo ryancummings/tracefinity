@@ -36,7 +36,7 @@ Reference for AI agents. Check here before suggesting new features or claiming s
 - Re-trace all re-runs the tracer on the whole photo and replaces every outline
 - Grid snap (5mm increments, toggle on/off)
 - Smoothing: Off, Light, Medium or Strong. The canvas draws the outline that will be cut
-- Points slider that thins an outline for editing by hand and says how far that moved it
+- Tidy up points: finds straight edges, corners and curves in an outline and keeps only the points that describe them. A slider goes further, and the panel says how far the outline moved
 - 90-degree rotation (clockwise/counter-clockwise)
 - Flip/mirror (horizontal and vertical)
 - Auto-rotate (minimise bounding box)

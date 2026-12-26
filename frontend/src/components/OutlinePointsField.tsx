@@ -10,13 +10,14 @@ interface Props {
   disabled: boolean
   onPreview: (level: number) => void
   onCommit: () => void
+  onTidyUp: () => void
 }
 
-/** Thins out the points of an outline so that it is easier to edit by hand. */
-export function OutlinePointsField({ count, total, level, shift, disabled, onPreview, onCommit }: Props) {
-  let note = 'Fewer points are easier to drag by hand.'
+/** Reduces an outline to fewer points, so that it is easier to edit by hand. */
+export function OutlinePointsField({ count, total, level, shift, disabled, onPreview, onCommit, onTidyUp }: Props) {
+  let note = 'Tidy up keeps two points on a straight edge, one on a corner and a few along a curve.'
   if (disabled) note = 'Turn off Mirror to change the number of points.'
-  else if (count < total) note = `Leaving points out moved the outline by up to ${Math.max(shift, 0.1).toFixed(1)} mm.`
+  else if (count < total) note = `Using fewer points moved the outline by up to ${Math.max(shift, 0.1).toFixed(1)} mm.`
 
   return (
     <div className="mt-4">
@@ -40,6 +41,7 @@ export function OutlinePointsField({ count, total, level, shift, disabled, onPre
         style={sliderFill(level, 0, 1)}
       />
       <div className="flex justify-between text-2xs text-text-secondary"><span>Fewer</span><span>All</span></div>
+      <button onClick={onTidyUp} disabled={disabled} className="btn-secondary mt-2 h-8 w-full text-xs coarse:h-11">Tidy up points</button>
       <p className="mt-1.5 text-2xs text-text-secondary">{note}</p>
     </div>
   )
