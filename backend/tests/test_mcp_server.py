@@ -347,3 +347,50 @@ def test_off_unless_enabled(tmp_path, value, served):
     )
     done = subprocess.run([sys.executable, "-c", code], cwd=BACKEND, env=env, capture_output=True, text=True, check=True)
     assert done.stdout.split() == [str(served), str(served)]
+
+
+def test_shape_a_tool_from_a_model_and_a_profile(photo):
+    """an L-shaped block: 60 mm resting on the table, then 40 mm raised 10 mm above it"""
+    low = trimesh.creation.box((60, 30, 20))
+    low.apply_translation([-20, 0, 10])
+    raised = trimesh.creation.box((40, 14, 6))
+    raised.apply_translation([30, 0, 13])
+    model = trimesh.util.concatenate([low, raised]).export(file_type="obj")
+
+    async def drive():
+        async with _connect() as client:
+            made = await _call(client, "shape_tool", model=model, name="Block")
+            assert (made["name"], made["height_mm"], made["shape"], made["up"]) == ("Block", 20, "model", "z")
+            tool = made["tool_id"]
+            note, picture = await _call(client, "view_tool", tool_id=tool)
+            assert "Section" in note.text and picture.type == "image"
+
+            bin_id = (await _call(client, "create_bin", tool_ids=[tool]))["bin_id"]
+            shaped = await _volume(client, bin_id)
+            placement = (await _call(client, "get_bin", bin_id=bin_id))["placed_tools"][0]
+            assert placement["shaped_floor"] is True
+            await _call(client, "place_tool", bin_id=bin_id, placement_id=placement["placement_id"], shaped_floor=False)
+            flat = await _volume(client, bin_id)
+            # 40 x 16 mm of pocket is 10 mm shallower, clearance included
+            assert shaped - flat == pytest.approx(40 * 16 * 10, rel=0.1)
+
+            await _call(client, "set_side_profile", tool_id=tool, points=[(0, 0, 20), (0.6, 0, 20), (0.6, 10, 16), (1, 10, 16)])
+            await _call(client, "place_tool", bin_id=bin_id, placement_id=placement["placement_id"], shaped_floor=True)
+            assert await _volume(client, bin_id) == pytest.approx(shaped, rel=0.01)
+
+            again = await _call(client, "shape_tool", model=model, tool_id=tool, height_mm=18)
+            assert again["match"] > 0.95 and again["height_mm"] == 18
+            assert (await _call(client, "clear_tool_shape", tool_id=tool))["shape"] is None
+            assert "flat floors" in (await _call(client, "view_tool", tool_id=tool))[0].text
+            assert "surfaces" in await _refusal(client, "shape_tool", model="hello", tool_id=tool)
+            assert "new tool" in await _refusal(client, "shape_tool", model=model, tool_id=tool, unit="in")
+            assert "table" in await _refusal(client, "set_side_profile", tool_id=tool, points=[(0, 2, 9), (1, 2, 9)])
+
+    asyncio.run(drive())
+
+
+async def _volume(client, bin_id):
+    made = await _call(client, "generate_bin", bin_id=bin_id)
+    assert made["problems"] == []
+    content = TestClient(main_mod.app).get(made["files"]["stl"]).content
+    return trimesh.load(io.BytesIO(content), file_type="stl").volume

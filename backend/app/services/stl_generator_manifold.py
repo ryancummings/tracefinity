@@ -48,6 +48,10 @@ FIT_TEST_HEIGHT_MM = 2.0
 
 BEVEL_SEGS = 32         # corner resolution of pocket bevels, at most 5mm in radius
 BEVEL_STEP_MM = 0.25    # height between the outlines a pocket bevel passes through
+# places the floor of a shaped pocket is measured at, and the closest they get
+FLOOR_PLACES = 20_000
+FLOOR_STEP_MM = 0.5
+FLOOR_TOLERANCE_MM = 0.01  # detail dropped from a shaped floor
 TEXT_DPI = 200          # pixels per inch for text rendering
 
 
@@ -546,12 +550,12 @@ def _add_lip_features(
 
 # ── cutter builders ───────────────────────────────────────────────────────────
 
-def _resolve_pocket_depth(override: float | None, config, max_depth: float) -> float:
+def _resolve_pocket_depth(override: float | None, config, max_depth: float, insert: bool = True) -> float:
     """Per-feature pocket depth: override → config.cutout_depth fallback,
     plus insert_height when enabled. The physical maximum takes precedence
     over the usual 5mm minimum for shallow bins."""
     base = override if override is not None else config.cutout_depth
-    if getattr(config, 'insert_enabled', False):
+    if insert and getattr(config, 'insert_enabled', False):
         base += getattr(config, 'insert_height', 1.0)
     return min(max_depth, max(5, base))
 
@@ -563,7 +567,13 @@ def _max_pocket_depth(config) -> float:
 
 
 def _pocket_depths(poly: ScaledPolygon, config, max_depth: float) -> tuple[float, float]:
-    """(shallowest, deepest) depth of a tool pocket; equal without a second depth."""
+    """(shallowest, deepest) depth of a tool pocket; equal without a second depth.
+
+    For a shaped pocket this is where the tool's lowest point rests. A contrast
+    insert is flat and cannot lie on its floor, so it takes no room for one."""
+    if poly.relief is not None:
+        depth = _resolve_pocket_depth(poly.depth_override, config, max_depth, insert=False)
+        return depth, depth
     main = _resolve_pocket_depth(poly.depth_override, config, max_depth)
     if poly.depth_divider is None:
         return main, main
@@ -594,6 +604,69 @@ def _shallow_half_plane(poly: ScaledPolygon, config, max_depth: float, offset_x:
         ]
     ]
     return _SPoly([(x + offset_x, -(y + offset_y)) for x, y in corners])
+
+
+def _shaped_floor_block(poly: ScaledPolygon, config, depth: float, wall_top_z: float, offset_x: float, offset_y: float):
+    """What stays under a shaped pocket: a block whose top is the pocket floor.
+
+    Taken out of the straight-sided cutter, so the walls stay exactly on the
+    outline. The floor lies under the lowest part of the tool within the
+    clearance, so it leaves the same room at a step or slope as the walls do,
+    and whatever is above it is open: the tool lifts straight out.
+    """
+    import manifold3d as mf
+
+    # past the outline, for the bevel
+    margin = getattr(config, "cutout_chamfer", 0.0) + 1.0
+    points = np.asarray(poly.points_mm, dtype=np.float64)
+    low, high = points.min(axis=0) - margin, points.max(axis=0) + margin
+    # no floor is cut outside the bin
+    low = np.maximum(low, -margin)
+    high = np.minimum(high, np.array([config.grid_x, config.grid_y]) * GF_GRID + margin)
+    size = np.maximum(high - low, 1.0)
+    step = max(FLOOR_STEP_MM, math.sqrt(size[0] * size[1] / FLOOR_PLACES))
+    cols, rows = (np.ceil(size / step).astype(int) + 1).tolist()
+    xs = np.linspace(low[0], low[0] + size[0], cols)
+    # layout y runs down; start at the bottom so the solid's y runs up
+    ys = np.linspace(low[1] + size[1], low[1], rows)
+    grid_x, grid_y = np.meshgrid(xs, ys)
+    # the floor slopes from one place to the next, so a step needs half a place more room
+    left = depth - poly.relief.underside(grid_x, grid_y, config.cutout_clearance + step / 2)
+    # keep clear of the plain floor and the surface: faces that almost meet leave slivers
+    left = np.where(left > depth - 0.02, depth + 0.1, left)
+    left = np.where(np.abs(left) < 0.02, -0.1, left)
+    left = np.maximum(left, -margin - 1.0)
+
+    top = np.column_stack([
+        (grid_x + offset_x).ravel(), -(grid_y + offset_y).ravel(), wall_top_z - left.ravel(),
+    ])
+    index = np.arange(rows * cols).reshape(rows, cols)
+    a, b, c, d = index[:-1, :-1], index[:-1, 1:], index[1:, 1:], index[1:, :-1]
+    # split each square along its flatter diagonal, so ridges and grooves stay straight
+    along = np.abs(left[:-1, :-1] - left[1:, 1:]) <= np.abs(left[:-1, 1:] - left[1:, :-1])
+    faces = [np.concatenate([
+        np.stack([a, b, np.where(along, c, d)], axis=-1).reshape(-1, 3),
+        np.stack([np.where(along, a, b), c, d], axis=-1).reshape(-1, 3),
+    ])]
+    rim = np.concatenate([index[0, :-1], index[:-1, -1], index[-1, :0:-1], index[:0:-1, 0]])
+    foot = np.arange(len(rim)) + len(top)
+    under = top[rim].copy()
+    under[:, 2] = wall_top_z - depth - 2.0
+    centre = len(top) + len(rim)
+    middle = np.array([[under[:, 0].mean(), under[:, 1].mean(), under[0, 2]]])
+    after, foot_after = np.roll(rim, -1), np.roll(foot, -1)
+    faces += [
+        np.stack([foot, foot_after, after], axis=-1),
+        np.stack([foot, after, rim], axis=-1),
+        np.stack([foot_after, foot, np.full(len(rim), centre)], axis=-1),
+    ]
+    block = mf.Manifold(mf.Mesh64(
+        vert_properties=np.concatenate([top, under, middle]),
+        tri_verts=np.concatenate(faces).astype(np.uint64),
+    ))
+    if block.status() != mf.Error.NoError:
+        raise ValueError(f"shaped floor is not a solid: {block.status()}")
+    return block.simplify(FLOOR_TOLERANCE_MM)
 
 
 def _polygon_parts(shape) -> list:
@@ -914,7 +987,10 @@ def _make_polygon_cutouts(
                     half = _shallow_half_plane(poly, config, max_depth, offset_x, offset_y)
                     step = _cs(_ensure_ccw(np.array(half.exterior.coords[:-1])))
                     cutter = cutter - mf.Manifold.extrude(step, deep - shallow + 1).translate((0.0, 0.0, -1.0))
-                cutters.append(cutter.translate((0.0, 0.0, wall_top_z - deep)))
+                cutter = cutter.translate((0.0, 0.0, wall_top_z - deep))
+                if poly.relief is not None:
+                    cutter = cutter - _shaped_floor_block(poly, config, deep, wall_top_z, offset_x, offset_y)
+                cutters.append(cutter)
         except Exception as e:
             logger.warning("polygon cutout failed: %s", e)
 
@@ -1036,7 +1112,11 @@ def _make_chamfer_cutouts(
         try:
             rings = _shapely_to_cross_sections(shifted, shifted_holes)
             if rings:
-                cutters.append(_bevel_cutter(rings, eff_chamfer, wall_top_z))
+                bevel = _bevel_cutter(rings, eff_chamfer, wall_top_z)
+                if poly.relief is not None:
+                    # none where the tool lies above the surface and there is no pocket
+                    bevel = bevel - _shaped_floor_block(poly, config, shallow, wall_top_z, offset_x, offset_y)
+                cutters.append(bevel)
         except Exception as e:
             logger.warning("chamfer cutout failed: %s", e)
 
@@ -1072,7 +1152,7 @@ def _make_finger_holes(
             shape = getattr(fh, 'shape', 'circle')
             rotation = getattr(fh, 'rotation', 0.0)
             override = fh.depth_override if fh.depth_override is not None else poly.depth_override
-            pocket_depth = _resolve_pocket_depth(override, config, max_depth)
+            pocket_depth = _resolve_pocket_depth(override, config, max_depth, insert=poly.relief is None)
             try:
                 if shape == 'circle':
                     r = fh.radius_mm
@@ -1175,7 +1255,7 @@ def _make_finger_hole_chamfers(
             shape = getattr(fh, 'shape', 'circle')
             rotation = getattr(fh, 'rotation', 0.0)
             override = fh.depth_override if fh.depth_override is not None else poly.depth_override
-            pocket_depth = _resolve_pocket_depth(override, config, max_depth)
+            pocket_depth = _resolve_pocket_depth(override, config, max_depth, insert=poly.relief is None)
             eff_chamfer = min(chamfer_size, max(0.0, pocket_depth - 1))
             if eff_chamfer <= 0:
                 continue
@@ -1307,6 +1387,8 @@ def _pocket_depth_at(
     overlap, the deepest one sets the floor."""
     def depth_in(poly: ScaledPolygon) -> float:
         shallow, deep = _pocket_depths(poly, config, max_depth)
+        if poly.relief is not None:
+            return max(0.0, deep - float(poly.relief.underside(x, y, config.cutout_clearance)))
         if deep == shallow:
             return shallow
         nx, ny, offset = _deep_side(poly, config, max_depth)
@@ -1354,18 +1436,27 @@ def _make_text_labels(
             lx = tl.x + offset_x
             ly = -(tl.y + offset_y)
 
-            base_z = wall_top_z - _pocket_depth_at(tl.x, tl.y, polygons, config, max_depth)
+            depth = _pocket_depth_at(tl.x, tl.y, polygons, config, max_depth)
+            base_z = wall_top_z - depth
+            # on a shaped floor the text reaches down to the lowest point, so none
+            # of it hangs, and recessed text is open to above, so none is buried
+            deepest = max((
+                _pocket_depths(poly, config, max_depth)[1] for poly in polygons
+                if poly.relief is not None and depth > 0 and _point_in_polygon(tl.x, tl.y, poly.points_mm)
+            ), default=0.0)
+            root = max(0.0, deepest - depth)
+            above = depth if deepest else 0.0
 
             if tl.emboss:
                 solid = (
-                    mf.Manifold.extrude(cs, tl.depth)
+                    mf.Manifold.extrude(cs, tl.depth + root)
                     .rotate((0.0, 0.0, -tl.rotation))
-                    .translate((lx, ly, base_z))
+                    .translate((lx, ly, base_z - root))
                 )
                 embossed.append(solid)
             else:
                 cutter = (
-                    mf.Manifold.extrude(cs, tl.depth + 0.01)
+                    mf.Manifold.extrude(cs, tl.depth + 0.01 + above)
                     .rotate((0.0, 0.0, -tl.rotation))
                     .translate((lx, ly, base_z - tl.depth - 0.01))
                 )
@@ -1572,6 +1663,11 @@ class ManifoldSTLGenerator:
             all_cutters = mf.Manifold.batch_boolean(cutters, mf.OpType.Add)
             bin_body = bin_body - all_cutters
             logger.info("subtract all cutters: %.2fs", time.monotonic() - t1)
+
+        if any(poly.relief is not None for poly in polygons or []):
+            # a bevel and a shaped floor can meet in slivers thinner than the
+            # export's vertex welding, which would open cracks there
+            bin_body = bin_body.simplify(0.003)
 
         logger.info("total generate_bin: %.2fs", time.monotonic() - t0)
 

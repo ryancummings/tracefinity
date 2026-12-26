@@ -25,11 +25,13 @@ interface Props {
   onSmoothLevelChange?: (toolId: string, level: number) => void
   onDepthChange: (depth: number | null) => void
   onDepthSplitChange?: (split: DepthSplit | null) => void
+  // only for tools with a shape
+  onShapedFloorChange?: (shaped: boolean) => void
   onEdit?: (toolId: string) => void
   onRemove: () => void
 }
 
-export function BinToolInspector({ tool, binDepth, maxDepth, smoothed, smoothLevel, thickness = null, onThicknessChange, insertHeight = 0, onToggleSmoothed, onSmoothLevelChange, onDepthChange, onDepthSplitChange, onEdit, onRemove }: Props) {
+export function BinToolInspector({ tool, binDepth, maxDepth, smoothed, smoothLevel, thickness = null, onThicknessChange, insertHeight = 0, onToggleSmoothed, onSmoothLevelChange, onDepthChange, onDepthSplitChange, onShapedFloorChange, onEdit, onRemove }: Props) {
   const clampDepth = (value: number) => Math.min(maxDepth, Math.max(Math.min(5, maxDepth), value))
   const defaultDepth = clampDepth(binDepth)
   const effectiveDepth = clampDepth(tool.depth_override ?? binDepth)
@@ -61,6 +63,22 @@ export function BinToolInspector({ tool, binDepth, maxDepth, smoothed, smoothLev
       <p className="mt-1 text-xs font-semibold text-text-primary">Maximum for this bin: {maxDepth.toFixed(2)} mm</p>
       {tool.depth_override != null && <button className={linkClass} onClick={() => onDepthChange(null)}>Use bin default</button>}
       {tool.depth_override != null && tool.depth_override > maxDepth && <p className="text-2xs text-text-muted">Limited by bin depth to {effectiveDepth.toFixed(2)} mm.</p>}
+      {onShapedFloorChange && (split ? (
+        <p className="mt-3 text-2xs text-text-secondary">The second depth takes the place of this tool’s shaped floor.</p>
+      ) : (
+        <div className="mt-3">
+          <span className="text-xs">Pocket floor</span>
+          <div role="group" aria-label="Pocket floor" className="mt-1 flex rounded border border-border overflow-hidden">
+            {([['Follow tool', true], ['Flat', false]] as const).map(([label, shaped]) => {
+              const active = (tool.shaped_floor ?? true) === shaped
+              return (
+                <button key={label} aria-pressed={active} onClick={() => onShapedFloorChange(shaped)} className={`min-h-8 flex-1 px-2 text-xs font-medium coarse:min-h-11 ${active ? 'bg-accent text-on-accent' : 'text-text-secondary hover:bg-hover'}`}>{label}</button>
+              )
+            })}
+          </div>
+          {(tool.shaped_floor ?? true) && <p className="mt-1 text-2xs text-text-muted">The depth above is the deepest part of the pocket.</p>}
+        </div>
+      ))}
       {onDepthSplitChange && (split ? (
         <div role="group" aria-label="Second depth" className="mt-3 space-y-2 border-t border-border pt-3">
           <label className="flex items-center justify-between text-xs">Second depth (mm)

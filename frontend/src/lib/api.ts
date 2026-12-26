@@ -16,6 +16,12 @@ import type {
   SessionSummary,
   Tool,
   ToolSummary,
+  ToolShapeView,
+  ToolModelResult,
+  SidePhotoResult,
+  SideProfile,
+  ModelUp,
+  ModelUnit,
   BinProject,
   BinProjectSummary,
   ProjectBinPlacement,
@@ -97,7 +103,11 @@ async function throwApiError(res: Response): Promise<never> {
   // { code, message } where the client needs to tell failures apart
   const detail = error?.detail
   const structured = detail !== null && typeof detail === 'object'
-  const message = structured ? detail.message : detail
+  // a list holds what is wrong with each field. only the checks this app wrote
+  // itself, marked "Value error", say it in words meant for a person
+  const message = Array.isArray(detail)
+    ? /^Value error, (.+)/.exec(detail[0]?.msg)?.[1]
+    : structured ? detail.message : detail
   throw new ApiError(
     typeof message === 'string' && message ? message : statusMessage(res.status),
     res.status,
@@ -342,6 +352,49 @@ export async function listTools(): Promise<ToolSummary[]> {
 
 export async function getTool(toolId: string): Promise<Tool> {
   return fetchApi(`/api/tools/${toolId}`)
+}
+
+export async function createToolFromModel(
+  model: File,
+  options: { unit: ModelUnit; up: ModelUp | null; heightMm: number | null },
+): Promise<ToolModelResult> {
+  const formData = new FormData()
+  formData.append('model', model)
+  formData.append('unit', options.unit)
+  if (options.up) formData.append('up', options.up)
+  if (options.heightMm) formData.append('height_mm', String(options.heightMm))
+  return fetchForm('/api/tools/from-model', formData)
+}
+
+export async function shapeToolFromModel(
+  toolId: string,
+  model: File,
+  options: { up: ModelUp | null; heightMm: number | null },
+): Promise<ToolModelResult> {
+  const formData = new FormData()
+  formData.append('model', model)
+  if (options.up) formData.append('up', options.up)
+  if (options.heightMm) formData.append('height_mm', String(options.heightMm))
+  return fetchForm(`/api/tools/${toolId}/model`, formData)
+}
+
+export async function readSidePhoto(toolId: string, image: File, heightMm: number | null): Promise<SidePhotoResult> {
+  const formData = new FormData()
+  formData.append('image', image)
+  if (heightMm) formData.append('height_mm', String(heightMm))
+  return fetchForm(`/api/tools/${toolId}/side-photo`, formData)
+}
+
+export async function setSideProfile(toolId: string, profile: SideProfile): Promise<void> {
+  await fetchApi(`/api/tools/${toolId}/side-profile`, { method: 'PUT', body: JSON.stringify(profile) })
+}
+
+export async function getToolShape(toolId: string): Promise<ToolShapeView> {
+  return fetchApi(`/api/tools/${toolId}/shape`)
+}
+
+export async function clearToolShape(toolId: string): Promise<void> {
+  await fetchApi(`/api/tools/${toolId}/shape`, { method: 'DELETE' })
 }
 
 export async function updateTool(

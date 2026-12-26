@@ -54,9 +54,14 @@ export function clearsBinAbove(bin: BinHeights, stickOutMm: number): boolean {
   return stickOutMm <= EPSILON || stickOutMm + TOOL_GAP_MM <= roomAboveFace(bin) + EPSILON
 }
 
+/** Whether the pocket floor follows the tool's underside. Such a pocket gets no contrast insert. */
+export function hasShapedFloor(tool: Pick<PlacedTool, 'depth_split' | 'shaped_floor'>, toolHasShape: boolean): boolean {
+  return toolHasShape && (tool.shaped_floor ?? true) && !tool.depth_split
+}
+
 /** How deep a placed tool rests below the top face, on top of any insert. */
-export function pocketFloorDepth(tool: Pick<PlacedTool, 'depth_override' | 'depth_split'>, config: BinConfig): number {
-  const insert = config.insert_enabled ? config.insert_height : 0
+export function pocketFloorDepth(tool: Pick<PlacedTool, 'depth_override' | 'depth_split' | 'shaped_floor'>, config: BinConfig, toolHasShape = false): number {
+  const insert = config.insert_enabled && !hasShapedFloor(tool, toolHasShape) ? config.insert_height : 0
   const cut = (depth: number) => Math.min(calcMaxCutoutDepth(config.height_units), Math.max(MIN_CUTOUT_DEPTH, depth + insert))
   const depth = cut(tool.depth_override ?? config.cutout_depth)
   return (tool.depth_split ? Math.max(depth, cut(tool.depth_split.depth)) : depth) - insert
@@ -73,13 +78,15 @@ export function binContents(
   labels: TextLabel[],
   config: BinConfig,
   thickness: Map<string, number>,
+  // library tools with a 3D model or side profile
+  shapedTools: Set<string> = new Set(),
 ): BinContents {
   const parts: BinStickOut[] = []
   const toolsWithoutHeight: string[] = []
   for (const tool of tools) {
     const height = thickness.get(tool.tool_id)
     if (height === undefined) toolsWithoutHeight.push(tool.name)
-    else parts.push({ name: tool.name, mm: round(height - pocketFloorDepth(tool, config)), is_label: false })
+    else parts.push({ name: tool.name, mm: round(height - pocketFloorDepth(tool, config, shapedTools.has(tool.tool_id))), is_label: false })
   }
   for (const label of labels) {
     if (!label.emboss || !label.text.trim()) continue

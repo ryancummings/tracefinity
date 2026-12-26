@@ -214,6 +214,57 @@ export interface BinConfig extends BinDefaults {
 
 // --- tool library ---
 
+// heights in mm above the table at one place along a tool, seen from the side
+export interface ProfilePoint {
+  at: number // 0 to 1 along the tool
+  bottom: number
+  top: number
+}
+
+export interface SideProfile {
+  points: ProfilePoint[]
+  angle?: number | null
+}
+
+export interface ToolShapeInfo {
+  source: 'model' | 'side'
+  height_mm: number
+  profile: ProfilePoint[] | null
+}
+
+export interface ToolShapeView {
+  section: ProfilePoint[]
+  length_mm: number
+  angle: number
+  height_mm: number
+  map: string // png data url, dark where the tool touches the table
+  map_box: [number, number, number, number] // x, y, width, height in tool mm
+}
+
+export type ModelUp = 'x' | '-x' | 'y' | '-y' | 'z' | '-z'
+export type ModelUnit = 'mm' | 'cm' | 'in' | 'm'
+
+export interface ToolModelResult {
+  tool_id: string
+  height_mm: number
+  up: ModelUp
+  match: number | null
+  scale: number
+  warnings: string[]
+}
+
+export interface SidePhotoResult {
+  profile: SideProfile
+  height_mm: number
+  image_width: number
+  image_height: number
+  // from mm along the tool and mm above the table to photo pixels
+  photo_transform: AffineMatrix
+  length_mm: number
+  warnings: string[]
+  photo: string // data url every browser can show
+}
+
 export interface Tool {
   id: string
   name: string
@@ -232,6 +283,9 @@ export interface Tool {
   project_ids: string[]
   review_status: string | null
   needs_cleanup: boolean
+  shape?: ToolShapeInfo | null
+  // from the photo to the tool. a tool without a photo has one too once it was moved
+  source_image_transform?: AffineMatrix | null
   created_at: string | null
 }
 
@@ -266,6 +320,7 @@ export interface ToolSummary {
   project_ids: string[]
   review_status: string | null
   needs_cleanup: boolean
+  shape_source?: 'model' | 'side' | null
 }
 
 // --- projects ---
@@ -374,6 +429,7 @@ export interface PlacedTool {
   rotation: number
   depth_override?: number | null
   depth_split?: DepthSplit | null
+  shaped_floor?: boolean // follow the tool's shape, if it has one; on unless turned off
 }
 
 export interface BinData {

@@ -3,18 +3,23 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
-import { Download, Folder, Loader2 } from 'lucide-react'
+import { Box, Download, Folder, Loader2 } from 'lucide-react'
 import { getTool, updateTool, autoRotateTool, getToolSvgUrl, getImageUrl, listProjects } from '@/lib/api'
 import { useDebouncedSave } from '@/hooks/useDebouncedSave'
 import { useProjectSource } from '@/hooks/useProjectSource'
 import { TOOL_THICKNESS_MAX } from '@/lib/stacking'
 import { projectNameMap } from '@/lib/projectSelectors'
 import { ToolEditor } from '@/components/ToolEditor'
+import { ToolShapeDialog } from '@/components/ToolShapeDialog'
 import { Alert } from '@/components/Alert'
 import { Breadcrumb } from '@/components/Breadcrumb'
 import { OptionalNumber } from '@/components/OptionalNumber'
 import { EditorNavigation } from '@/components/EditorNavigation'
 import type { Tool, Point, FingerHole, AffineMatrix, BinProjectSummary } from '@/types'
+
+const UNMOVED: AffineMatrix = [1, 0, 0, 1, 0, 0]
+
+const outlineTransformOf = (tool: Tool) => tool.image_context?.transform ?? tool.source_image_transform ?? UNMOVED
 
 export default function ToolPage() {
   const params = useParams()
@@ -30,6 +35,8 @@ export default function ToolPage() {
   const [sourceImageHidden, setSourceImageHidden] = useState(false)
   const [sourceImageOpacity, setSourceImageOpacity] = useState(0.45)
 
+  const [shapeOpen, setShapeOpen] = useState(false)
+
   const imageContext = tool?.image_context
   const sourceImageContext = useMemo(
     () => imageContext
@@ -39,9 +46,11 @@ export default function ToolPage() {
   )
 
   const handleImageTransformChange = useCallback((transform: AffineMatrix) => {
-    setTool(prev => prev && prev.image_context
-      ? { ...prev, image_context: { ...prev.image_context, transform } }
-      : prev)
+    setTool(prev => prev && {
+      ...prev,
+      source_image_transform: transform,
+      image_context: prev.image_context && { ...prev.image_context, transform },
+    })
   }, [])
 
   // a hidden photo stays hidden when an edit moves it with the outline
@@ -63,7 +72,7 @@ export default function ToolPage() {
     load()
   }, [toolId])
 
-  const { pending, saving, saved, error: saveError, saveCount } = useDebouncedSave(
+  const { pending, saving, saved, error: saveError, saveCount, flush } = useDebouncedSave(
     async () => {
       if (!tool) return
       await updateTool(toolId, {
@@ -74,7 +83,8 @@ export default function ToolPage() {
         smoothed: tool.smoothed,
         smooth_level: tool.smooth_level,
         height_mm: tool.height_mm,
-        ...(tool.image_context ? { source_image_transform: tool.image_context.transform } : {}),
+        // sent without a photo too: the pocket floor's shape follows it
+        source_image_transform: outlineTransformOf(tool),
       })
     },
     [tool, name, toolId],
@@ -189,6 +199,10 @@ export default function ToolPage() {
           <span>Thickness (mm)<span className="ml-1.5 text-text-secondary lg:hidden">table to highest point</span></span>
           <OptionalNumber label="Tool thickness in mm, from the table to its highest point" value={tool.height_mm} placeholder="?" min={0.1} max={TOOL_THICKNESS_MAX} onCommit={handleThicknessChange} />
         </div>
+        <button onClick={() => setShapeOpen(true)} className="btn-secondary h-9 flex-shrink-0 px-3 text-xs">
+          <Box className="h-4 w-4" />
+          {tool.shape ? 'Floor: shaped' : 'Floor: flat'}
+        </button>
         <a href={`${getToolSvgUrl(toolId)}?v=${saveCount}`} download className="btn-secondary h-9 flex-shrink-0 px-3 text-xs">
           <Download className="h-4 w-4" />
           Export SVG
@@ -210,6 +224,7 @@ export default function ToolPage() {
         smoothed={tool.smoothed}
         smoothLevel={tool.smooth_level}
         sourceImageContext={sourceImageContext}
+        outlineTransform={outlineTransformOf(tool)}
         showSourceImage={showSourceImage}
         onShowSourceImageChange={(show) => setSourceImageHidden(!show)}
         sourceImageOpacity={sourceImageOpacity}
@@ -224,6 +239,15 @@ export default function ToolPage() {
         autoRotating={autoRotating}
       />
       </div>
+
+      {shapeOpen && (
+        <ToolShapeDialog
+          tool={tool}
+          onBeforeFit={flush}
+          onChange={({ shape, height_mm }) => setTool(prev => prev ? { ...prev, shape, height_mm } : null)}
+          onClose={() => setShapeOpen(false)}
+        />
+      )}
     </div>
   )
 }

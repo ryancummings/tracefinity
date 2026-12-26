@@ -139,6 +139,14 @@ describe('binContents', () => {
     expect(over(30, {}, { cutout_depth: 21.25, insert_enabled: true, insert_height: 2 })).toBe(10.75)
   })
 
+  it('has no insert to lift a tool with a shaped floor', () => {
+    const config = { ...FACTORY_BIN_CONFIG, cutout_depth: 21.25, insert_enabled: true, insert_height: 2 }
+    const shaped = (extra: Partial<PlacedTool> = {}) =>
+      binContents([tool(extra)], [], config, new Map([['t', 30]]), new Set(['t'])).stickOut?.mm
+    expect(shaped()).toBe(8.75)
+    expect(shaped({ shaped_floor: false })).toBe(10.75)
+  })
+
   it('counts raised labels on the top face and lists tools without a thickness', () => {
     const label: TextLabel = { id: 'l', text: 'M4', x: 40, y: 10, font_size: 5, rotation: 0, emboss: true, depth: 0.5 }
     const contents = (x: number) => binContents([tool()], [{ ...label, x }], FACTORY_BIN_CONFIG, new Map())

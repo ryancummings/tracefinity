@@ -5,10 +5,13 @@ from app.services.stl_generator_manifold import _max_pocket_depth, _point_in_pol
 from app.services.tool_store import ToolStore
 
 
-def pocket_floor_depth(placed: PlacedTool, bin_data: BinModel) -> float:
-    """How deep the tool rests below the top face, on top of any insert."""
+def pocket_floor_depth(placed: PlacedTool, bin_data: BinModel, shaped: bool = False) -> float:
+    """How deep the tool rests below the top face, on top of any insert.
+    `shaped` is whether the library tool has a shape: its pocket then gets no insert."""
     config = bin_data.bin_config
     limit = _max_pocket_depth(config)
+    if shaped and placed.shaped_floor and not placed.depth_split:
+        return _resolve_pocket_depth(placed.depth_override, config, limit, insert=False)
     depth = _resolve_pocket_depth(placed.depth_override, config, limit)
     if placed.depth_split:
         depth = max(depth, _resolve_pocket_depth(placed.depth_split.depth, config, limit))
@@ -28,7 +31,7 @@ def bin_stick_out(bin_data: BinModel, user_tools: ToolStore) -> tuple[BinStickOu
         if tool is None or tool.height_mm is None:
             unknown.append(placed.name)
             continue
-        over = tool.height_mm - pocket_floor_depth(placed, bin_data)
+        over = tool.height_mm - pocket_floor_depth(placed, bin_data, tool.shape is not None)
         parts.append(BinStickOut(name=placed.name, mm=round(over, 2)))
     for label in bin_data.text_labels:
         in_pocket = any(

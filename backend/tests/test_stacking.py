@@ -2,9 +2,21 @@
 
 import pytest
 
-from app.models.schemas import BinConfig, BinModel, DepthSplit, GenerateRequest, PlacedTool, Point, TextLabel, Tool
+from app.models.schemas import (
+    BinConfig,
+    BinModel,
+    DepthSplit,
+    GenerateRequest,
+    PlacedTool,
+    Point,
+    ProfilePoint,
+    SideProfile,
+    TextLabel,
+    Tool,
+)
 from app.services.stacking import bin_stick_out
 from app.services.stl_generator_manifold import ManifoldSTLGenerator
+from app.services.tool_shape import shape_from_profile
 from tests.test_bin_projects import _api_client
 
 SQUARE = [Point(x=10, y=10), Point(x=30, y=10), Point(x=30, y=30), Point(x=10, y=30)]
@@ -64,6 +76,24 @@ def test_stick_out_uses_the_depth_that_is_cut():
     # the tool lies on the insert, and an insert at the deepest pocket lifts it
     assert over(30, cutout_depth=20, insert_enabled=True, insert_height=1) == 10
     assert over(30, cutout_depth=21.25, insert_enabled=True, insert_height=2) == 10.75
+
+
+def test_a_shaped_pocket_has_no_insert_to_lift_its_tool():
+    shape = shape_from_profile(
+        SideProfile(points=[ProfilePoint(at=0, bottom=0, top=30), ProfilePoint(at=1, bottom=5, top=30)]),
+        [Point(x=0, y=0), Point(x=40, y=0), Point(x=40, y=10)],
+    )
+
+    def over(**extra):
+        bin_data = BinModel(
+            id="b", placed_tools=[_placed(**extra)],
+            bin_config=BinConfig(cutout_depth=21.25, insert_enabled=True, insert_height=2),
+        )
+        tool = Tool(id="t", name="t", points=[], height_mm=30, shape=shape)
+        return bin_stick_out(bin_data, {"t": tool})[0].mm
+
+    assert over() == 8.75
+    assert over(shaped_floor=False) == 10.75
 
 
 def test_stick_out_names_the_tallest_part_and_what_is_unknown():

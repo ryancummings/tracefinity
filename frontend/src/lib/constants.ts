@@ -68,3 +68,6 @@ export function maxGridUnitsForOtherAxis(otherAxis: number): number {
 export const ERASER_MIN = 4
 export const ERASER_MAX = 60
 export const ERASER_DEFAULT = 16
+
+// 3D models the server can read
+export const MODEL_FILES = '.stl,.obj,.ply,.3mf,.glb'

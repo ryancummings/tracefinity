@@ -33,6 +33,8 @@ interface Props {
   smoothed: boolean
   smoothLevel: number
   sourceImageContext?: ToolImageContext | null
+  // moves with the outline, for whatever lies under it. the photo's unless given
+  outlineTransform?: AffineMatrix | null
   showSourceImage?: boolean
   onShowSourceImageChange?: (show: boolean) => void
   sourceImageOpacity?: number
@@ -68,7 +70,7 @@ interface HistoryEntry {
   detailLevel: number
 }
 
-export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoothLevel, sourceImageContext, showSourceImage = false, onShowSourceImageChange, sourceImageOpacity = 0.45, onSourceImageOpacityChange, onImageTransformChange, onPointsChange, onFingerHolesChange, onSmoothedChange, onSmoothLevelChange, onInteriorRingsChange, onAutoRotate, autoRotating }: Props) {
+export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoothLevel, sourceImageContext, outlineTransform = sourceImageContext?.transform ?? null, showSourceImage = false, onShowSourceImageChange, sourceImageOpacity = 0.45, onSourceImageOpacityChange, onImageTransformChange, onPointsChange, onFingerHolesChange, onSmoothedChange, onSmoothLevelChange, onInteriorRingsChange, onAutoRotate, autoRotating }: Props) {
   const svgRef = useRef<SVGSVGElement>(null)
   const [selection, setSelection] = useState<Selection>(null)
   const [editMode, setEditMode] = useState<EditMode>('select')
@@ -101,7 +103,7 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
   useEffect(() => { axisRef.current = symmetryAxis }, [symmetryAxis])
   useEffect(() => { keepSideRef.current = keepSide }, [keepSide])
 
-  const imageTransformRef = useRef<AffineMatrix | null>(sourceImageContext?.transform ?? null)
+  const imageTransformRef = useRef<AffineMatrix | null>(outlineTransform)
   const onImageTransformRef = useRef(onImageTransformChange)
 
   // undo/redo
@@ -123,7 +125,7 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
   const currentRings = interiorRings ?? []
 
   const { set: pushEntry, undo: handleUndo, redo: handleRedo, canUndo, canRedo } = useHistory<HistoryEntry>(
-    { points, fingerHoles, interiorRings: currentRings, imageTransform: sourceImageContext?.transform ?? null,
+    { points, fingerHoles, interiorRings: currentRings, imageTransform: outlineTransform,
       detailBase: points, detailLevel: 1 },
     historyOnChange
   )
@@ -174,7 +176,7 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
   useEffect(() => { onPointsRef.current = onPointsChange }, [onPointsChange])
   useEffect(() => { onHolesRef.current = onFingerHolesChange }, [onFingerHolesChange])
   useEffect(() => { onRingsRef.current = onInteriorRingsChange }, [onInteriorRingsChange])
-  useEffect(() => { imageTransformRef.current = sourceImageContext?.transform ?? null }, [sourceImageContext?.transform])
+  useEffect(() => { imageTransformRef.current = outlineTransform }, [outlineTransform])
   useEffect(() => { onImageTransformRef.current = onImageTransformChange }, [onImageTransformChange])
   const rotateDragRef = useRef<{ delta: number; cx: number; cy: number } | null>(null)
   const currentRingsRef = useRef(currentRings)

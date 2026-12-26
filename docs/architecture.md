@@ -37,6 +37,9 @@ tracefinity/
 │   │       ├── image_processor.py         # paper detection + perspective
 │   │       ├── polygon_scaler.py          # px-to-mm, clearance, smoothing
 │   │       ├── stl_generator_manifold.py  # gridfinity STL + bin splitting
+│   │       ├── tool_shape.py              # a tool's underside: storage, placement, pictures
+│   │       ├── tool_model.py              # 3D model fitted to a traced outline
+│   │       ├── side_profile.py            # height profile from a side photo
 │   │       ├── bin_service.py             # placed-tool sync logic
 │   │       ├── image_service.py           # tool thumbnail generation
 │   │       ├── session_store.py
@@ -65,6 +68,8 @@ tracefinity/
 │   │   │   ├── ToolEditor.tsx         # tool editor orchestrator
 │   │   │   ├── ToolEditorToolbar.tsx  # tool toolbar (mode, smooth, undo)
 │   │   │   ├── ToolEditorCanvas.tsx   # tool SVG canvas
+│   │   │   ├── ToolShapeDialog.tsx    # pocket floor from a model or side photo
+│   │   │   ├── ProfileEditor.tsx      # side profile over its photo
 │   │   │   ├── ToolBrowser.tsx        # sidebar tool picker for bins
 │   │   │   ├── PolygonEditor.tsx      # trace-time polygon editor
 │   │   │   ├── CutoutOverlay.tsx      # finger hole SVG rendering

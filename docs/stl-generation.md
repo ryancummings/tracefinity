@@ -8,6 +8,14 @@ STL generation uses manifold3d (mesh booleans, 10-100x faster than OCCT B-rep). 
 
 `PlacedTool.depth_split` divides a pocket with a straight line. It is stored relative to the tool (an angle in the tool's own frame and a 0-1 position along the outline), so code that moves, rotates or resizes a placement does not have to touch it. `DepthDivider.from_split` turns it into a line in layout mm from the raw outline; `frontend/src/lib/depthSplit.ts` mirrors that for the editor. The step is taken out of a single full-depth cutter. Joining a shallow and a deep cutter leaves walls that almost line up and exports with cracks.
 
+## Shaped pocket floors
+
+`Tool.shape` holds the tool's underside, either as a grid of heights measured from a 3D model or as a side profile. Placements find it through `tool_id`, as they do `smoothed`, so a bin never holds a copy. A placement can turn it off with `shaped_floor`, and `depth_split` takes its place.
+
+The pocket is still a straight cutter through the outline, so its walls and the outline's accuracy do not depend on the shape. `_shaped_floor_block` leaves a block standing in it, whose top is the pocket floor raised by the tool's underside. Nothing hangs over the tool, so it always lifts straight out. At each place the block takes the lowest underside within the clearance plus half a grid step, so the tool can shift by the clearance without catching. The full pocket depth is where the tool rests lowest; anything that reads a pocket's depth (cutouts, text, bevels) must ask for the depth at that place.
+
+With a shaped floor the body is simplified by 0.003 mm before export. The many small faces next to the walls otherwise leave tiny cracks in the mesh once a bevel is added.
+
 ## Pocket bevels
 
 `cutout_chamfer` cuts a 45-degree bevel. `_bevel_cutter` lofts through the pocket outline offset in 0.25mm steps, so the bevel has the same width along every edge. Do not go back to `scale_top` for outlines: it widens edges in proportion to their distance from the centre. Scaling is exact only for the centred, axis-aligned cutout shapes, which are rotated afterwards. The bevel is limited to 1mm less than the pocket depth (the shallower one, if there are two) and stops at the bin interior, so it cannot thin the wall.

@@ -57,6 +57,27 @@ describe('bin cutouts', () => {
     expect(screen.getByLabelText('Tool pocket depth (mm)').getAttribute('value')).toBe('10')
   })
 
+  it('offers a flat floor only for a tool with a shape', () => {
+    const onPlacedToolsChange = vi.fn()
+    const tool = {
+      id: 'placed', tool_id: 'source', name: 'Wrench', rotation: 0,
+      points: [{ x: 15, y: 15 }, { x: 35, y: 15 }, { x: 35, y: 35 }, { x: 15, y: 35 }],
+      finger_holes: [], interior_rings: [],
+    }
+    const { rerender } = render(<BinEditor {...baseProps} placedTools={[tool]} onPlacedToolsChange={onPlacedToolsChange} />)
+    const canvas = screen.getByTestId('bin-canvas')
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 742, height: 702 } as DOMRect)
+    fireEvent.mouseDown(canvas.querySelector('path')!, { clientX: 210, clientY: 210 })
+    fireEvent.mouseUp(window)
+    fireEvent.click(canvas.querySelector('path')!, { clientX: 210, clientY: 210 })
+    expect(screen.queryByRole('group', { name: 'Pocket floor' })).toBeNull()
+
+    rerender(<BinEditor {...baseProps} placedTools={[tool]} onPlacedToolsChange={onPlacedToolsChange} shapedToolIds={new Set(['source'])} />)
+    expect(screen.getByText('Follow tool').getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(screen.getByText('Flat'))
+    expect(onPlacedToolsChange).toHaveBeenLastCalledWith([{ ...tool, shaped_floor: false }])
+  })
+
   it('chooses an owner explicitly, then places a saved-size scoop beside its outline', () => {
     localStorage.setItem('tracefinity-settings', JSON.stringify({ cutoutDefaults: { scoop: { radius: 7 } } }))
     const onPlacedToolsChange = vi.fn()

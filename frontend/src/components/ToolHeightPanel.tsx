@@ -5,7 +5,7 @@ import { OptionalNumber } from '@/components/OptionalNumber'
 import type { HeightPreview, Polygon } from '@/types'
 
 // bounds the backend accepts
-const MAX_HEIGHT_MM = 300
+export const MAX_HEIGHT_MM = 300
 const MIN_DISTANCE_CM = 10
 const MAX_DISTANCE_CM = 1000
 

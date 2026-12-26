@@ -20,6 +20,7 @@ Step-by-step guides, each covering one job in Tracefinity.
 ## Designing bins
 
 - [Get a snug fit](snug-fit.md): Check the outline on paper, print a quick fit test, then set Clearance so tools drop in without rattling.
+- [Shape the pocket floor to the tool](shaped-pocket-floors.md): Give a tool a 3D model or a photo of its side, so the pocket floor holds up its thin parts too.
 - [Add finger holes so tools lift out](finger-holes.md): Put a finger hole on the edge of a tool's outline, make it deep enough to reach the tool, and keep it clear of the walls.
 - [Make a two-colour bin with a contrast insert](contrast-insert.md): Print a thin insert in a second colour for each pocket, so an empty pocket shows the shape of the missing tool.
 - [Label a bin](label-a-bin.md): Add raised or recessed text to a bin, keep it where it will print, and print it in a second colour.

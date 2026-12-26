@@ -532,6 +532,61 @@ class ReuseCornersResponse(BaseModel):
 
 # --- tool library ---
 
+class ProfilePoint(BaseModel):
+    """Heights above the table at one place along a tool, seen from the side."""
+    at: float = Field(ge=0, le=1)  # share of the tool's extent along the profile's direction
+    bottom: float = Field(ge=0, le=MAX_TOOL_HEIGHT_MM)  # mm
+    top: float = Field(ge=0, le=MAX_TOOL_HEIGHT_MM)  # mm
+
+    @model_validator(mode="after")
+    def validate_order(self) -> "ProfilePoint":
+        if self.top < self.bottom:
+            raise ValueError("the top of a profile cannot be below its underside")
+        return self
+
+
+class SideProfile(BaseModel):
+    points: list[ProfilePoint] = Field(min_length=2, max_length=200)
+    # degrees from the tool's own x axis to the direction the profile runs in;
+    # None = along the outline's long side
+    angle: float | None = None
+
+    @field_validator("angle")
+    @classmethod
+    def validate_angle(cls, v: float | None) -> float | None:
+        if v is not None and not math.isfinite(v):
+            raise ValueError("angle must be finite")
+        return v
+
+    @model_validator(mode="after")
+    def validate_profile(self) -> "SideProfile":
+        at = [p.at for p in self.points]
+        if at != sorted(at) or at[0] == at[-1]:
+            raise ValueError("profile points must run along the tool in order")
+        if min(p.bottom for p in self.points) > 0:
+            raise ValueError("a profile must touch the table somewhere")
+        if max(p.top for p in self.points) <= 0:
+            raise ValueError("a profile needs some height")
+        return self
+
+
+class ToolShapeInfo(BaseModel):
+    """How high a tool's underside and top are, in the pose it was traced in."""
+    source: Literal["model", "side"]
+    height_mm: float  # table to highest point
+    # [a, b, c, d, e, f] like source_image_transform, to the tool's mm. maps a
+    # model's (column, row), or a side profile's (at, 0)
+    transform: list[float] = Field(min_length=6, max_length=6)
+    profile: list[ProfilePoint] = []  # side profiles only
+
+
+class ToolShape(ToolShapeInfo):
+    # models only: undersides, then tops, of a rows x cols grid. see tool_shape.py
+    cols: int = 0
+    rows: int = 0
+    heights: str = ""
+
+
 class Tool(BaseModel):
     id: str
     name: str
@@ -557,10 +612,50 @@ class Tool(BaseModel):
     needs_cleanup: bool = False
     thumbnail_path: str | None = None
     created_at: str | None = None
+    shape: ToolShape | None = None
 
 
 class ToolDetailResponse(Tool):
     image_context: dict | None = None
+    shape: ToolShapeInfo | None = None  # without the height grid
+
+
+class ToolShapeView(BaseModel):
+    """A tool's shape for looking at: a side view, and its underside from above."""
+    # lowest underside and highest top across the tool, along its long side
+    section: list[ProfilePoint]
+    length_mm: float
+    angle: float  # direction of the section, in degrees from the tool's x axis
+    height_mm: float
+    # png data url: dark where the tool touches the table, light at height_mm,
+    # clear where there is no tool. it covers `map_box`, [x, y, width, height] in tool mm
+    map: str
+    map_box: tuple[float, float, float, float]
+
+
+class ToolModelResult(BaseModel):
+    """What was made of an uploaded 3D model."""
+    tool_id: str
+    height_mm: float
+    up: str  # the model's axis that points up, such as "z" or "-y"
+    # share of the model's silhouette and the outline that overlap; None for a new tool
+    match: float | None = None
+    scale: float = 1.0  # applied to the model's own size
+    warnings: list[str] = []
+
+
+class SidePhotoResponse(BaseModel):
+    """A profile read from a side photo, for checking. Nothing is saved."""
+    profile: SideProfile
+    height_mm: float
+    # the photo the profile's coordinates refer to, turned upright
+    image_width: int
+    image_height: int
+    # [a, b, c, d, e, f] from (mm along the tool, mm above the table) to photo pixels
+    photo_transform: list[float]
+    length_mm: float
+    warnings: list[str] = []
+    photo: str | None = None  # data url of that photo
 
 
 class ToolSummary(BaseModel):
@@ -582,6 +677,7 @@ class ToolSummary(BaseModel):
     project_ids: list[str] = []
     review_status: str | None = None
     needs_cleanup: bool = False
+    shape_source: Literal["model", "side"] | None = None
 
 
 class ToolUpdateRequest(BaseModel):
@@ -889,7 +985,8 @@ class PlacedTool(BaseModel):
     interior_rings: list[list[Point]] = []  # mm, bin-space
     rotation: float = 0.0  # degrees, applied on top of library points
     depth_override: float | None = None  # mm; None = use bin_config.cutout_depth
-    depth_split: DepthSplit | None = None
+    depth_split: DepthSplit | None = None  # takes the place of a shaped floor
+    shaped_floor: bool = True  # follow the library tool's shape, when it has one
 
 
 class BinConfig(BinDefaults):

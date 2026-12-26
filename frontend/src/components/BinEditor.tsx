@@ -3,6 +3,7 @@
 import { useState, useRef, useCallback, useEffect } from 'react'
 import type { CutoutShape, DepthSplit, FingerHole, PlacedTool, TextLabel } from '@/types'
 import { depthDivider, positionAt } from '@/lib/depthSplit'
+import { hasShapedFloor } from '@/lib/stacking'
 import { snapToGrid as snapToGridUtil } from '@/lib/svg'
 import { GRID_UNIT, DISPLAY_SCALE, SNAP_GRID } from '@/lib/constants'
 import { BinEditorToolbar } from '@/components/BinEditorToolbar'
@@ -35,6 +36,8 @@ interface Props {
   halfGridBase?: boolean
   onEditTool?: (toolId: string) => void
   smoothedToolIds?: Set<string>
+  // tools with a 3D model or side profile for their pocket floor
+  shapedToolIds?: Set<string>
   onToggleSmoothed?: (toolId: string, smoothed: boolean) => void
   smoothLevels?: Map<string, number>
   onSmoothLevelChange?: (toolId: string, level: number) => void
@@ -86,6 +89,7 @@ export function BinEditor({
   halfGridBase,
   onEditTool,
   smoothedToolIds,
+  shapedToolIds,
   onToggleSmoothed,
   smoothLevels,
   onSmoothLevelChange,
@@ -574,6 +578,10 @@ export function BinEditor({
     onPlacedToolsChange(placedTools.map(t => t.id === toolId ? { ...t, depth_split: split } : t))
   }
 
+  const setShapedFloor = (toolId: string, shaped_floor: boolean) => {
+    onPlacedToolsChange(placedTools.map(t => t.id === toolId ? { ...t, shaped_floor } : t))
+  }
+
   const setHoleDepthOverride = (toolId: string, holeId: string, depth: number | null) => {
     onPlacedToolsChange(placedTools.map(t => {
       if (t.id !== toolId) return t
@@ -685,8 +693,9 @@ export function BinEditor({
         <BinToolInspector
           key={selectedTool.id} tool={selectedTool} binDepth={defaultCutoutDepth} maxDepth={maxCutoutDepth}
           smoothed={smoothedToolIds?.has(selectedTool.tool_id) ?? false} smoothLevel={smoothLevels?.get(selectedTool.tool_id) ?? 0.5}
+          onShapedFloorChange={shapedToolIds?.has(selectedTool.tool_id) ? shaped => setShapedFloor(selectedTool.id, shaped) : undefined}
           onToggleSmoothed={onToggleSmoothed} onSmoothLevelChange={onSmoothLevelChange}
-          thickness={toolThickness?.get(selectedTool.tool_id) ?? null} onThicknessChange={onThicknessChange} insertHeight={insertAllowance}
+          thickness={toolThickness?.get(selectedTool.tool_id) ?? null} onThicknessChange={onThicknessChange} insertHeight={hasShapedFloor(selectedTool, shapedToolIds?.has(selectedTool.tool_id) ?? false) ? 0 : insertAllowance}
           onDepthChange={d => setCutoutDepthOverride(selectedTool.id, d)} onDepthSplitChange={split => setDepthSplit(selectedTool.id, split)} onEdit={onEditTool} onRemove={handleDeleteTool}
         />
       )}

@@ -1,12 +1,13 @@
 'use client'
 
-import { Suspense, useState, useEffect, useMemo } from 'react'
+import { Suspense, useState, useEffect, useMemo, useRef } from 'react'
 import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { ArrowUpDown, ChevronDown, Plus } from 'lucide-react'
+import { ArrowUpDown, Box, ChevronDown, Plus } from 'lucide-react'
 import { ImageUploader } from '@/components/ImageUploader'
 import { ConfirmModal } from '@/components/ConfirmModal'
+import { ModelToolDialog } from '@/components/ModelToolDialog'
 import { NameModal } from '@/components/NameModal'
 import { SelectionBar } from '@/components/SelectionBar'
 import { SearchField } from '@/components/SearchField'
@@ -15,6 +16,7 @@ import { BinCard, CardSkeletons, ProjectCard, StationCard, ToolCard } from '@/co
 import { uploadImage, listTools, listBins, listProjects, listPhotoStations, deleteTool, deleteBin, deleteProject, deletePhotoStation, updatePhotoStation, createBin, createProject, getAvailableKeys } from '@/lib/api'
 import type { ToolSummary, BinSummary, BinProjectSummary, PhotoStation, ProjectStatus } from '@/types'
 import { Alert } from '@/components/Alert'
+import { MODEL_FILES } from '@/lib/constants'
 import { saveSettings } from '@/lib/settings'
 import { flushSettings } from '@/lib/settingsSync'
 import { useSettings } from '@/hooks/useSettings'
@@ -84,6 +86,9 @@ function HomeContent() {
   const [picked, setPicked] = useState<Set<string> | null>(null)
   const [toolQuickFilter, setToolQuickFilter] = useState<ToolQuickFilter>('all')
   const [projectsCollapsed, setProjectsCollapsed] = useState(loadProjectsCollapsed)
+
+  const [modelFile, setModelFile] = useState<File | null>(null)
+  const modelInput = useRef<HTMLInputElement>(null)
 
   const hasData = toolsList.length > 0 || binsList.length > 0 || projectsList.length > 0 || stationsList.length > 0
 
@@ -319,6 +324,23 @@ function HomeContent() {
         uploading={uploading}
         compact={hasData}
       />
+      <div className="!mt-2">
+        <input
+          ref={modelInput}
+          type="file"
+          accept={MODEL_FILES}
+          aria-label="3D model of a tool"
+          className="hidden"
+          onChange={e => {
+            setModelFile(e.target.files?.[0] ?? null)
+            e.target.value = ''
+          }}
+        />
+        <button onClick={() => modelInput.current?.click()} className="touch-target flex cursor-pointer items-center gap-1.5 rounded text-sm font-medium text-accent hover:underline">
+          <Box className="h-4 w-4" />
+          Make a tool from a 3D model instead
+        </button>
+      </div>
 
       {error && <Alert variant="error">{error}</Alert>}
 
@@ -520,6 +542,14 @@ function HomeContent() {
         onCancel={() => clearDelete()}
       />
 
+      {modelFile && (
+        <ModelToolDialog
+          file={modelFile}
+          onLibraryChange={() => { listTools().then(setToolsList, () => {}) }}
+          onOpen={id => router.push(`/tools/${id}`)}
+          onClose={() => setModelFile(null)}
+        />
+      )}
       <NameModal
         open={nameModal !== null}
         onConfirm={(name) => handleCreateBin(name, nameModal?.toolIds)}

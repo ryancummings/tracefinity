@@ -63,7 +63,7 @@ test.describe.serial('happy path', () => {
     await expect(page.getByRole('button', { name: 'Upload photo' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Take photo' })).toHaveCount(0)
 
-    const fileInput = page.locator('input[type="file"]')
+    const fileInput = page.locator('input[type="file"][accept="image/*"]')
     await fileInput.setInputFiles(FIXTURE_IMAGE)
 
     await page.waitForURL(/\/trace\//, { timeout: 60_000 })

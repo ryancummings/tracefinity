@@ -7,6 +7,7 @@ the web interface gets. there are no tools that delete a photo, tool or bin.
 from __future__ import annotations
 
 import asyncio
+import base64
 import io
 import math
 import re
@@ -46,6 +47,8 @@ from app.models.schemas import (
     Session,
     TextLabel,
     Tool,
+    ToolDetailResponse,
+    ToolShapeView,
 )
 from app.services.height_correction import outline_size_mm
 from app.services.stl_generator_manifold import _max_pocket_depth, bin_interior_inset
@@ -68,6 +71,12 @@ Usual order:
 3. trace_photo, then view_photo again and compare the outlines with the tools. Fix with trace_region,
    merge_outlines, split_outline and update_outline.
 4. save_tools puts chosen outlines in the tool library. If the person has a measured length, give it to update_tool.
+   Optional, for a pocket floor that follows the tool's underside, so a thick handle sits deeper than a thin blade:
+   shape_tool with a 3D model you wrote or were given, or set_side_profile with measured heights. Then view_tool.
+   A binary or large model goes in over HTTP: `curl -F model=@tool.stl http://HOST:PORT/api/tools/TOOL_ID/model`,
+   or `/api/tools/from-model` to make a new tool from the model alone. A photo of the tool's side, taken level with
+   the table: `curl -F image=@side.jpg http://HOST:PORT/api/tools/TOOL_ID/side-photo` returns a profile to check
+   and pass to set_side_profile.
 5. create_bin, view_bin, then update_bin or place_tool until `problems` is empty.
 6. generate_bin returns download paths. Prefix them with this server's scheme, host and port.
 
@@ -76,6 +85,8 @@ the photo; set height_mm on the outline (how far its outer edge stands above the
 Nothing here deletes a photo, tool or bin; the person does that in the app. A page of the app that is already open on
 the same photo, tool or bin does not see your changes and can overwrite them, so ask the person to reload it.
 """
+
+MAX_MODEL_TEXT = 2_000_000
 
 READ = ToolAnnotations(read_only_hint=True, open_world_hint=False)
 ADD = ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False)
@@ -168,11 +179,17 @@ class Api:
     async def session(self, photo_id: str) -> Session:
         return Session.model_validate(await self.get(f"/api/sessions/{photo_id}"))
 
-    async def tool(self, tool_id: str) -> Tool:
-        return Tool.model_validate(await self.get(f"/api/tools/{tool_id}"))
+    async def tool(self, tool_id: str) -> ToolDetailResponse:
+        return ToolDetailResponse.model_validate(await self.get(f"/api/tools/{tool_id}"))
 
     async def bin(self, bin_id: str) -> BinModel:
         return BinModel.model_validate(await self.get(f"/api/bins/{bin_id}"))
+
+    async def shaped_tools(self) -> set[str]:
+        return {t["id"] for t in (await self.get("/api/tools"))["tools"] if t["shape_source"]}
+
+    async def bin_summary(self, bin_id: str) -> dict[str, Any]:
+        return _bin_summary(await self.bin(bin_id), await self.shaped_tools())
 
     async def save_outlines(self, photo_id: str, polygons: list[Polygon]) -> None:
         await self.send("PUT", f"/api/sessions/{photo_id}/polygons", {"polygons": [p.model_dump() for p in polygons]})
@@ -259,6 +276,8 @@ def _tool_summary(tool: Tool) -> dict[str, Any]:
         "drawer": tool.drawer,
         "tags": tool.tags,
         "photo_id": tool.source_session_id,
+        "height_mm": tool.height_mm,
+        "shape": tool.shape.source if tool.shape else None,
     }
 
 
@@ -284,8 +303,9 @@ def _wall_left(hole: FingerHole, bc: BinConfig) -> float:
     return (shell.exterior.distance(cutout) if shell.contains(cutout) else 0.0) - bc.cutout_chamfer
 
 
-def _bin_problems(bin_data: BinModel) -> list[str]:
-    """what would make the printed bin wrong, by the rules the generator cuts with"""
+def _bin_problems(bin_data: BinModel, shaped: set[str]) -> list[str]:
+    """what would make the printed bin wrong, by the rules the generator cuts with.
+    `shaped` names the library tools that have a shape."""
     bc = bin_data.bin_config
     problems = []
     edge = 0.25 + bin_interior_inset(bc.wall_thickness, bc.stacking_lip) + bc.cutout_clearance - 1e-6
@@ -307,14 +327,15 @@ def _bin_problems(bin_data: BinModel) -> list[str]:
         depth = pt.depth_override if pt.depth_override is not None else bc.cutout_depth
         if pt.depth_split:
             depth = max(depth, pt.depth_split.depth)
-        # the insert lies on the pocket floor, so the generator cuts that much deeper
-        insert = bc.insert_height if bc.insert_enabled else 0
+        # the insert lies on the pocket floor, so the generator cuts that much deeper. a shaped floor has none
+        no_insert = pt.tool_id in shaped and pt.shaped_floor and not pt.depth_split
+        insert = bc.insert_height if bc.insert_enabled and not no_insert else 0
         if depth + insert > limit:
             problems.append(f"{pt.name} asks for a {depth:g} mm pocket, but this bin allows {limit - insert:g} mm")
     return problems
 
 
-def _bin_summary(bin_data: BinModel) -> dict[str, Any]:
+def _bin_summary(bin_data: BinModel, shaped: set[str]) -> dict[str, Any]:
     config = bin_data.bin_config
     placed = []
     for pt in bin_data.placed_tools:
@@ -327,6 +348,7 @@ def _bin_summary(bin_data: BinModel) -> dict[str, Any]:
             "box_size_mm": [round(x1 - x0, 1), round(y1 - y0, 1)],
             "rotation": pt.rotation,
             "depth_mm": pt.depth_override if pt.depth_override is not None else config.cutout_depth,
+            "shaped_floor": pt.shaped_floor,
         })
     return {
         "bin_id": bin_data.id,
@@ -337,7 +359,7 @@ def _bin_summary(bin_data: BinModel) -> dict[str, Any]:
         "settings": config.model_dump(include=set(BinSettings.model_fields)),
         "placed_tools": placed,
         "labels": [tl.model_dump(exclude={"id"}) for tl in bin_data.text_labels],
-        "problems": _bin_problems(bin_data),
+        "problems": _bin_problems(bin_data, shaped),
     }
 
 
@@ -469,6 +491,43 @@ def _draw_bin(bin_data: BinModel) -> PILImage.Image:
     for label in bin_data.text_labels:
         font = ImageFont.load_default(size=max(10, label.font_size * s))
         draw.text(at(label.x, label.y), label.text, fill="black", font=font, anchor="mm")
+    return img
+
+
+def _draw_tool(tool: Tool, view: ToolShapeView | None) -> PILImage.Image:
+    """the outline over the tool's underside, and below it the tool from the side"""
+    x0, y0, x1, y1 = outline_box(tool.points)
+    x0, y0, x1, y1 = x0 - 4, y0 - 4, x1 + 4, y1 + 4
+    s = min(1000 / (x1 - x0), 1000 / (y1 - y0))
+    pad = 20
+    side_s = min(s, 1000 / view.length_mm) if view else 0
+    side = round(view.height_mm * side_s) + 70 if view else 0
+    top = round((y1 - y0) * s) + 2 * pad
+    width = max(round((x1 - x0) * s), round(view.length_mm * side_s) if view else 0) + 2 * pad
+    img = PILImage.new("RGB", (width, top + side), "white")
+    draw = ImageDraw.Draw(img)
+
+    def at(p: Point) -> tuple[float, float]:
+        return (p.x - x0) * s + pad, (p.y - y0) * s + pad
+
+    if view:
+        x, y, w, h = view.map_box
+        under = PILImage.open(io.BytesIO(base64.b64decode(view.map.partition(",")[2]))).convert("RGBA")
+        under = under.resize((max(1, round(w * s)), max(1, round(h * s))))
+        img.paste(under, tuple(round(v) for v in at(Point(x=x, y=y))), under)
+    for ring in [tool.points, *tool.interior_rings]:
+        if len(ring) > 1:
+            _loop(draw, [at(p) for p in ring], OUTLINE_COLOURS[0])
+    if view:
+        table = top + side - 40
+        edge = [(pad + p.at * view.length_mm * side_s, p) for p in view.section]
+        draw.polygon(
+            [(x, table - p.top * side_s) for x, p in edge]
+            + [(x, table - p.bottom * side_s) for x, p in reversed(edge)], fill="#9db7c9", outline="#1e4078",
+        )
+        draw.line([(pad, table), (width - pad, table)], fill="black", width=2)
+        font = ImageFont.load_default(size=18)
+        draw.text((pad, table + 8), f"side view, {view.height_mm:g} mm tall, on the table", fill="black", font=font)
     return img
 
 
@@ -747,6 +806,85 @@ def build_server(app: FastAPI) -> MCPServer:
         await api.send("PUT", f"/api/tools/{tool_id}", body)
         return _tool_summary(await api.tool(tool_id))
 
+    @server.tool(annotations=READ, structured_output=False)
+    async def view_tool(ctx: Context, tool_id: Id) -> list[Any]:
+        """See a library tool's outline and, if it has a shape, its underside (dark where it touches the table,
+        pale where it is high) and side view. The coloured area should fill the outline."""
+        api = Api(app, ctx)
+        tool = await api.tool(tool_id)
+        if len(tool.points) < 3:
+            raise ToolError("this tool has no outline")
+        view = ToolShapeView.model_validate(await api.get(f"/api/tools/{tool_id}/shape")) if tool.shape else None
+        note = (
+            f"Section along the long side, {view.angle:g} degrees from the tool's x axis, as [at, bottom, top]: "
+            + str([[round(p.at, 3), p.bottom, p.top] for p in view.section[:: max(1, len(view.section) // 30)]])
+        ) if view else "This tool has no shape, so its pockets have flat floors."
+        return [note, _jpeg(await asyncio.to_thread(_draw_tool, tool, view))]
+
+    @server.tool(annotations=CHANGE)
+    async def shape_tool(
+        ctx: Context,
+        model: Annotated[str, Field(min_length=1, max_length=MAX_MODEL_TEXT, description="the model as OBJ or ASCII STL text")],
+        tool_id: Annotated[Id | None, Field(description="the tool to shape; leave out to make a new one from the model")] = None,
+        format: Literal["obj", "stl"] = "obj",
+        name: Annotated[str | None, Field(description="for a new tool")] = None,
+        up: Annotated[
+            Literal["x", "-x", "y", "-y", "z", "-z"] | None,
+            Field(description="the model's axis that points up when the tool lies in its bin; left out, it is worked out"),
+        ] = None,
+        unit: Annotated[
+            Literal["mm", "cm", "in", "m"] | None, Field(description="for a new tool; a given outline sets the size itself")
+        ] = None,
+        height_mm: Annotated[
+            float | None, Field(gt=0, le=MAX_TOOL_HEIGHT_MM, description="measured height; stretches the model to it")
+        ] = None,
+    ) -> dict[str, Any]:
+        """Make a tool's pockets follow the underside of a 3D model, open above so the tool lifts straight out.
+        The model is turned, scaled and laid on the tool's outline, which stays as traced. Model the whole solid
+        tool, lying as in its photo. Replaces the tool's current shape. Check warnings, then view_tool."""
+        api = Api(app, ctx)
+        if tool_id is not None and (name is not None or unit is not None):
+            raise ToolError("name and unit are for a new tool; leave out tool_id to make one")
+        form = {"up": up, "height_mm": height_mm, "name": name or (None if tool_id else "tool"), "unit": unit}
+        response = await api.request(
+            "POST", f"/api/tools/{tool_id}/model" if tool_id else "/api/tools/from-model",
+            files={"model": (f"model.{format}", model.encode())},
+            data={k: str(v) for k, v in form.items() if v is not None},
+        )
+        result = response.json()
+        return {**_tool_summary(await api.tool(result["tool_id"])),
+                **{k: result[k] for k in ("up", "match", "scale", "warnings")}}
+
+    @server.tool(annotations=CHANGE)
+    async def set_side_profile(
+        ctx: Context,
+        tool_id: Id,
+        points: Annotated[
+            list[tuple[float, float, float]],
+            Field(min_length=2, max_length=200, description="[at, bottom, top] in order: at runs from 0 to 1 along "
+                  "the tool, bottom and top are mm above the table. bottom is 0 where the tool rests"),
+        ],
+        angle: Annotated[
+            float | None,
+            Field(description="direction `at` runs in, in degrees from the tool's x axis, y down; "
+                  "left out, along the outline's long side from its left end, or its top end if upright"),
+        ] = None,
+    ) -> dict[str, Any]:
+        """Make a tool's pockets follow heights along its length, taken to hold right across it. Repeat an `at`
+        for a step. Replaces the tool's current shape. Check with view_tool."""
+        api = Api(app, ctx)
+        await api.send("PUT", f"/api/tools/{tool_id}/side-profile", {
+            "points": [{"at": a, "bottom": b, "top": t} for a, b, t in points], "angle": angle,
+        })
+        return _tool_summary(await api.tool(tool_id))
+
+    @server.tool(annotations=CHANGE)
+    async def clear_tool_shape(ctx: Context, tool_id: Id) -> dict[str, Any]:
+        """Forget a tool's shape, so its pockets have flat floors again. Its height stays."""
+        api = Api(app, ctx)
+        await api.send("DELETE", f"/api/tools/{tool_id}/shape")
+        return _tool_summary(await api.tool(tool_id))
+
     @server.tool(annotations=READ)
     async def list_bins(ctx: Context, limit: Annotated[int, Field(ge=1, le=500)] = 50) -> dict[str, Any]:
         """List bins, newest first."""
@@ -764,14 +902,15 @@ def build_server(app: FastAPI) -> MCPServer:
     @server.tool(annotations=READ)
     async def get_bin(ctx: Context, bin_id: Id) -> dict[str, Any]:
         """Get a bin's settings and tool positions, and any problems that would spoil the print."""
-        return _bin_summary(await Api(app, ctx).bin(bin_id))
+        return await Api(app, ctx).bin_summary(bin_id)
 
     @server.tool(annotations=READ, structured_output=False)
     async def view_bin(ctx: Context, bin_id: Id) -> list[Any]:
         """See the bin from above: tool outlines and finger cutouts, numbered in placed_tools order, inside
         the usable area. Clearance is not drawn."""
-        bin_data = await Api(app, ctx).bin(bin_id)
-        problems = "; ".join(_bin_problems(bin_data)) or "none"
+        api = Api(app, ctx)
+        bin_data = await api.bin(bin_id)
+        problems = "; ".join(_bin_problems(bin_data, await api.shaped_tools())) or "none"
         return [f"Problems: {problems}", _jpeg(await asyncio.to_thread(_draw_bin, bin_data))]
 
     @server.tool(annotations=ADD)
@@ -786,6 +925,7 @@ def build_server(app: FastAPI) -> MCPServer:
         project's and the user's saved defaults."""
         api = Api(app, ctx)
         changes = config.model_dump(exclude_none=True) if config else {}
+        # checked before anything is created, so a bad setting leaves no half-made bin
         _checked_config(BinDefaults(), changes)
         # only what was asked for, so the rest comes from the saved defaults
         body = {"name": name, "project_id": project_id, "tool_ids": tool_ids, "bin_config": changes}
@@ -798,7 +938,7 @@ def build_server(app: FastAPI) -> MCPServer:
                 # the size is only known once the tools are placed; an agent could not remove this bin itself
                 await api.send("DELETE", f"/api/bins/{bin_data.id}")
                 raise
-        return _bin_summary(await api.bin(bin_data.id))
+        return await api.bin_summary(bin_data.id)
 
     @server.tool(annotations=CHANGE)
     async def update_bin(
@@ -825,7 +965,7 @@ def build_server(app: FastAPI) -> MCPServer:
             ]
         _apply_config(bin_data, changes)
         await api.save_bin(bin_data)
-        return _bin_summary(await api.bin(bin_id))
+        return await api.bin_summary(bin_id)
 
     @server.tool(annotations=CHANGE)
     async def place_tool(
@@ -838,6 +978,9 @@ def build_server(app: FastAPI) -> MCPServer:
         rotation: Annotated[float | None, Field(description="degrees clockwise from the library outline")] = None,
         depth_mm: Annotated[
             float | None, Field(ge=0, le=200, description="pocket depth for this tool alone; 0 goes back to the bin's")
+        ] = None,
+        shaped_floor: Annotated[
+            bool | None, Field(description="follow the tool's shape, if it has one; false cuts a flat floor")
         ] = None,
     ) -> dict[str, Any]:
         """Move, turn or set the depth of one tool in a bin. An auto-sized bin then refits and recentres its
@@ -858,9 +1001,11 @@ def build_server(app: FastAPI) -> MCPServer:
             _shift(pt, target[0] - (x0 + x1) / 2, target[1] - (y0 + y1) / 2)
         if depth_mm is not None:
             pt.depth_override = depth_mm or None
+        if shaped_floor is not None:
+            pt.shaped_floor = shaped_floor
         _fit_grid(bin_data)
         await api.save_bin(bin_data)
-        return _bin_summary(await api.bin(bin_id))
+        return await api.bin_summary(bin_id)
 
     @server.tool(annotations=ADD)
     async def generate_bin(ctx: Context, bin_id: Id) -> dict[str, Any]:
@@ -870,7 +1015,7 @@ def build_server(app: FastAPI) -> MCPServer:
         # the generator uses the stored bin; reading it first brings in changes to its library tools
         bin_data = await api.bin(bin_id)
         result = await api.send("POST", f"/api/bins/{bin_id}/generate")
-        problems = _bin_problems(bin_data)
+        problems = _bin_problems(bin_data, await api.shaped_tools())
         if result["warning"]:
             problems.append(result["warning"])
         return {
