@@ -177,28 +177,35 @@ export function symmetrize(
     full = buildSymmetric(keptArc, axis)
   }
 
-  const holes = symmetrizeHoles(fingerHoles, points, axis, keep, newId)
+  const holes = symmetrizeHoles(fingerHoles, points, full, axis, keep, newId)
   return { points: full, fingerHoles: holes }
 }
 
 function symmetrizeHoles(
   holes: FingerHole[],
-  points: Point[],
+  before: Point[],
+  after: Point[],
   axis: SymmetryAxis,
   keep: KeepSide,
   newId: (seed: string) => string,
 ): FingerHole[] {
   const result: FingerHole[] = []
-  for (const fh of holes) {
-    const s = sideValue({ x: fh.x, y: fh.y }, axis)
+  const isKept = (s: number) => (keep === 'low' ? s < 0 : s > 0)
+  for (const hole of holes) {
+    let fh = hole
+    let s = sideValue({ x: fh.x, y: fh.y }, axis)
+    // a pinch anchored on the discarded side is held by its far side, if that is kept
+    const far = hole.shape === 'pinch' && !isKept(s) && Math.abs(s) >= HOLE_AXIS_TOL ? farEdge(hole, before) : null
+    if (far && isKept(sideValue(far, axis))) {
+      fh = { ...hole, ...far }
+      s = sideValue(far, axis)
+    }
     if (Math.abs(s) < HOLE_AXIS_TOL) {
       result.push({ ...fh, ...constrainToAxis({ x: fh.x, y: fh.y }, axis) })
-    } else if (isOwnTwin(fh, points, axis)) {
-      // kept once, whichever side its anchor is on
-      result.push((keep === 'low' ? s < 0 : s > 0) ? fh : reflectHole(fh, axis, fh.id))
-    } else if (keep === 'low' ? s < 0 : s > 0) {
+    } else if (isKept(s)) {
       result.push(fh)
-      result.push(reflectHole(fh, axis, newId(fh.id)))
+      // judged on the new outline, which can be much wider or narrower than the old
+      if (!isOwnTwin(fh, after, axis)) result.push(reflectHole(fh, axis, newId(fh.id)))
     }
     // holes on the discarded side are dropped (regenerated as mirrors of the kept side)
   }
@@ -261,12 +268,18 @@ export function findHolePartner(
   return holes.find(h => h.id !== fh.id && Math.hypot(h.x - t.x, h.y - t.y) < HOLE_AXIS_TOL)
 }
 
+// where the second pad of a pinch grip sits
+function farEdge(hole: FingerHole, points: Point[]): Point | null {
+  const grip = resolveGrip(hole, points)
+  return grip && { x: grip.edge.x - grip.normal.x * grip.span, y: grip.edge.y - grip.normal.y * grip.span }
+}
+
 /** True when a pinch grip already reaches both sides, so its mirror image is the same grip. */
 export function isOwnTwin(hole: FingerHole, points: Point[], axis: SymmetryAxis): boolean {
   const grip = hole.shape === 'pinch' ? resolveGrip(hole, points) : null
-  if (!grip) return false
-  const twin = reflectPoint(hole, axis)
-  const far = { x: grip.edge.x - grip.normal.x * grip.span, y: grip.edge.y - grip.normal.y * grip.span }
+  const far = farEdge(hole, points)
+  if (!grip || !far) return false
+  const twin = reflectPoint(grip.edge, axis)
   return Math.hypot(twin.x - far.x, twin.y - far.y) < grip.width / 2
 }
 

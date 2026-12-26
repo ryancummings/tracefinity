@@ -41,7 +41,25 @@ describe('symmetrize with a pinch grip', () => {
   it.each(['low', 'high'] as const)('keeps one that spans the axis, once, on the %s side', keep => {
     const y = keep === 'low' ? -5 : 5
     for (const from of [-5, 5]) {
-      expect(run(pinch(from, 8), hAxis, keep)).toEqual([expect.objectContaining({ id: 'g', x: 8, y })])
+      expect(run(pinch(from, 5), hAxis, keep)).toEqual([expect.objectContaining({ id: 'g', x: 5, y })])
+    }
+  })
+
+  // the new outline is 34 or 6 mm across where the old one was 20
+  it.each([17, 3])('keeps one when the axis moves to y=%s and changes the width', pos => {
+    const bar = [{ x: 0, y: 0 }, { x: 80, y: 0 }, { x: 80, y: 20 }, { x: 0, y: 20 }]
+    for (const [keep, kept] of [['low', 0], ['high', 20]] as const) {
+      for (const y of [0, 20]) {
+        const { fingerHoles } = symmetrize(bar, [pinch(y, 40)], { orientation: 'horizontal', pos }, keep, () => 'm')!
+        expect(fingerHoles).toEqual([expect.objectContaining({ id: 'g', x: 40, y: kept })])
+      }
+    }
+  })
+
+  it('keeps one on an outline with an uneven edge', () => {
+    const uneven = [{ x: 0, y: -8 }, { x: 80, y: -8 }, { x: 80, y: 30 }, { x: 0, y: 30 }]
+    for (const y of [-8, 30]) {
+      expect(symmetrize(uneven, [pinch(y, 40)], hAxis, 'low', () => 'm')!.fingerHoles).toEqual([expect.objectContaining({ x: 40, y: -8 })])
     }
   })
 
