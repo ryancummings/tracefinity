@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import type { BinData, PlacedTool, ToolSummary } from '@/types'
 import { FACTORY_BIN_CONFIG } from '@/lib/binDefaults'
 import BinPage from './page'
-import { getBin, listTools, updateBin } from '@/lib/api'
+import { generateBinStl, getBin, listTools, updateBin, updateTool } from '@/lib/api'
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
@@ -29,8 +29,17 @@ vi.mock('@/lib/api', () => ({
 }))
 
 vi.mock('@/components/BinEditor', () => ({
-  BinEditor: ({ placedTools, oversizedToolIds }: { placedTools: PlacedTool[]; oversizedToolIds: Set<string> }) => (
+  BinEditor: ({ placedTools, oversizedToolIds, smoothedToolIds, smoothLevels, onSmoothingChange }: {
+    placedTools: PlacedTool[]
+    oversizedToolIds: Set<string>
+    smoothedToolIds: Set<string>
+    smoothLevels: Map<string, number>
+    onSmoothingChange: (toolId: string, choice: { smoothed: boolean; level: number }) => void
+  }) => (
     <>
+      <output data-testid="smoothing">{smoothedToolIds.has('tool-1') ? smoothLevels.get('tool-1') : 'off'}</output>
+      <button onClick={() => onSmoothingChange('tool-1', { smoothed: true, level: 0.2 })}>Light</button>
+      <button onClick={() => onSmoothingChange('tool-1', { smoothed: true, level: 0.8 })}>Strong</button>
       <output data-testid="placed-rings">{JSON.stringify(placedTools[0]?.interior_rings)}</output>
       <output data-testid="oversized-tools">{[...oversizedToolIds].join(',')}</output>
     </>
@@ -85,6 +94,8 @@ const libraryTool = {
 } as ToolSummary
 
 beforeEach(() => {
+  vi.mocked(generateBinStl).mockClear()
+  vi.mocked(updateTool).mockReset()
   vi.mocked(getBin).mockResolvedValue({
     id: 'bin-1', name: 'Scissors tray', project_id: null,
     bin_config: { ...FACTORY_BIN_CONFIG, grid_x: 4, grid_y: 3 },
@@ -120,5 +131,49 @@ describe('bin reload', () => {
     expect(screen.getByText(/1 tool may be clipped/)).toBeTruthy()
     expect(screen.getByText(/No free space for Scissors/)).toBeTruthy()
     await waitFor(() => expect(screen.getByText('Export')).toBeTruthy())
+  })
+
+  it('saves smoothing choices one at a time and ends on the newest', async () => {
+    const finish: (() => void)[] = []
+    vi.mocked(updateTool).mockImplementation(() => new Promise(resolve => {
+      finish.push(() => resolve(undefined as never))
+    }))
+    render(<BinPage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Light' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Strong' }))
+    expect(updateTool).toHaveBeenCalledTimes(1)
+    expect(screen.getByTestId('smoothing').textContent).toBe('off')
+
+    finish[0]()
+    await waitFor(() => expect(updateTool).toHaveBeenCalledTimes(2))
+    expect(updateTool).toHaveBeenLastCalledWith('tool-1', { smoothed: true, smooth_level: 0.8 })
+    finish[1]()
+    await waitFor(() => expect(screen.getByTestId('smoothing').textContent).toBe('0.8'))
+  })
+
+  it('generates the bin only after the smoothing is saved', async () => {
+    let finish = () => {}
+    vi.mocked(updateTool).mockImplementation(() => new Promise(resolve => {
+      finish = () => resolve(undefined as never)
+    }))
+    render(<BinPage />)
+    const light = await screen.findByRole('button', { name: 'Light' })
+    await waitFor(() => expect(generateBinStl).toHaveBeenCalled(), { timeout: 5000 })
+    // loading can generate again once auto-size has settled the grid
+    await new Promise(resolve => setTimeout(resolve, 1500))
+    const before = vi.mocked(generateBinStl).mock.calls.length
+    fireEvent.click(light)
+    await new Promise(resolve => setTimeout(resolve, 1500))
+    expect(generateBinStl).toHaveBeenCalledTimes(before)
+    finish()
+    await waitFor(() => expect(vi.mocked(generateBinStl).mock.calls.length).toBeGreaterThan(before), { timeout: 5000 })
+  }, 15000)
+
+  it('says so when a smoothing choice is not saved', async () => {
+    vi.mocked(updateTool).mockRejectedValue(new Error('disk full'))
+    render(<BinPage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Light' }))
+    expect(await screen.findByText(/disk full/)).toBeTruthy()
+    expect(screen.getByTestId('smoothing').textContent).toBe('off')
   })
 })

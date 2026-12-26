@@ -11,7 +11,7 @@
   <text x="198" y="97" font-size="18" fill="#e8eaed">the bin or the print</text>
   <text x="198" y="124" font-size="18" fill="#8b95a5">pocket right, fit wrong: <tspan fill="#e8eaed">change Clearance</tspan></text>
   <text x="198" y="149" font-size="18" fill="#8b95a5">bin's walls off too: <tspan fill="#e8eaed">slicer scale or printer</tspan></text>
-  <text x="198" y="174" font-size="18" fill="#8b95a5">tight only at sharp corners: <tspan fill="#e8eaed">Output: Accurate</tspan></text>
+  <text x="198" y="174" font-size="18" fill="#8b95a5">tight only at sharp corners: <tspan fill="#e8eaed">Smoothing: Off</tspan></text>
 
   <!-- no: the photo -->
   <rect x="184" y="203" width="440" height="142" rx="6" fill="#1c2230"/>

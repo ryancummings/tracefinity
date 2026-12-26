@@ -366,18 +366,34 @@ export default function BinPage() {
     }
   }
 
-  const handleSmoothingChange = useCallback(async (toolId: string, { smoothed, level }: Smoothing) => {
-    try {
-      // saved first: the bin is generated from the tool on the server
-      await updateTool(toolId, { smoothed, smooth_level: level })
-      setSmoothedToolIds(prev => {
-        const next = new Set(prev)
-        if (smoothed) next.add(toolId)
-        else next.delete(toolId)
-        return next
-      })
-      setSmoothLevels(prev => new Map(prev).set(toolId, level))
-    } catch { /* ignore */ }
+  // newest choice per tool; an entry means a save for that tool is running
+  const smoothingSaves = useRef(new Map<string, Smoothing>())
+
+  const handleSmoothingChange = useCallback(async (toolId: string, choice: Smoothing) => {
+    const saves = smoothingSaves.current
+    const running = saves.has(toolId)
+    saves.set(toolId, choice)
+    // one save at a time, so an older choice can't land after a newer one
+    if (running) return
+
+    let saving: Smoothing | undefined
+    while (saving !== saves.get(toolId)) {
+      const { smoothed, level } = saving = saves.get(toolId)!
+      try {
+        // saved first: the bin is generated from the tool on the server
+        await updateTool(toolId, { smoothed, smooth_level: level })
+        setSmoothedToolIds(prev => {
+          const next = new Set(prev)
+          if (smoothed) next.add(toolId)
+          else next.delete(toolId)
+          return next
+        })
+        setSmoothLevels(prev => new Map(prev).set(toolId, level))
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'failed to save the smoothing')
+      }
+    }
+    saves.delete(toolId)
   }, [])
 
   const handleThicknessChange = useCallback(async (toolId: string, mm: number | null) => {
