@@ -109,7 +109,7 @@ mesh booleans were measured at 10-100x faster for this workload. See
   snapshots the outline on mousedown, before the blur that mousedown causes, so a
   scale committed on blur would be overwritten by the drag while the photo matrix
   and Detail base stayed scaled.
-- ToolEditor and BinEditor are split into orchestrator + toolbar + canvas sub-components. `CutoutOverlay` renders finger holes in both.
+- ToolEditor and BinEditor are split into orchestrator + toolbar + canvas sub-components. `CutoutOverlay` renders finger grips and cutouts in both. It needs the raw outline, because a grip is drawn from the outline and not from its own x and y.
 
 ## AVX / ONNX requirement
 

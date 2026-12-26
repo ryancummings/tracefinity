@@ -4,6 +4,7 @@ import math
 
 from app.constants import GF_GRID, MAX_BIN_GRID_CELLS, MAX_BIN_GRID_UNITS
 from app.models.schemas import BinConfig, FingerHole, Point
+from app.services.grips import is_grip, tool_grips
 
 Box = tuple[float, float, float, float]
 
@@ -31,9 +32,18 @@ def outline_box(points: list[Point]) -> Box:
     return bounds([(p.x, p.y, p.x, p.y) for p in points])
 
 
+def space_box(points: list[Point], finger_holes: list[FingerHole]) -> Box:
+    """what an auto-sized bin makes room for: the outline and its grips. Plain
+    cutouts are left out, or bins made before grips would change size.
+    matches toolSpace in frontend/src/lib/toolPlacement.ts"""
+    pads = [xy for g in tool_grips(points, finger_holes) for pad in g.pads for xy in pad]
+    return bounds([outline_box(points), *((x, y, x, y) for x, y in pads)])
+
+
 def footprint(points: list[Point], finger_holes: list[FingerHole]) -> Box:
     """everything a tool cuts, including finger cutouts reaching past its outline"""
-    return bounds([outline_box(points), *(_hole_box(h) for h in finger_holes if not h.disabled)])
+    holes = [_hole_box(h) for h in finger_holes if not h.disabled and not is_grip(h.shape)]
+    return bounds([space_box(points, finger_holes), *holes])
 
 
 def pocket_spacing(config: BinConfig) -> float:

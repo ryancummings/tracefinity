@@ -16,6 +16,8 @@ import { useSettings } from '@/hooks/useSettings'
 import { BinCutoutInspector } from '@/components/BinCutoutInspector'
 import { BinToolInspector } from '@/components/BinToolInspector'
 import { cutoutShapeLabel, resizeRoundCutout } from '@/lib/cutouts'
+import { type Space, gripBlocked, gripBlockedText, isGrip, nearestEdge, nearestToolEdge, resolveGrip } from '@/lib/grips'
+import { toolSpace, union } from '@/lib/toolPlacement'
 
 interface Props {
   placedTools: PlacedTool[]
@@ -30,6 +32,8 @@ interface Props {
   partialBins: boolean
   partialBinsValues: boolean[]
   wallThickness: number
+  // what the walls leave for a finger; not set when the bin grows to fit
+  gripSpace?: Space
   defaultCutoutDepth: number
   maxCutoutDepth: number
   insertAllowance?: number
@@ -83,6 +87,7 @@ export function BinEditor({
   partialBins,
   partialBinsValues,
   wallThickness,
+  gripSpace,
   defaultCutoutDepth,
   maxCutoutDepth,
   insertAllowance = 0,
@@ -101,8 +106,9 @@ export function BinEditor({
   useTouchDrag(svgRef)
   const [selection, setSelection] = useState<Selection>(null)
   const [activeTool, setActiveTool] = useState<Tool>('select')
-  const { cutoutShape = 'scoop', snapEnabled = false, snapGrid = SNAP_GRID } = useSettings()
-  const setCutoutShape = (shape: CutoutShape) => saveSettings({ cutoutShape: shape })
+  const { cutoutShape: savedShape, snapEnabled = false, snapGrid = SNAP_GRID } = useSettings()
+  // a scoop saved before grips existed becomes the grip it stood in for
+  const cutoutShape: CutoutShape = !savedShape || savedShape === 'scoop' ? 'pinch' : savedShape
   const setSnapEnabled = (enabled: boolean) => saveSettings({ snapEnabled: enabled })
   const setSnapGrid = (grid: number) => saveSettings({ snapGrid: grid })
   const [cutoutToolId, setCutoutToolId] = useState<string | null>(null)
@@ -139,16 +145,7 @@ export function BinEditor({
 
   const getAllBounds = useCallback(() => {
     if (placedTools.length === 0) return { minX: 0, minY: 0, maxX: 0, maxY: 0 }
-    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
-    for (const tool of placedTools) {
-      for (const p of tool.points) {
-        minX = Math.min(minX, p.x)
-        minY = Math.min(minY, p.y)
-        maxX = Math.max(maxX, p.x)
-        maxY = Math.max(maxY, p.y)
-      }
-    }
-    return { minX, minY, maxX, maxY }
+    return placedTools.map(toolSpace).reduce(union)
   }, [placedTools])
 
   const handleRecenter = useCallback(() => {
@@ -221,11 +218,27 @@ export function BinEditor({
   const stopClick = (e: React.MouseEvent) => e.stopPropagation()
   const stopClickUnlessText = (e: React.MouseEvent) => { if (activeTool === 'select' || activeTool === 'choose-cutout-tool') e.stopPropagation() }
 
-  const startCutout = () => {
-    const ownerId = selection?.type === 'tool' || selection?.type === 'hole' ? selection.toolId : null
+  const startCutout = (shape: CutoutShape = cutoutShape) => {
+    if (placedTools.length === 0) return
+    // a grip goes on whichever tool's edge is nearest, so there is nothing to choose
+    const selectedId = selection?.type === 'tool' || selection?.type === 'hole' ? selection.toolId : null
+    const ownerId = isGrip(shape) ? null : selectedId ?? (placedTools.length === 1 ? placedTools[0].id : null)
     setCutoutToolId(ownerId)
     setCutoutHover(null)
-    setActiveTool(ownerId ? 'cutout' : 'choose-cutout-tool')
+    setActiveTool(ownerId || isGrip(shape) ? 'cutout' : 'choose-cutout-tool')
+  }
+
+  const changeCutoutShape = (shape: CutoutShape) => {
+    saveSettings({ cutoutShape: shape })
+    if (activeTool === 'cutout' || activeTool === 'choose-cutout-tool') startCutout(shape)
+  }
+
+  const gripAt = (pos: { x: number; y: number }, id: string) => {
+    const target = nearestToolEdge(placedTools, pos.x, pos.y)
+    const tool = placedTools.find(t => t.id === target?.toolId)
+    if (!target || !tool) return null
+    const hole: FingerHole = { id, ...target.edge, rotation: 0, ...getCutoutDefaults(cutoutShape), shape: cutoutShape, bin_override: true }
+    return { hole, tool }
   }
 
   const changeActiveTool = (next: Tool) => {
@@ -415,7 +428,12 @@ export function BinEditor({
         const x = snapToGrid(dragging.origX + pos.x - dragging.startX)
         const y = snapToGrid(dragging.origY + pos.y - dragging.startY)
         onChange(currentTools.map(t => t.id === dragging.toolId ? {
-          ...t, finger_holes: t.finger_holes.map(fh => fh.id === dragging.holeId ? { ...fh, x, y, bin_override: true } : fh),
+          ...t, finger_holes: t.finger_holes.map(fh => {
+            if (fh.id !== dragging.holeId) return fh
+            // a grip slides along the edge under the pointer, whatever the snap grid
+            const at = isGrip(fh.shape) ? nearestEdge(t.points, pos.x, pos.y).edge : { x, y }
+            return { ...fh, ...at, bin_override: true }
+          }),
         } : t))
       } else if (dragging.type === 'resize-hole') {
         const radius = resizeRoundCutout(dragging.centerX, dragging.centerY, pos.x, pos.y)
@@ -509,10 +527,12 @@ export function BinEditor({
     if (activeTool === 'cutout') {
       const pos = screenToMm(e.clientX, e.clientY)
       if (pos.x < 0 || pos.x > binWidthMm || pos.y < 0 || pos.y > binHeightMm) return
-      const tool = placedTools.find(t => t.id === cutoutToolId)
+      const id = `bin-fh-${newCutoutId()}`
+      const grip = isGrip(cutoutShape) ? gripAt(pos, id) : null
+      const tool = grip?.tool ?? placedTools.find(t => t.id === cutoutToolId)
       if (!tool) return
-      const hole: FingerHole = {
-        id: `bin-fh-${newCutoutId()}`,
+      const hole: FingerHole = grip?.hole ?? {
+        id,
         x: snapToGrid(pos.x), y: snapToGrid(pos.y), rotation: 0,
         ...getCutoutDefaults(cutoutShape), shape: cutoutShape, bin_override: true,
       }
@@ -559,6 +579,15 @@ export function BinEditor({
     : null
   const selectedHoleTool = selection?.type === 'hole' ? placedTools.find(t => t.id === selection.toolId) : null
   const cutoutTool = cutoutToolId ? placedTools.find(t => t.id === cutoutToolId) : null
+
+  const gripPreview = (() => {
+    if (activeTool !== 'cutout' || !isGrip(cutoutShape) || !cutoutHover) return null
+    const target = gripAt(cutoutHover, 'cutout-preview')
+    const grip = target && resolveGrip(target.hole, target.tool.points)
+    if (!grip) return null
+    const reason = gripBlocked(grip, gripSpace ?? null, placedTools.map(t => t.points))
+    return { ...target, outline: target.tool.points, blocked: reason && gripBlockedText(reason) }
+  })()
 
   const updateSelectedLabel = (updates: Partial<TextLabel>) => {
     if (selection?.type !== 'label') return
@@ -662,7 +691,7 @@ export function BinEditor({
         <BinEditorToolbar
           activeTool={activeTool}
           setActiveTool={changeActiveTool}
-          onStartCutout={startCutout}
+          onStartCutout={() => startCutout()}
           snapEnabled={snapEnabled}
           setSnapEnabled={setSnapEnabled}
           snapGrid={snapGrid}
@@ -672,19 +701,21 @@ export function BinEditor({
           onRemoveLabel={handleDeleteLabel}
           onUpdateLabel={updateSelectedLabel}
           cutoutShape={cutoutShape}
-          onCutoutShapeChange={setCutoutShape}
+          onCutoutShapeChange={changeCutoutShape}
         />
         </ScrollRow>
         </div>
       </div>
       {(activeTool === 'choose-cutout-tool' || activeTool === 'cutout') && (
         <div role="status" className="absolute top-16 inset-x-3 mx-auto w-fit z-20 panel rounded-lg px-3 py-2 text-xs text-text-primary shadow-pop">
-          {cutoutTool ? <>Placing {cutoutShapeLabel(cutoutShape)} for <strong>{cutoutTool.name}</strong>. Tap anywhere in the bin, including beside its outline. Press Select to cancel.</> : 'Tap the tool that should own the cutout.'}
+          {isGrip(cutoutShape) ? gripPreview ? <>{cutoutShape === 'pinch' ? 'Pinch' : 'Lift'} <strong>{gripPreview.tool.name}</strong> here. {gripPreview.blocked ?? 'A finger fits.'}</> : 'Tap a tool where you want to grab it. Press Select to cancel.'
+            : cutoutTool ? <>Placing {cutoutShapeLabel(cutoutShape)} for <strong>{cutoutTool.name}</strong>. Tap anywhere in the bin, including beside its outline. Press Select to cancel.</> : 'Tap the tool that should own the cutout.'}
         </div>
       )}
       {selectedHole && selectedHoleTool && activeTool === 'select' && (
         <BinCutoutInspector
           hole={selectedHole} tool={selectedHoleTool} placedTools={placedTools} binDepth={defaultCutoutDepth} maxDepth={maxCutoutDepth}
+          thickness={toolThickness?.get(selectedHoleTool.tool_id) ?? null}
           wallWarning={cutoutWarnings?.get(selectedHoleTool.id)?.get(selectedHole.id)}
           onUpdate={updateSelectedHole} onDepthChange={d => setHoleDepthOverride(selectedHoleTool.id, selectedHole.id, d)} onRemove={removeSelectedHole}
         />
@@ -724,6 +755,7 @@ export function BinEditor({
         cutoutToolId={cutoutToolId}
         cutoutHover={cutoutHover}
         cutoutShape={cutoutShape}
+        gripPreview={gripPreview}
         onCutoutHover={e => setCutoutHover(e ? screenToMm(e.clientX, e.clientY) : null)}
         onHoleResizeMouseDown={handleHoleResizeMouseDown}
         binWidthMm={binWidthMm}

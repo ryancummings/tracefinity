@@ -69,10 +69,11 @@ class FingerHole(BaseModel):
     x: float  # center position in pixels
     y: float
     radius: float = 15.0  # radius in mm for circles, half-width for squares
-    width: float | None = None  # for rectangles
-    height: float | None = None  # for rectangles
+    width: float | None = None  # for rectangles; for grips, along the edge
+    height: float | None = None  # for rectangles; for grips, the room beside the tool
     rotation: float = 0.0  # degrees
-    shape: Literal["circle", "cylinder", "scoop", "square", "rectangle", "filleted_rectangle"] = "circle"
+    # pinch and lift are grips, which sit on the outline: services/grips.py
+    shape: Literal["circle", "cylinder", "scoop", "square", "rectangle", "filleted_rectangle", "pinch", "lift"] = "circle"
     depth_override: float | None = None  # mm; None = use bin_config.cutout_depth
     bin_override: bool = False  # placement owns this cutout's shape and position
     disabled: bool = False  # placement-level deletion of a library cutout
@@ -420,7 +421,7 @@ class StatusResponse(BaseModel):
 
 # --- user settings ---
 
-CutoutShape = Literal["circle", "cylinder", "scoop", "square", "rectangle", "filleted_rectangle"]
+CutoutShape = Literal["circle", "cylinder", "scoop", "square", "rectangle", "filleted_rectangle", "pinch", "lift"]
 
 
 class CutoutSize(BaseModel):

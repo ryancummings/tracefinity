@@ -10,6 +10,7 @@ import time
 import numpy as np
 
 from app.models.schemas import GenerateRequest
+from app.services.grips import LIFT_GAP_MM, MIN_PINCH_DEPTH_MM, Grip
 from app.services.polygon_scaler import ScaledPolygon
 
 logger = logging.getLogger(__name__)
@@ -1230,6 +1231,73 @@ def _make_finger_holes(
     return mf.Manifold.batch_boolean(cutters, mf.OpType.Add)
 
 
+def _grip_depth(grip: Grip, poly: ScaledPolygon, config, max_depth: float) -> float:
+    """how deep a grip goes: to the bottom of the tool where it is held, or below
+    it to lift an end. The pocket there may have a second depth or a shaped floor."""
+    if grip.depth_override is not None:
+        return _resolve_pocket_depth(grip.depth_override, config, max_depth, insert=poly.relief is None)
+    floor = max(_pocket_depth_at(x, y, [poly], config, max_depth) for x, y in grip.under)
+    if floor <= 0:  # every place was on an island
+        floor = _pocket_depths(poly, config, max_depth)[1]
+    if grip.shape == "lift":
+        return min(max_depth, floor + LIFT_GAP_MM)
+    return min(max_depth, max(floor, MIN_PINCH_DEPTH_MM))
+
+
+def _make_grips(
+    polygons: list[ScaledPolygon],
+    config,
+    wall_top_z: float,
+    max_depth: float,
+    offset_x: float,
+    offset_y: float,
+):
+    """Cutters for finger grips, with their bevel.
+
+    They stop at the bin interior, like pockets. A pinch is cut beside the tool
+    only, so what holds the tool up stays."""
+    import manifold3d as mf
+    from shapely.geometry import Polygon as _SPoly
+    from shapely.ops import unary_union
+
+    interior = _interior_clip_rect(config)
+    chamfer_size = getattr(config, "cutout_chamfer", 0.0)
+
+    def placed(ring):
+        return _SPoly([(x + offset_x, -(y + offset_y)) for x, y in ring])
+
+    cutters = []
+    for poly in polygons:
+        for grip in poly.grips:
+            try:
+                area = unary_union([placed(pad).buffer(0) for pad in grip.pads])
+                if grip.shape == "pinch":
+                    # overlap the pocket a little: walls that only touch leave a skin
+                    area = area.difference(placed(poly.points_mm).buffer(0).buffer(-0.05))
+                area = area.intersection(interior).simplify(0.01)
+                depth = _grip_depth(grip, poly, config, max_depth)
+                for piece in getattr(area, "geoms", [area]):
+                    if piece.geom_type != "Polygon" or piece.area < 0.5:
+                        continue
+                    rings = _shapely_to_cross_sections(
+                        list(piece.exterior.coords[:-1]), [list(r.coords[:-1]) for r in piece.interiors]
+                    )
+                    if not rings:
+                        continue
+                    section = mf.CrossSection(rings, mf.FillRule.EvenOdd)
+                    cutters.append(mf.Manifold.extrude(section, depth + 0.01).translate((0.0, 0.0, wall_top_z - depth)))
+                    bevel = min(chamfer_size, depth - 1)
+                    if bevel > 0:
+                        block = mf.Manifold.extrude(_cs(_ensure_ccw(np.array(interior.exterior.coords[:-1]))), wall_top_z + 1)
+                        cutters.append(_bevel_cutter(rings, bevel, wall_top_z) ^ block)
+            except Exception as e:
+                logger.warning("grip failed: %s", e)
+
+    if not cutters:
+        return None
+    return mf.Manifold.batch_boolean(cutters, mf.OpType.Add)
+
+
 def _make_finger_hole_chamfers(
     polygons: list[ScaledPolygon],
     config,
@@ -1627,6 +1695,10 @@ class ManifoldSTLGenerator:
                 cutters.append(fholes)
             logger.info("finger holes: %.2fs", time.monotonic() - t1)
 
+            grips = _make_grips(polygons, config, wall_top_z, max_depth, offset_x, offset_y)
+            if grips:
+                cutters.append(grips)
+
             chamfer_size = getattr(config, 'cutout_chamfer', 0.0)
             if chamfer_size > 0:
                 t1 = time.monotonic()
@@ -1664,8 +1736,8 @@ class ManifoldSTLGenerator:
             bin_body = bin_body - all_cutters
             logger.info("subtract all cutters: %.2fs", time.monotonic() - t1)
 
-        if any(poly.relief is not None for poly in polygons or []):
-            # a bevel and a shaped floor can meet in slivers thinner than the
+        if any(poly.relief is not None or poly.grips for poly in polygons or []):
+            # a bevel can meet a shaped floor or a grip in slivers thinner than the
             # export's vertex welding, which would open cracks there
             bin_body = bin_body.simplify(0.003)
 

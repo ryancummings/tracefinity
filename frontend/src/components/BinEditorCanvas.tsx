@@ -1,13 +1,14 @@
 'use client'
 
 import { RefObject } from 'react'
-import type { CutoutShape, FingerHole, PlacedTool, TextLabel } from '@/types'
+import type { CutoutShape, FingerHole, PlacedTool, Point, TextLabel } from '@/types'
 import { polygonPathData, smoothPathData, simplifyPolygon, smoothEpsilon } from '@/lib/svg'
 import { GRID_UNIT, DISPLAY_SCALE } from '@/lib/constants'
 import { CutoutOverlay } from '@/components/CutoutOverlay'
 import { getCutoutDefaults } from '@/lib/settings'
 import { depthDivider, dividerEnds, secondDepthRegion } from '@/lib/depthSplit'
 import { isRectangularCutout } from '@/lib/cutouts'
+import { isGrip } from '@/lib/grips'
 
 type Tool = 'select' | 'text' | 'choose-cutout-tool' | 'cutout'
 
@@ -41,6 +42,8 @@ interface Props {
   cutoutToolId: string | null
   cutoutHover: { x: number; y: number } | null
   cutoutShape: CutoutShape
+  // a grip being placed: what it will look like, on the nearest tool
+  gripPreview: { hole: FingerHole; outline: Point[]; blocked: string | null } | null
   onCutoutHover: (e: React.MouseEvent | null) => void
   onHoleResizeMouseDown: (toolId: string, holeId: string, e: React.MouseEvent) => void
   binWidthMm: number
@@ -100,6 +103,7 @@ export function BinEditorCanvas({
   cutoutToolId,
   cutoutHover,
   cutoutShape,
+  gripPreview,
   onCutoutHover,
   onHoleResizeMouseDown,
   binWidthMm,
@@ -133,8 +137,8 @@ export function BinEditorCanvas({
 }: Props) {
   return (
     <>
-      {/* SVG area */}
-      <div className="absolute inset-0 bg-inset flex items-center justify-center px-4 pt-16 pb-14">
+      {/* SVG area. on a phone the bin sits at the top, clear of the settings panel below it */}
+      <div className="absolute inset-0 bg-inset flex items-center max-lg:items-start justify-center px-4 pt-16 max-lg:pt-28 pb-14">
         <svg
           ref={svgRef}
           data-testid="bin-canvas"
@@ -266,6 +270,7 @@ export function BinEditorCanvas({
             <CutoutOverlay
               key={`holes-${tool.id}`}
               holes={tool.finger_holes}
+              outline={tool.points}
               interactive={activeTool === 'select'}
               selectedId={selection?.type === 'hole' && selection.toolId === tool.id ? selection.holeId : undefined}
               editMode={activeTool}
@@ -299,13 +304,22 @@ export function BinEditorCanvas({
 
           {selection?.type === 'hole' && activeTool === 'select' && (() => {
             const hole = placedTools.find(t => t.id === selection.toolId)?.finger_holes.find(h => h.id === selection.holeId)
-            if (!hole || isRectangularCutout(hole.shape)) return null
+            if (!hole || isRectangularCutout(hole.shape) || isGrip(hole.shape)) return null
             return <circle aria-label="Resize cutout" cx={(hole.x + hole.radius) * DISPLAY_SCALE} cy={hole.y * DISPLAY_SCALE} r={Math.max(7, handleR * 0.45)} fill="var(--canvas-line)" stroke="white" strokeWidth={2} className="cursor-ew-resize" onMouseDown={e => onHoleResizeMouseDown(selection.toolId, hole.id, e)} onClick={stopClick} />
           })()}
 
           {activeTool === 'cutout' && cutoutToolId && cutoutHover && cutoutHover.x >= 0 && cutoutHover.y >= 0 && cutoutHover.x <= binWidthMm && cutoutHover.y <= binHeightMm && (
             <g opacity={0.55} className="pointer-events-none">
               <CutoutOverlay holes={[{ id: 'cutout-preview', ...cutoutHover, shape: cutoutShape, rotation: 0, ...getCutoutDefaults(cutoutShape) } as FingerHole]} />
+            </g>
+          )}
+
+          {gripPreview && (
+            <g opacity={0.7} className="pointer-events-none">
+              <CutoutOverlay
+                holes={[gripPreview.hole]} outline={gripPreview.outline}
+                warnings={gripPreview.blocked ? new Map([[gripPreview.hole.id, gripPreview.blocked]]) : undefined}
+              />
             </g>
           )}
 

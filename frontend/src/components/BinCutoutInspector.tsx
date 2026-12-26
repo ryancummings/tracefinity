@@ -1,9 +1,12 @@
 'use client'
 
 import type { CutoutShape, FingerHole, PlacedTool } from '@/types'
+import { CutoutShapeOptions } from '@/components/CutoutShapeOptions'
+import { GripFields, PocketSizeFields } from '@/components/GripFields'
 import { NumericInput } from '@/components/NumericInput'
 import { BinInspectorPanel } from '@/components/BinInspectorPanel'
 import { cutoutOverlapsOutline, isRectangularCutout } from '@/lib/cutouts'
+import { changeShape, gripDepthNote, isGrip, nearestEdge } from '@/lib/grips'
 
 interface Props {
   hole: FingerHole
@@ -12,7 +15,9 @@ interface Props {
   placedTools: PlacedTool[]
   binDepth: number
   maxDepth: number
-  // set when the cutout cuts into the bin wall
+  // the tool's thickness in mm, when known
+  thickness?: number | null
+  // set when the cutout cuts into the bin wall, or no finger fits a grip
   wallWarning?: string
   onUpdate: (updates: Partial<FingerHole>) => void
   onDepthChange: (depth: number | null) => void
@@ -21,7 +26,7 @@ interface Props {
 
 const inputClass = 'w-16 rounded bg-elevated px-2 py-1 text-right text-xs text-text-primary border border-border-subtle'
 
-export function BinCutoutInspector({ hole, tool, placedTools, binDepth, maxDepth, wallWarning, onUpdate, onDepthChange, onRemove }: Props) {
+export function BinCutoutInspector({ hole, tool, placedTools, binDepth, maxDepth, thickness = null, wallWarning, onUpdate, onDepthChange, onRemove }: Props) {
   const shape = hole.shape ?? 'circle'
   const isRect = isRectangularCutout(shape)
   const inheritedDepth = Math.min(maxDepth, Math.max(5, tool.depth_override ?? binDepth))
@@ -30,15 +35,24 @@ export function BinCutoutInspector({ hole, tool, placedTools, binDepth, maxDepth
   const overlapping = placedTools.filter(t => cutoutOverlapsOutline(hole, t.points, t.interior_rings))
   const ownerOverlaps = overlapping.some(t => t.id === tool.id)
   const displayRotation = ((hole.rotation ?? 0) % 360 + 540) % 360 - 180
-  const changeShape = (next: CutoutShape) => {
-    const updates: Partial<FingerHole> = { shape: next }
-    if (isRectangularCutout(next) && !isRect) {
-      updates.width = hole.radius * 2
-      updates.height = hole.radius * 2
-    } else if (!isRectangularCutout(next) && isRect) {
-      updates.radius = Math.max(hole.width ?? 0, hole.height ?? 0) / 2 || hole.radius
-    }
-    onUpdate(updates)
+  const updateShape = (next: CutoutShape) => {
+    // a grip belongs on the edge, so show it there straight away
+    const edge = isGrip(next) ? nearestEdge(tool.points, hole.x, hole.y).edge : {}
+    onUpdate({ ...changeShape(hole, next), ...edge })
+  }
+
+  if (isGrip(shape)) {
+    return (
+      <BinInspectorPanel label="Cutout settings" title={<>Grip for {tool.name}</>}>
+        <GripFields
+          hole={hole} maxDepth={maxDepth} blocked={wallWarning ?? null}
+          note={gripDepthNote(hole, inheritedDepth, maxDepth, thickness)}
+          onUpdate={onUpdate} onDepthChange={onDepthChange}
+        />
+        <button onClick={() => updateShape('cylinder')} className="mt-3 text-xs text-accent">Use a plain pocket instead</button>
+        <button onClick={onRemove} data-delete-shortcut className="mt-4 w-full rounded border border-danger-line px-2 py-1.5 text-xs text-danger hover:bg-danger-soft">Remove grip</button>
+      </BinInspectorPanel>
+    )
   }
 
   return (
@@ -46,20 +60,12 @@ export function BinCutoutInspector({ hole, tool, placedTools, binDepth, maxDepth
       <p className="text-2xs text-text-muted mb-3">Drag the cutout to move it. Drag its edge handle to resize round cutouts.</p>
       {wallWarning && <p role="status" className="mb-3 text-2xs text-warning">{wallWarning}</p>}
       <label className="block text-xs text-text-muted mb-3">Shape
-        <select aria-label="Selected cutout shape" value={shape} onChange={e => changeShape(e.target.value as CutoutShape)} className="mt-1 w-full rounded bg-elevated px-2 py-1.5 text-xs text-text-primary border border-border-subtle">
-          <option value="scoop">Finger scoop</option><option value="circle">Sphere</option><option value="cylinder">Cylinder</option><option value="square">Square</option><option value="rectangle">Rectangle</option><option value="filleted_rectangle">Filleted rectangle</option>
+        <select aria-label="Selected cutout shape" value={shape} onChange={e => updateShape(e.target.value as CutoutShape)} className="mt-1 w-full rounded bg-elevated px-2 py-1.5 text-xs text-text-primary border border-border-subtle">
+          <CutoutShapeOptions current={shape} />
         </select>
       </label>
       <div className="space-y-2">
-        {isRect ? (['width', 'height'] as const).map(dim => (
-          <label key={dim} className="flex items-center justify-between text-xs capitalize">{dim} (mm)
-            <NumericInput value={hole[dim] ?? hole.radius * 2} min={1} max={200} step={0.5} onChange={v => onUpdate({ [dim]: v })} className={inputClass} />
-          </label>
-        )) : (
-          <label className="flex items-center justify-between text-xs">{shape === 'square' ? 'Side' : 'Diameter'} (mm)
-            <NumericInput value={hole.radius * 2} min={1} max={200} step={0.5} onChange={v => onUpdate({ radius: v / 2 })} className={inputClass} />
-          </label>
-        )}
+        <PocketSizeFields hole={hole} onUpdate={onUpdate} />
         <label className="flex items-center justify-between text-xs">X (mm)
           <NumericInput value={hole.x} min={0} max={1000} step={0.5} onChange={v => onUpdate({ x: v })} className={inputClass} />
         </label>

@@ -1,8 +1,8 @@
 'use client'
 
 import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo } from 'react'
-import { Plus, Circle, Disc, Square, RectangleHorizontal, Fingerprint, ImageIcon, Eye, EyeOff } from 'lucide-react'
-import type { Point, FingerHole, ToolImageContext, AffineMatrix } from '@/types'
+import { Plus, ImageIcon, Eye, EyeOff } from 'lucide-react'
+import type { CutoutShape, Point, FingerHole, ToolImageContext, AffineMatrix } from '@/types'
 import { simplifyPolygon, smoothEpsilon, simplifyEpsilon, snapToGrid as snapToGridUtil } from '@/lib/svg'
 import { rotateAround, flipAround, scaleAround } from '@/lib/affine'
 import { rotateGeometry, scaleGeometry, centroidOf, sizeOf } from '@/lib/geometry'
@@ -15,11 +15,16 @@ import { ScrollRow } from '@/components/ScrollRow'
 import { useSettings } from '@/hooks/useSettings'
 import { saveSettings } from '@/lib/settings'
 import { DISPLAY_SCALE, SNAP_GRID, ZOOM_FACTOR, OUTLINE_SIZE_MIN, OUTLINE_SIZE_MAX } from '@/lib/constants'
-import { cutoutShapeLabel, isRectangularCutout, resizeRectCutout, resizeRoundCutout } from '@/lib/cutouts'
+import { POCKET_SHAPES, isRectangularCutout, resizeRectCutout, resizeRoundCutout } from '@/lib/cutouts'
+import { GRIP_KINDS, changeShape, gripBlocked, gripBlockedText, isGrip, nearestEdge, resolveGrip } from '@/lib/grips'
+import { toolFootprint } from '@/lib/toolPlacement'
+import { BinInspectorPanel } from '@/components/BinInspectorPanel'
+import { CutoutShapeOptions } from '@/components/CutoutShapeOptions'
+import { DepthField, GripFields, PocketSizeFields } from '@/components/GripFields'
 import { useHistory } from '@/hooks/useHistory'
 import { useOutlineEraser } from '@/hooks/useOutlineEraser'
 import { useDeleteShortcut } from '@/hooks/useDeleteShortcut'
-import { ToolEditorToolbar } from '@/components/ToolEditorToolbar'
+import { CUTOUT_ICONS, ToolEditorToolbar, isPlacedShape } from '@/components/ToolEditorToolbar'
 import { ToolEditorCanvas } from '@/components/ToolEditorCanvas'
 import type { EditMode, Selection } from '@/components/ToolEditorToolbar'
 import { getCutoutDefaults } from '@/lib/settings'
@@ -94,6 +99,7 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
   const [zoom, setZoom] = useState(1)
   const [pan, setPan] = useState({ x: 0, y: 0 })
   const [cutoutOpen, setCutoutOpen] = useState(false)
+  const [gripHover, setGripHover] = useState<Point | null>(null)
   const spaceHeld = useRef(false)
   const didPanRef = useRef(false)
   const mirrorModeRef = useRef(mirrorMode)
@@ -189,21 +195,7 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
   // compute viewBox from props (not drag state) so the coordinate frame stays stable during drag
   const bounds = (() => {
     if (points.length === 0) return { minX: -50, minY: -50, maxX: 50, maxY: 50 }
-    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
-    for (const p of points) {
-      minX = Math.min(minX, p.x)
-      minY = Math.min(minY, p.y)
-      maxX = Math.max(maxX, p.x)
-      maxY = Math.max(maxY, p.y)
-    }
-    for (const fh of fingerHoles) {
-      const r = isRectangularCutout(fh.shape) ? Math.max(fh.width || 0, fh.height || 0) / 2 : fh.radius
-      minX = Math.min(minX, fh.x - r)
-      minY = Math.min(minY, fh.y - r)
-      maxX = Math.max(maxX, fh.x + r)
-      maxY = Math.max(maxY, fh.y + r)
-    }
-    return { minX, minY, maxX, maxY }
+    return toolFootprint({ points, finger_holes: fingerHoles })
   })()
 
   const vbX = (bounds.minX - PADDING_MM) * DISPLAY_SCALE
@@ -536,15 +528,19 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
 
   const createCutout = (xMm: number, yMm: number): FingerHole | null => {
     const base = { id: `fh-${Date.now()}`, x: xMm, y: yMm, rotation: 0 }
-    switch (editMode) {
-      case 'finger-hole': return { ...base, ...getCutoutDefaults('scoop'), shape: 'scoop' as const }
-      case 'circle': return { ...base, ...getCutoutDefaults('circle'), shape: 'circle' as const }
-      case 'cylinder': return { ...base, ...getCutoutDefaults('cylinder'), shape: 'cylinder' as const }
-      case 'square': return { ...base, ...getCutoutDefaults('square'), shape: 'square' as const }
-      case 'rectangle': return { ...base, ...getCutoutDefaults('rectangle'), shape: 'rectangle' as const }
-      case 'filleted_rectangle': return { ...base, ...getCutoutDefaults('filleted_rectangle'), shape: 'filleted_rectangle' as const }
-      default: return null
-    }
+    if (!isPlacedShape(editMode)) return null
+    // a grip belongs on the edge, wherever the tap was
+    const at = isGrip(editMode) ? nearestEdge(points, xMm, yMm).edge : {}
+    return { ...base, ...at, ...getCutoutDefaults(editMode), shape: editMode }
+  }
+
+  // a pinch already reaches both sides, so its mirror image can be the same grip
+  const isOwnTwin = (hole: FingerHole, axis: SymmetryAxis) => {
+    const grip = hole.shape === 'pinch' ? resolveGrip(hole, points) : null
+    if (!grip) return false
+    const twin = reflectPoint(hole, axis)
+    const far = { x: grip.edge.x - grip.normal.x * grip.span, y: grip.edge.y - grip.normal.y * grip.span }
+    return Math.hypot(twin.x - far.x, twin.y - far.y) < grip.width / 2
   }
 
   // add a cutout, mirroring it across the axis when symmetric editing is on
@@ -555,7 +551,9 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
     let updated: FingerHole[]
     if (mirrorModeRef.current && axis) {
       if (isHoleOnAxis(cutout, axis)) {
-        updated = [...fingerHoles, { ...cutout, ...constrainToAxis({ x: xMm, y: yMm }, axis) }]
+        updated = [...fingerHoles, { ...cutout, ...constrainToAxis(cutout, axis) }]
+      } else if (isOwnTwin(cutout, axis)) {
+        updated = [...fingerHoles, cutout]
       } else {
         updated = [...fingerHoles, cutout, reflectHole(cutout, axis, newHoleId(cutout.id))]
       }
@@ -564,6 +562,11 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
     }
     pushHistory({ points, fingerHoles: updated, interiorRings: currentRings })
     onFingerHolesChange(updated)
+    // the new grip's settings are what is wanted next, and a second tap would add another
+    if (isGrip(cutout.shape)) {
+      setSelection({ type: 'hole', holeId: cutout.id })
+      setEditMode('select')
+    }
   }
 
   // vertex interactions
@@ -662,7 +665,7 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
       didPanRef.current = false
       return
     }
-    if (editMode === 'finger-hole' || editMode === 'circle' || editMode === 'cylinder' || editMode === 'square' || editMode === 'rectangle' || editMode === 'filleted_rectangle') {
+    if (isPlacedShape(editMode)) {
       const pos = screenToMm(e.clientX, e.clientY)
       commitCutout(snapToGrid(pos.x), snapToGrid(pos.y))
       return
@@ -720,7 +723,11 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
       const dy = pos.y - dragging.startY
       let nx = snap(dragging.origX + dx)
       let ny = snap(dragging.origY + dy)
-      if (dragging.onAxis && axis) { const c = constrainToAxis({ x: nx, y: ny }, axis); nx = c.x; ny = c.y }
+      if (isGrip(currentHoles.find(fh => fh.id === dragging.holeId)?.shape)) {
+        // slides along the edge under the pointer, whatever the snap grid
+        const { edge } = nearestEdge(currentPoints, pos.x, pos.y)
+        nx = edge.x; ny = edge.y
+      } else if (dragging.onAxis && axis) { const c = constrainToAxis({ x: nx, y: ny }, axis); nx = c.x; ny = c.y }
       const twin = mirror && axis && dragging.mirrorId ? reflectPoint({ x: nx, y: ny }, axis) : null
       const updated = currentHoles.map(fh => {
         if (fh.id === dragging.holeId) return { ...fh, x: nx, y: ny }
@@ -852,6 +859,21 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
     setSelection(null)
   }
 
+  const updateSelectedHole = (updates: Partial<FingerHole>) => {
+    if (selection?.type !== 'hole') return
+    const target = fingerHoles.find(fh => fh.id === selection.holeId)
+    if (!target) return
+    const axis = axisRef.current
+    const partner = mirrorModeRef.current && axis ? findHolePartner(target, fingerHoles, axis) : undefined
+    const updated = fingerHoles.map(fh => {
+      if (fh.id !== target.id && fh.id !== partner?.id) return fh
+      const next = { ...fh, ...updates }
+      return isGrip(next.shape) && !isGrip(fh.shape) ? { ...next, ...nearestEdge(points, fh.x, fh.y).edge } : next
+    })
+    pushHistory({ points, fingerHoles: updated, interiorRings: currentRings })
+    onFingerHolesChange(updated)
+  }
+
   useDeleteShortcut(handleDeleteHole, selection?.type === 'hole')
 
   const handleAxisMouseDown = (e: React.MouseEvent) => {
@@ -870,23 +892,26 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
     onInteriorRingsChange(updated)
   }, [currentRings, points, fingerHoles, pushHistory, onInteriorRingsChange])
 
-  const isCutoutMode = editMode === 'finger-hole' || editMode === 'circle' || editMode === 'cylinder' || editMode === 'square' || editMode === 'rectangle' || editMode === 'filleted_rectangle'
+  const isCutoutMode = isPlacedShape(editMode)
+  const CutoutIcon = isPlacedShape(editMode) ? CUTOUT_ICONS[editMode] : Plus
+  const cutoutModeIcon = <CutoutIcon className="w-4 h-4" />
+  const cutoutModeLabel = isPlacedShape(editMode)
+    ? [...GRIP_KINDS, ...POCKET_SHAPES].find(item => item.shape === editMode)!.label
+    : 'Grip or cutout'
 
-  const cutoutModeIcon = editMode === 'finger-hole' ? <Fingerprint className="w-4 h-4" />
-    : editMode === 'circle' ? <Circle className="w-4 h-4" />
-    : editMode === 'cylinder' ? <Disc className="w-4 h-4" />
-    : editMode === 'square' ? <Square className="w-4 h-4" />
-    : editMode === 'rectangle' ? <RectangleHorizontal className="w-4 h-4" />
-    : editMode === 'filleted_rectangle' ? <RectangleHorizontal className="w-4 h-4" />
-    : <Plus className="w-4 h-4" />
-
-  const cutoutModeLabel = editMode === 'finger-hole' ? 'Finger scoop'
-    : editMode === 'circle' ? 'Circle'
-    : editMode === 'cylinder' ? 'Cylinder'
-    : editMode === 'square' ? 'Square'
-    : editMode === 'rectangle' ? 'Rectangle'
-    : editMode === 'filleted_rectangle' ? 'Filleted'
-    : 'Cutout'
+  const blockedText = (hole: FingerHole) => {
+    const grip = resolveGrip(hole, rawDisplayPoints)
+    const reason = grip && gripBlocked(grip, null, [rawDisplayPoints])
+    return reason ? gripBlockedText(reason) : null
+  }
+  const gripPreview: FingerHole | null = isGrip(editMode as CutoutShape) && gripHover
+    ? { id: 'grip-preview', ...nearestEdge(points, gripHover.x, gripHover.y).edge, ...getCutoutDefaults(editMode as CutoutShape), shape: editMode as CutoutShape }
+    : null
+  const canvasHoles = gripPreview ? [...displayHoles, gripPreview] : displayHoles
+  const gripNotes = new Map(canvasHoles.flatMap(hole => {
+    const text = blockedText(hole)
+    return text ? [[hole.id, text] as const] : []
+  }))
 
   return (
     <div className="flex h-full w-full flex-col">
@@ -969,7 +994,10 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
         selection={selection}
         handleEdgeClick={handleEdgeClick}
         handleVertexMouseDown={handleVertexMouseDown}
-        displayHoles={displayHoles}
+        displayHoles={canvasHoles}
+        rawPoints={rawDisplayPoints}
+        cutoutNotes={gripNotes}
+        onHover={e => setGripHover(e && isGrip(editMode as CutoutShape) ? screenToMm(e.clientX, e.clientY) : null)}
         handleHoleMouseDown={handleHoleMouseDown}
         handleResizeMouseDown={handleResizeMouseDown}
         handleHoleRotateMouseDown={handleHoleRotateMouseDown}
@@ -994,19 +1022,31 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
 
       {/* floating properties panel: right edge, shown when hole selected */}
       {selectedHole && (
-        <div className="absolute top-3 right-3 z-20 w-[200px] toolbar px-3 py-2 text-2xs text-text-secondary">
-          <div className="font-medium text-text-primary text-xs mb-1">Selection</div>
-          <div>
-            {cutoutShapeLabel(selectedHole.shape)}
-            {isRectangularCutout(selectedHole.shape) && selectedHole.width && selectedHole.height
-              ? ` ${selectedHole.width.toFixed(0)}x${selectedHole.height.toFixed(0)}mm`
-              : selectedHole.shape === 'square'
-              ? ` ${(selectedHole.radius * 2).toFixed(0)}mm`
-              : ` r=${selectedHole.radius.toFixed(1)}mm`
-            }
-          </div>
-          {selectedHole.rotation ? <div>rotation: {selectedHole.rotation.toFixed(0)}deg</div> : null}
-        </div>
+        <BinInspectorPanel label="Cutout settings" title={isGrip(selectedHole.shape) ? 'Finger grip' : 'Extra pocket'}>
+          {isGrip(selectedHole.shape) ? (
+            <>
+              <GripFields
+                hole={selectedHole} maxDepth={200} blocked={blockedText(selectedHole)}
+                onUpdate={updateSelectedHole} onDepthChange={depth_override => updateSelectedHole({ depth_override })}
+              />
+              <button onClick={() => updateSelectedHole(changeShape(selectedHole, 'cylinder'))} className="mt-3 text-xs text-accent">Use a plain pocket instead</button>
+            </>
+          ) : (
+            <div className="space-y-2">
+              <label className="block text-xs text-text-muted">Shape
+                <select
+                  aria-label="Selected cutout shape" value={selectedHole.shape ?? 'circle'}
+                  onChange={e => updateSelectedHole(changeShape(selectedHole, e.target.value as CutoutShape))}
+                  className="mt-1 w-full rounded bg-elevated px-2 py-1.5 text-xs text-text-primary border border-border-subtle"
+                >
+                  <CutoutShapeOptions current={selectedHole.shape} />
+                </select>
+              </label>
+              <PocketSizeFields hole={selectedHole} onUpdate={updateSelectedHole} />
+              <DepthField hole={selectedHole} maxDepth={200} onDepthChange={depth_override => updateSelectedHole({ depth_override })} />
+            </div>
+          )}
+        </BinInspectorPanel>
       )}
 
       {/* floating info pill: bottom left */}

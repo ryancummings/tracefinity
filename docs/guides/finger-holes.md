@@ -1,54 +1,54 @@
-# Add finger holes so tools lift out
+# Add finger grips so tools lift out
 
-A tool that sits down in its pocket is hard to get hold of. A finger hole cuts a scoop beside it so you can reach the tool's edge and lift it out. Where you put the hole and how deep you make it decide whether it works.
+A tool that sits down in its pocket is hard to get hold of. A finger grip cuts room beside it, on the edge you choose. It sets its own depth, stays on the edge when you change the outline, and tells you if a finger does not fit.
 
-![Two side views of a tool lying in a pocket, each with a round dish centred on the pocket's edge. In a 20 mm pocket, a 15 mm finger hole stops 5 mm above the floor. In a 10 mm pocket, one set 15 mm deep dips 5 mm below the floor at the tool's edge.](images/finger-holes/finger-hole-section.svg "Centre the hole on the outline's edge and make it reach past the top of the tool.")
+![Two side views of a tool in a pocket. Pinch: room for a finger on both sides of the tool. Lift an end: room at one end, cut 8 mm deeper than the pocket and under the tool.](images/finger-holes/grip-sections.svg "Pinch grabs the sides. Lift an end gets a finger underneath.")
 
-## 1. Pick a cutout
+## 1. Choose how you will pick it up
 
-Cutouts belong to the tool, so every bin with that tool gets them. Open the tool from your library, or select it in a bin and click **Edit**. In the toolbar, open the menu labelled **Cutout**.
-
-| Cutout | Starts at | What it cuts |
+| Grip | Use it for | What it cuts |
 |-|-|-|
-| **Finger hole** | 15 mm radius | A round dish, as deep as its radius |
-| **Circle (sphere)** | 10 mm radius | The same dish, smaller |
-| **Cylinder (flat)** | 10 mm radius | A flat-floored round hole, full depth |
-| **Square** | 20 mm sides | A flat-floored square hole, full depth |
-| **Rectangle** | 30 x 20 mm | A flat-floored slot, full depth |
-| **Filleted rectangle** | 30 x 20 mm | A full-depth slot whose floor curves up at two opposite sides |
+| **Pinch** | Handles and anything you can hold between finger and thumb | A pad on both sides, as deep as the pocket and at least 10 mm |
+| **Lift an end** | Flat or thin tools, such as rules, scrapers and spanners | A pad at one spot, 8 mm deeper than the pocket, reaching 8 mm under the tool |
 
-Full depth means the pocket's depth, or the cutout's own depth if you set one (step 4).
+A pinch works up to 90 mm across. On a wider tool, use **Lift an end**.
 
-![The cutout menu open in the tool editor toolbar, listing the six cutouts with their starting sizes.](images/finger-holes/cutout-menu@2x.png "The menu shows each cutout's starting size.")
+## 2. Place it
 
-## 2. Place it on the edge
+**For every bin with this tool**, open the tool from your library. In the toolbar, open **Grip or cutout** and choose a grip.
 
-Pick **Finger hole** and click the outline's edge where you would grip the tool, such as the middle of a screwdriver handle. Half the dish sits beside the tool and gives your finger room. A tool you pinch, like a tape measure, wants one on each side.
+![The Grip or cutout menu in the tool editor, with Pinch and Lift an end under Finger grips, and five shapes under Extra pockets.](images/finger-holes/cutout-menu@2x.png "Finger grips come first in the menu.")
 
-Every click adds a cutout, even a click on one that already exists. Switch to **Select** to drag a cutout, pull its handle to resize it, or remove it with **Delete**.
+**For one bin only**, choose the grip beside **Add cutout** in the bin editor, then click **Add cutout**.
 
-## 3. Make it deep enough
+Then click where you would grab the tool. The grip goes on the nearest edge, so you do not need to be exact. With a mouse you see it before you click. Drag a grip to slide it along the edge.
 
-A dish is never deeper than its radius. The default finger hole is 30 mm across and 15 mm deep. In the default 20 mm pocket it stops 5 mm above the floor, so it only reaches tools thicker than that. For a thinner tool:
+## 3. Check that a finger fits
 
-- Make the pocket shallower: select the tool in the bin and type a **Depth** in the toolbar.
-- Or use **Cylinder (flat)**, which goes to the full depth without getting wider. A dish that reaches 25 mm down is 50 mm across.
+A new grip is selected and shows its settings.
 
-## 4. Set the depth of one cutout
+![The settings of a pinch grip in the bin editor: Pinch or Lift an end, the note A finger fits, and Finger room set to Normal.](images/finger-holes/grip-settings@2x.png "The green line says a finger fits.")
 
-In the bin editor, click a cutout on a placed tool. The toolbar shows its shape and a **Depth** field. A finger hole shows as circle r=15.0mm. Leave the field blank to follow the pocket, or type a depth from 5 mm up to the bin's maximum and press Enter. The **x** beside it clears the value. These depths are saved with the bin.
+- **A finger fits.** There is room for a fingertip 18 mm wide and 14 mm thick.
+- **Amber text** says what is in the way: the bin wall, a tool, or a grip that is too small. Move the grip or the tool, or use a bigger bin.
 
-A full-depth cutout goes to that depth. A dish goes to that depth or its radius, whichever is less, and narrows as it gets shallower. To get a fingertip under a flat tool like a scraper, set the cutout deeper than the pocket. In a 10 mm pocket, a finger hole with **Depth** 15 dips 5 mm below the floor at the tool's edge.
+**Finger room** sets the size: **Snug** (22 x 15 mm), **Normal** (26 x 18 mm) or **Gloves** (34 x 24 mm). The first number runs along the edge. The Settings page has the size for new grips.
 
-![The bin editor toolbar with a finger hole selected on a placed tool, showing circle r=15.0mm and the Depth field.](images/finger-holes/cutout-depth@2x.png "Select a cutout in the bin to give it its own depth.")
+With **Auto-size grid** on, the bin makes room for its grips. If that makes it bigger, a note under the layout gives the size without them. With auto-size off, a grip stops at the wall and never cuts through it.
 
-## 5. Keep clear of walls and neighbours
+## 4. Change the depth, if you need to
 
-Cutouts are not held inside the bin, and **Auto-size grid** does not make room for them. Keep cutouts at least 1 mm inside the dashed line round the bin edge. Closer than that, they cut into the wall and stacking lip. Put finger holes on edges that face into the bin, or turn auto-size off, add a grid unit and click **Recenter**. A hole between two pockets opens into both and lowers the wall between them. Check the 3D preview.
+Leave the depth blank and it follows the pocket, including a second depth. A grip never goes deeper than the bin allows. If **Lift an end** says there is too little room under the tool, raise the bin's **Height** or make the pocket shallower.
 
-## Common mistakes
+To set a depth yourself, open **Exact sizes**. Clear the field to make it automatic again.
 
-- **A hole inside the outline.** Unless it is deeper than the pocket, it cuts nothing new. Centre it on the edge.
-- **More depth on a dish.** Past its radius nothing changes. Drag it bigger, or use **Cylinder (flat)**.
-- **Clicking a cutout to select it.** In a cutout mode, that adds a new one. Switch to **Select** first.
-- **Rotating a tool in the bin.** Square and rectangular cutouts move with the tool but keep their angle. Round ones are not affected.
+## Extra pockets
+
+The other shapes are plain cutouts for anything else: a cable, a bit, a loose part. They stay where you put them and use the depth and size you give them. They are not kept inside the walls, and **Auto-size grid** does not make room for them. An amber outline means one cuts into the bin wall.
+
+Finger scoops from before grips existed keep working and look the same. To turn a cutout into a grip, select it and change its **Shape**.
+
+## Good to know
+
+- **A contrast insert** does not have a hole for a grip. Where **Lift an end** goes under the tool, the insert spans the gap, so leave the insert out of that bin.
+- **A tool that stands well above the bin** may not need a grip. The settings say so when you have entered the tool's thickness.

@@ -34,7 +34,7 @@ A tool with a thick head and a thin handle can have a pocket that is deep at one
 - **Divider angle** turns the line. **Swap sides** gives the second depth to the other part.
 - **Use one depth** removes the divider.
 
-The divider moves and turns with the tool. Clearance is added to the deeper part at the step, as at any other pocket wall. Finger cutouts that inherit their depth use the tool pocket depth on both sides. A contrast insert comes out as two pieces, one for each floor.
+The divider moves and turns with the tool. Clearance is added to the deeper part at the step, as at any other pocket wall. Finger grips follow the depth of the part they are on. Other cutouts that inherit their depth use the tool pocket depth on both sides. A contrast insert comes out as two pieces, one for each floor.
 
 ### Pocket floor
 
@@ -62,7 +62,9 @@ Enabled by default for new bins. The grid automatically expands or contracts to 
 
 An amber dashed outline marks a tool that reaches beyond the printable area. It may be clipped in the generated pocket; you can still preview and export the bin.
 
-An amber outline on a cutout means it cuts into the bin wall. Cutouts are not clipped at the wall the way tool pockets are, so one placed close to the edge can thin the wall or open it. Select the cutout to see how much wall is left. An open finger notch may be what you want, so this does not stop you exporting.
+An amber outline on a finger grip means a finger does not fit there. Select the grip to see what is in the way: the wall, a tool, or its own size. Grips are clipped at the wall, and an auto-sized bin makes room for them.
+
+An amber outline on any other cutout means it cuts into the bin wall. These cutouts are not clipped at the wall the way tool pockets are, so one placed close to the edge can thin the wall or open it. Select the cutout to see how much wall is left. An open finger notch may be what you want, so this does not stop you exporting.
 
 ## Recentre
 

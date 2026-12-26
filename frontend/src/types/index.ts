@@ -26,7 +26,7 @@ export interface FingerHole {
   disabled?: boolean
 }
 
-export type CutoutShape = 'circle' | 'cylinder' | 'scoop' | 'square' | 'rectangle' | 'filleted_rectangle'
+export type CutoutShape = 'circle' | 'cylinder' | 'scoop' | 'square' | 'rectangle' | 'filleted_rectangle' | 'pinch' | 'lift'
 
 export interface Polygon {
   id: string

@@ -78,49 +78,75 @@ describe('bin cutouts', () => {
     expect(onPlacedToolsChange).toHaveBeenLastCalledWith([{ ...tool, shaped_floor: false }])
   })
 
-  it('chooses an owner explicitly, then places a saved-size scoop beside its outline', () => {
-    localStorage.setItem('tracefinity-settings', JSON.stringify({ cutoutDefaults: { scoop: { radius: 7 } } }))
+  const square = (id: string, x: number) => ({
+    id, tool_id: `source-${id}`, name: `Tool ${id}`, rotation: 0,
+    points: [{ x, y: 15 }, { x: x + 20, y: 15 }, { x: x + 20, y: 35 }, { x, y: 35 }],
+    finger_holes: [], interior_rings: [],
+  })
+  const renderPlacing = (tools: ReturnType<typeof square>[], shape?: string) => {
+    localStorage.setItem('tracefinity-settings', JSON.stringify({ cutoutShape: shape, cutoutDefaults: { cylinder: { radius: 7 } } }))
     const onPlacedToolsChange = vi.fn()
-    const tool = {
-      id: 'placed', tool_id: 'source', name: 'Tool', rotation: 0,
-      points: [{ x: 15, y: 15 }, { x: 35, y: 15 }, { x: 35, y: 35 }, { x: 15, y: 35 }],
-      finger_holes: [], interior_rings: [],
-    }
-    render(<BinEditor {...baseProps} placedTools={[tool]} onPlacedToolsChange={onPlacedToolsChange} />)
+    render(<BinEditor {...baseProps} placedTools={tools} onPlacedToolsChange={onPlacedToolsChange} />)
     const canvas = screen.getByTestId('bin-canvas')
     vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 742, height: 702 } as DOMRect)
-    fireEvent.click(screen.getByTitle('Add cutout to a tool'))
+    fireEvent.click(screen.getByText('Add cutout'))
+    return { canvas, onPlacedToolsChange, tap: (x: number, y: number) => fireEvent.click(canvas, { clientX: 10 + x * 8, clientY: 10 + y * 8 }) }
+  }
+
+  it('asks which tool owns a plain cutout only when there are several', () => {
+    const { canvas, onPlacedToolsChange, tap } = renderPlacing([square('a', 5), square('b', 35)], 'cylinder')
     expect(screen.getByText(/Tap the tool that should own/)).toBeTruthy()
-    const outline = canvas.querySelector('path')!
-    fireEvent.mouseDown(outline, { clientX: 210, clientY: 210 })
-    fireEvent.mouseUp(outline, { clientX: 210, clientY: 210 })
-    fireEvent.click(outline, { clientX: 210, clientY: 210 })
-    expect(screen.getByRole('status').textContent).toMatch(/Placing finger scoop for Tool/)
+    const outline = canvas.querySelectorAll('path')[1]
+    fireEvent.click(outline, { clientX: 370, clientY: 210 })
+    expect(screen.getByRole('status').textContent).toMatch(/Placing cylinder for Tool b/)
     expect(onPlacedToolsChange).not.toHaveBeenCalled()
-    fireEvent.click(canvas, { clientX: 370, clientY: 210 })
-    expect(onPlacedToolsChange).toHaveBeenCalledWith([
-      expect.objectContaining({ finger_holes: [expect.objectContaining({ radius: 7, shape: 'scoop', x: 45, y: 25, bin_override: true })] }),
+    tap(30, 25)
+    expect(onPlacedToolsChange.mock.calls[0][0][1].finger_holes).toEqual([
+      expect.objectContaining({ radius: 7, shape: 'cylinder', x: 30, y: 25, bin_override: true }),
     ])
-    localStorage.removeItem('tracefinity-settings')
+  })
+
+  it('places a plain cutout straight away for the only tool', () => {
+    const { onPlacedToolsChange, tap } = renderPlacing([square('a', 15)], 'cylinder')
+    tap(45, 25)
+    expect(onPlacedToolsChange.mock.calls[0][0][0].finger_holes).toEqual([expect.objectContaining({ x: 45, y: 25 })])
+  })
+
+  it.each([undefined, 'scoop'])('puts a grip on the edge of the nearest tool (saved shape %s)', shape => {
+    const { onPlacedToolsChange, tap } = renderPlacing([square('a', 5), square('b', 35)], shape)
+    tap(62, 25)
+    const [a, b] = onPlacedToolsChange.mock.calls[0][0]
+    expect(a.finger_holes).toEqual([])
+    expect(b.finger_holes).toEqual([expect.objectContaining({ shape: 'pinch', x: 55, y: 25, width: 26, height: 18, bin_override: true })])
+  })
+
+  it('slides a grip along the edge and changes its kind and finger room', () => {
+    const tool = { ...square('a', 15), finger_holes: [{ id: 'g', x: 35, y: 25, radius: 15, shape: 'pinch' as const, depth_override: 12 }] }
+    let latest = [tool] as PlacedTool[]
+    function Harness() {
+      const [tools, setTools] = useState<PlacedTool[]>([tool])
+      return <BinEditor {...baseProps} placedTools={tools} onPlacedToolsChange={next => { latest = next; setTools(next) }} />
+    }
+    vi.stubGlobal('requestAnimationFrame', (run: FrameRequestCallback) => { run(0); return 0 })
+    render(<Harness />)
+    vi.spyOn(screen.getByTestId('bin-canvas'), 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 742, height: 702 } as DOMRect)
+    fireEvent.mouseDown(screen.getByTestId('grip'), { clientX: 10 + 35 * 8, clientY: 10 + 25 * 8 })
+    fireEvent.mouseMove(window, { clientX: 10 + 27 * 8, clientY: 10 + 45 * 8 })
+    fireEvent.mouseUp(window)
+    expect(latest[0].finger_holes[0]).toMatchObject({ x: 27, y: 35, bin_override: true })
+    expect(screen.queryByLabelText('Resize cutout')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Gloves' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Lift an end' }))
+    expect(latest[0].finger_holes[0]).toMatchObject({ shape: 'lift', width: 34, height: 24, depth_override: null })
+    vi.unstubAllGlobals()
   })
 
   it('places a cutout without crypto.randomUUID, as over plain HTTP', () => {
     vi.stubGlobal('crypto', {})
-    const onPlacedToolsChange = vi.fn()
-    const tool = {
-      id: 'placed', tool_id: 'source', name: 'Tool', rotation: 0,
-      points: [{ x: 15, y: 15 }, { x: 35, y: 15 }, { x: 35, y: 35 }, { x: 15, y: 35 }],
-      finger_holes: [], interior_rings: [],
-    }
-    render(<BinEditor {...baseProps} placedTools={[tool]} onPlacedToolsChange={onPlacedToolsChange} />)
-    const canvas = screen.getByTestId('bin-canvas')
-    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 742, height: 702 } as DOMRect)
-    fireEvent.click(screen.getByTitle('Add cutout to a tool'))
-    fireEvent.click(canvas.querySelector('path')!, { clientX: 210, clientY: 210 })
-    fireEvent.click(canvas, { clientX: 370, clientY: 210 })
-    expect(onPlacedToolsChange).toHaveBeenCalledWith([
-      expect.objectContaining({ finger_holes: [expect.objectContaining({ id: expect.stringMatching(/^bin-fh-/), x: 45, y: 25 })] }),
-    ])
+    const { onPlacedToolsChange, tap } = renderPlacing([square('a', 15)])
+    tap(45, 25)
+    expect(onPlacedToolsChange.mock.calls[0][0][0].finger_holes).toEqual([expect.objectContaining({ id: expect.stringMatching(/^bin-fh-/) })])
     vi.unstubAllGlobals()
   })
 

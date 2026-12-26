@@ -6,6 +6,8 @@ import type { SymmetryAxis } from '@/lib/symmetry'
 import { polygonPathData, smoothPathData } from '@/lib/svg'
 import { DISPLAY_SCALE } from '@/lib/constants'
 import { isRectangularCutout } from '@/lib/cutouts'
+import { isGrip } from '@/lib/grips'
+import { toolFootprint } from '@/lib/toolPlacement'
 import { CutoutOverlay } from '@/components/CutoutOverlay'
 import type { EditMode, Selection } from '@/components/ToolEditorToolbar'
 import type { EraserBrush } from '@/hooks/useOutlineEraser'
@@ -42,6 +44,10 @@ interface Props {
 
   // cutout holes
   displayHoles: FingerHole[]
+  // the unsmoothed outline, which grips follow
+  rawPoints: Point[]
+  cutoutNotes: Map<string, string>
+  onHover: (e: React.MouseEvent | null) => void
   handleHoleMouseDown: (holeId: string) => (e: React.MouseEvent) => void
   handleResizeMouseDown: (holeId: string, cornerIndex?: number) => (e: React.MouseEvent) => void
   handleHoleRotateMouseDown: (holeId: string) => (e: React.MouseEvent) => void
@@ -69,7 +75,7 @@ export function ToolEditorCanvas({
   displayPoints, smoothed, interiorRings,
   points, editMode, selection,
   handleEdgeClick, handleVertexMouseDown,
-  displayHoles, handleHoleMouseDown, handleResizeMouseDown, handleHoleRotateMouseDown,
+  displayHoles, rawPoints, cutoutNotes, onHover, handleHoleMouseDown, handleResizeMouseDown, handleHoleRotateMouseDown,
   handleRotatePolygonMouseDown, onRingClick,
   sourceImageContext, showSourceImage, sourceImageOpacity,
   symmetryAxis, onAxisMouseDown,
@@ -102,6 +108,8 @@ export function ToolEditorCanvas({
           style={{ overflow: 'hidden', backgroundColor: 'var(--color-foam)' }}
           onClick={handleBackgroundClick}
           onMouseDown={handleSvgMouseDown}
+          onMouseMove={onHover}
+          onMouseLeave={() => onHover(null)}
           onPointerDown={onEraserPointerDown}
           onPointerMove={onEraserPointerMove}
           onPointerLeave={onEraserPointerLeave}
@@ -271,20 +279,11 @@ export function ToolEditorCanvas({
           {editMode === 'select' && displayPoints.length > 0 && (() => {
             const s = zvbW / 800
             const pad = 8 * s
-            let bMinX = Infinity, bMinY = Infinity, bMaxX = -Infinity, bMaxY = -Infinity
-            for (const p of displayPoints) {
-              bMinX = Math.min(bMinX, p.x); bMinY = Math.min(bMinY, p.y)
-              bMaxX = Math.max(bMaxX, p.x); bMaxY = Math.max(bMaxY, p.y)
-            }
-            for (const fh of displayHoles) {
-              const r = isRectangularCutout(fh.shape) ? Math.max(fh.width || 0, fh.height || 0) / 2 : fh.radius
-              bMinX = Math.min(bMinX, fh.x - r); bMinY = Math.min(bMinY, fh.y - r)
-              bMaxX = Math.max(bMaxX, fh.x + r); bMaxY = Math.max(bMaxY, fh.y + r)
-            }
-            const dMinX = bMinX * DISPLAY_SCALE - pad
-            const dMinY = bMinY * DISPLAY_SCALE - pad
-            const dMaxX = bMaxX * DISPLAY_SCALE + pad
-            const dMaxY = bMaxY * DISPLAY_SCALE + pad
+            const box = toolFootprint({ points: rawPoints, finger_holes: displayHoles })
+            const dMinX = box.minX * DISPLAY_SCALE - pad
+            const dMinY = box.minY * DISPLAY_SCALE - pad
+            const dMaxX = box.maxX * DISPLAY_SCALE + pad
+            const dMaxY = box.maxY * DISPLAY_SCALE + pad
             const cornerSize = 28 * s
             const corners = [
               { x: dMinX, y: dMinY },
@@ -330,6 +329,8 @@ export function ToolEditorCanvas({
           {/* finger holes / cutouts */}
           <CutoutOverlay
             holes={displayHoles}
+            outline={rawPoints}
+            warnings={cutoutNotes}
             zoom={zoom}
             interactive
             selectedId={selection?.type === 'hole' ? selection.holeId : undefined}
@@ -341,7 +342,7 @@ export function ToolEditorCanvas({
           {/* selected hole handles */}
           {selection?.type === 'hole' && (() => {
             const fh = displayHoles.find(h => h.id === selection.holeId)
-            if (!fh) return null
+            if (!fh || isGrip(fh.shape)) return null
             const x = fh.x * DISPLAY_SCALE
             const y = fh.y * DISPLAY_SCALE
             const r = fh.radius * DISPLAY_SCALE
