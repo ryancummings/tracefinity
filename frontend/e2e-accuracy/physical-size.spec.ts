@@ -51,11 +51,11 @@ async function createScannedBin(page: Page, { accurate = true } = {}) {
   await page.waitForURL(/\/bins\//)
   await expect(page.getByRole('button', { name: 'Export', exact: true })).toBeVisible({ timeout: 90_000 })
   if (accurate) {
-    // Sharp fixture corners require Accurate output; Smooth deliberately rounds them.
+    // Sharp fixture corners need smoothing off; it deliberately rounds them.
     await page.getByTestId('bin-canvas').locator('path[fill-rule="evenodd"]').first().click()
     const generated = page.waitForResponse(response =>
       response.url().endsWith('/generate') && response.request().method() === 'POST')
-    await page.getByRole('button', { name: 'Accurate', exact: true }).click()
+    await page.getByRole('button', { name: 'Off', exact: true }).click()
     await generated
   }
 }
@@ -138,7 +138,7 @@ test('export uses current clearance after a slow settings save', async ({ page }
   expect(measurement.boundary_error_mm).toBeLessThan(1)
 })
 
-test('Detail preserves a manual size correction through saved STL export', async ({ page }, testInfo) => {
+test('Thinning out points preserves a manual size correction through saved STL export', async ({ page }, testInfo) => {
   await createScannedBin(page)
   const binId = page.url().split('/bins/')[1]
   const bin = await (await page.request.get(`/api/bins/${binId}`)).json()
@@ -175,7 +175,7 @@ test('Detail preserves a manual size correction through saved STL export', async
   await page.mouse.down()
   await page.mouse.move(target.to.x, target.to.y, { steps: 5 })
   await page.mouse.up()
-  await expect(page.getByText('5 vertices, 0 cutouts · 72.0×30.0 mm', { exact: true })).toBeVisible()
+  await expect(page.getByText('5 points, 0 cutouts · 72.0×30.0 mm', { exact: true })).toBeVisible()
   expect((await saved).ok()).toBeTruthy()
   const corrected = await (await page.request.get(`/api/tools/${toolId}`)).json()
   expect(width(corrected.points)).toBeCloseTo(72, 2)
@@ -184,7 +184,8 @@ test('Detail preserves a manual size correction through saved STL export', async
     response.url().endsWith(`/api/tools/${toolId}`)
     && response.request().method() === 'PUT'
     && response.request().postDataJSON().points.length < corrected.points.length)
-  const detail = page.locator('input[type="range"][min="0"][max="1"][step="0.01"]')
+  await page.getByRole('button', { name: /^Smoothing:/ }).click()
+  const detail = page.getByRole('slider', { name: 'Points to drag' })
   await detail.fill('0.5')
   await detail.dispatchEvent('pointerup')
   expect((await detailSaved).ok()).toBeTruthy()

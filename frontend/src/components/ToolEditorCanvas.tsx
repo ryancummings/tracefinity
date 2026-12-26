@@ -3,7 +3,7 @@
 import { RefObject, useState } from 'react'
 import type { Point, FingerHole, ToolImageContext } from '@/types'
 import type { SymmetryAxis } from '@/lib/symmetry'
-import { polygonPathData, smoothPathData } from '@/lib/svg'
+import { polygonPathData } from '@/lib/svg'
 import { DISPLAY_SCALE } from '@/lib/constants'
 import { isRectangularCutout } from '@/lib/cutouts'
 import { isGrip } from '@/lib/grips'
@@ -32,6 +32,8 @@ interface Props {
 
   // polygon
   displayPoints: Point[]
+  // what bins and SVG files are cut from, in display units
+  cutPath: string
   smoothed: boolean
   interiorRings?: Point[][]
 
@@ -45,8 +47,6 @@ interface Props {
   // cutout holes
   displayHoles: FingerHole[]
   gripPreview: FingerHole | null
-  // the unsmoothed outline, which grips follow
-  rawPoints: Point[]
   cutoutNotes: Map<string, string>
   onHover: (e: React.MouseEvent | null) => void
   handleHoleMouseDown: (holeId: string) => (e: React.MouseEvent) => void
@@ -73,10 +73,10 @@ export function ToolEditorCanvas({
   svgRef, zvbX, zvbY, zvbW, zvbH, isCutoutMode,
   handleBackgroundClick, handleSvgMouseDown,
   gridMinX, gridMaxX, gridMinY, gridMaxY, gridStep, zoom,
-  displayPoints, smoothed, interiorRings,
+  displayPoints, cutPath, smoothed, interiorRings,
   points, editMode, selection,
   handleEdgeClick, handleVertexMouseDown,
-  displayHoles, gripPreview, rawPoints, cutoutNotes, onHover, handleHoleMouseDown, handleResizeMouseDown, handleHoleRotateMouseDown,
+  displayHoles, gripPreview, cutoutNotes, onHover, handleHoleMouseDown, handleResizeMouseDown, handleHoleRotateMouseDown,
   handleRotatePolygonMouseDown, onRingClick,
   sourceImageContext, showSourceImage, sourceImageOpacity,
   symmetryAxis, onAxisMouseDown,
@@ -162,12 +162,24 @@ export function ToolEditorCanvas({
 
           {/* polygon fill */}
           <path
-            d={smoothed ? smoothPathData(displayPoints, interiorRings, DISPLAY_SCALE) : polygonPathData(displayPoints, interiorRings, DISPLAY_SCALE)}
+            d={cutPath}
             fillRule="evenodd"
             fill={sourceImage ? 'rgb(var(--canvas-line-rgb) / 0.12)' : 'var(--canvas-pocket)'}
             stroke={sourceImage ? 'var(--canvas-line)' : 'var(--color-pocket)'}
             strokeWidth={(sourceImage ? 2.5 : 2) / zoom}
           />
+
+          {/* the trace the points lie on, where smoothing leaves it */}
+          {smoothed && (
+            <path
+              data-testid="trace-line"
+              d={polygonPathData(displayPoints, interiorRings, DISPLAY_SCALE)}
+              fill="none"
+              stroke="rgba(255,255,255,0.75)"
+              strokeWidth={1.25 / zoom}
+              className="pointer-events-none"
+            />
+          )}
 
           {/* symmetry axis */}
           {symmetryAxis && (() => {
@@ -240,7 +252,7 @@ export function ToolEditorCanvas({
           })}
 
           {/* point eraser: every point is a target, so show them all */}
-          {erasing && !smoothed && (
+          {erasing && (
             <g className="pointer-events-none" data-testid="eraser-points">
               {[displayPoints, ...(interiorRings ?? [])].flatMap((ring, r) => ring.map((p, i) => (
                 <circle key={`e-${r}-${i}`} cx={p.x * DISPLAY_SCALE} cy={p.y * DISPLAY_SCALE} r={3 * zvbW / 800} fill="var(--canvas-line)" />
@@ -260,8 +272,8 @@ export function ToolEditorCanvas({
             />
           )}
 
-          {/* vertex handles (hidden when smoothed) */}
-          {!smoothed && (editMode === 'select' || editMode === 'add-vertex' || editMode === 'delete-vertex') && displayPoints.map((p, idx) => (
+          {/* vertex handles */}
+          {(editMode === 'select' || editMode === 'add-vertex' || editMode === 'delete-vertex') && displayPoints.map((p, idx) => (
             <circle
               key={`v-${idx}`}
               cx={p.x * DISPLAY_SCALE}
@@ -280,7 +292,7 @@ export function ToolEditorCanvas({
           {editMode === 'select' && displayPoints.length > 0 && (() => {
             const s = zvbW / 800
             const pad = 8 * s
-            const box = toolFootprint({ points: rawPoints, finger_holes: displayHoles })
+            const box = toolFootprint({ points: displayPoints, finger_holes: displayHoles })
             const dMinX = box.minX * DISPLAY_SCALE - pad
             const dMinY = box.minY * DISPLAY_SCALE - pad
             const dMaxX = box.maxX * DISPLAY_SCALE + pad
@@ -330,7 +342,7 @@ export function ToolEditorCanvas({
           {/* finger holes / cutouts */}
           <CutoutOverlay
             holes={displayHoles}
-            outline={rawPoints}
+            outline={displayPoints}
             warnings={cutoutNotes}
             zoom={zoom}
             interactive
@@ -343,7 +355,7 @@ export function ToolEditorCanvas({
           {/* not interactive, so clicks and panning reach the canvas under it */}
           {gripPreview && (
             <g opacity={0.7} className="pointer-events-none">
-              <CutoutOverlay holes={[gripPreview]} outline={rawPoints} zoom={zoom} warnings={cutoutNotes} />
+              <CutoutOverlay holes={[gripPreview]} outline={displayPoints} zoom={zoom} warnings={cutoutNotes} />
             </g>
           )}
 

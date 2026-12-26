@@ -35,6 +35,7 @@ import {
 } from '@/lib/constants'
 import { cutoutWallWarnings, toolsOutsidePrintableArea } from '@/lib/binSizing'
 import { binSpace, gripWarnings } from '@/lib/grips'
+import type { Smoothing } from '@/lib/smoothing'
 import { type Box as BoundingBox, findToolSpot, toolSpace, union } from '@/lib/toolPlacement'
 import { takeNewBin } from '@/lib/newBin'
 import { lacksGrip, waysToMakeRoom, withStartingGrip } from '@/lib/startingGrip'
@@ -91,7 +92,6 @@ export default function BinPage() {
   const [smoothLevels, setSmoothLevels] = useState<Map<string, number>>(new Map())
   // thickness by tool id, for tools that have one
   const [toolThickness, setToolThickness] = useState<Map<string, number>>(new Map())
-  const smoothLevelTimerRef = useRef<NodeJS.Timeout | null>(null)
 
   const [autoSize, setAutoSize] = useState(true)
   // name of a tool added to a fixed-size bin with no free space left
@@ -373,24 +373,18 @@ export default function BinPage() {
     }
   }
 
-  const handleToggleSmoothed = useCallback(async (toolId: string, smoothed: boolean) => {
+  const handleSmoothingChange = useCallback(async (toolId: string, { smoothed, level }: Smoothing) => {
     try {
-      await updateTool(toolId, { smoothed })
+      // saved first: the bin is generated from the tool on the server
+      await updateTool(toolId, { smoothed, smooth_level: level })
       setSmoothedToolIds(prev => {
         const next = new Set(prev)
         if (smoothed) next.add(toolId)
         else next.delete(toolId)
         return next
       })
+      setSmoothLevels(prev => new Map(prev).set(toolId, level))
     } catch { /* ignore */ }
-  }, [])
-
-  const handleSmoothLevelChange = useCallback((toolId: string, level: number) => {
-    setSmoothLevels(prev => new Map(prev).set(toolId, level))
-    if (smoothLevelTimerRef.current) clearTimeout(smoothLevelTimerRef.current)
-    smoothLevelTimerRef.current = setTimeout(() => {
-      updateTool(toolId, { smooth_level: level }).catch(() => {})
-    }, 300)
   }, [])
 
   const handleThicknessChange = useCallback(async (toolId: string, mm: number | null) => {
@@ -659,9 +653,8 @@ export default function BinPage() {
                   onEditTool={(toolId) => router.push(projectSource.scopedHref(`/tools/${toolId}`))}
                   smoothedToolIds={smoothedToolIds}
                   shapedToolIds={shapedToolIds}
-                  onToggleSmoothed={handleToggleSmoothed}
                   smoothLevels={smoothLevels}
-                  onSmoothLevelChange={handleSmoothLevelChange}
+                  onSmoothingChange={handleSmoothingChange}
                   toolThickness={toolThickness}
                   onThicknessChange={handleThicknessChange}
                   onDraggingChange={setIsDragging}

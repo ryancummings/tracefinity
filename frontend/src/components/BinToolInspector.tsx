@@ -5,6 +5,8 @@ import { NumericInput } from '@/components/NumericInput'
 import { OptionalNumber } from '@/components/OptionalNumber'
 import { BinInspectorPanel } from '@/components/BinInspectorPanel'
 import { SuggestGripButton } from '@/components/SuggestGripButton'
+import { SmoothingField } from '@/components/SmoothingField'
+import type { Smoothing } from '@/lib/smoothing'
 import { EASY_GRAB_MM, isGrip } from '@/lib/grips'
 import { sliderFill } from '@/lib/utils'
 import { formatMm, TOOL_THICKNESS_MAX } from '@/lib/stacking'
@@ -23,8 +25,7 @@ interface Props {
   thickness?: number | null
   onThicknessChange?: (toolId: string, mm: number | null) => void
   insertHeight?: number
-  onToggleSmoothed?: (toolId: string, smoothed: boolean) => void
-  onSmoothLevelChange?: (toolId: string, level: number) => void
+  onSmoothingChange?: (toolId: string, smoothing: Smoothing) => void
   onDepthChange: (depth: number | null) => void
   onDepthSplitChange?: (split: DepthSplit | null) => void
   // only for tools with a shape
@@ -35,7 +36,7 @@ interface Props {
   onRemove: () => void
 }
 
-export function BinToolInspector({ tool, binDepth, maxDepth, smoothed, smoothLevel, thickness = null, onThicknessChange, insertHeight = 0, onToggleSmoothed, onSmoothLevelChange, onDepthChange, onDepthSplitChange, onShapedFloorChange, onSuggestGrip, onEdit, onRemove }: Props) {
+export function BinToolInspector({ tool, binDepth, maxDepth, smoothed, smoothLevel, thickness = null, onThicknessChange, insertHeight = 0, onSmoothingChange, onDepthChange, onDepthSplitChange, onShapedFloorChange, onSuggestGrip, onEdit, onRemove }: Props) {
   const clampDepth = (value: number) => Math.min(maxDepth, Math.max(Math.min(5, maxDepth), value))
   const defaultDepth = clampDepth(binDepth)
   const effectiveDepth = clampDepth(tool.depth_override ?? binDepth)
@@ -127,15 +128,10 @@ export function BinToolInspector({ tool, binDepth, maxDepth, smoothed, smoothLev
           </p>
         </div>
       )}
-      {onToggleSmoothed && (
+      {onSmoothingChange && (
         <div className="mt-4">
-          <span className="text-xs">Outline <span className="text-text-secondary">(in every bin with this tool)</span></span>
-          <div className="mt-1 flex rounded border border-border overflow-hidden">
-            <button onClick={() => onToggleSmoothed(tool.tool_id, false)} className={`min-h-8 flex-1 px-2 text-xs font-medium coarse:min-h-11 ${!smoothed ? 'bg-accent text-on-accent' : 'text-text-secondary hover:bg-hover'}`}>Accurate</button>
-            <button onClick={() => onToggleSmoothed(tool.tool_id, true)} className={`min-h-8 flex-1 px-2 text-xs font-medium coarse:min-h-11 ${smoothed ? 'bg-accent text-on-accent' : 'text-text-secondary hover:bg-hover'}`}>Smooth</button>
-          </div>
-          {smoothed && onSmoothLevelChange && <input aria-label="Smooth level" type="range" min={0} max={1} step={0.05} value={smoothLevel}
-            onChange={e => onSmoothLevelChange(tool.tool_id, parseFloat(e.target.value))} className="mt-2 w-full" style={sliderFill(smoothLevel, 0, 1)} />}
+          <span className="text-xs">Smoothing <span className="text-text-secondary">(in every bin with this tool)</span></span>
+          <SmoothingField smoothed={smoothed} level={smoothLevel} onChange={smoothing => onSmoothingChange(tool.tool_id, smoothing)} />
         </div>
       )}
       <div className="mt-4 flex gap-2">

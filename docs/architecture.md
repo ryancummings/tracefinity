@@ -66,7 +66,7 @@ tracefinity/
 │   │   │   ├── DrawerSketchCanvas.tsx # drawer plan SVG canvas (drag/drop)
 │   │   │   ├── DrawerSketch3D.tsx     # drawer plan 3D view (loads bin STLs)
 │   │   │   ├── ToolEditor.tsx         # tool editor orchestrator
-│   │   │   ├── ToolEditorToolbar.tsx  # tool toolbar (mode, smooth, undo)
+│   │   │   ├── ToolEditorToolbar.tsx  # tool toolbar (mode, transforms, undo)
 │   │   │   ├── ToolEditorCanvas.tsx   # tool SVG canvas
 │   │   │   ├── ToolShapeDialog.tsx    # pocket floor from a model or side photo
 │   │   │   ├── ProfileEditor.tsx      # side profile over its photo
