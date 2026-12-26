@@ -42,7 +42,16 @@ function limitVertices(points: Point[]): Point[] {
     const next = points[(i + 1) % points.length]
     return Math.hypot(next.x - p.x, next.y - p.y) > 1e-6
   })
-  for (let epsilon = 0.05; kept.length > MAX_VERTICES; epsilon *= 1.5) kept = simplifyPolygon(kept, epsilon)
+  if (kept.length < 3) return points
+  for (let epsilon = 0.05; kept.length > MAX_VERTICES; epsilon *= 1.5) {
+    const next = simplifyPolygon(kept, epsilon)
+    // handed back as it was: a strip this thin would collapse to a line
+    if (next === kept) {
+      const every = kept.length / MAX_VERTICES
+      return Array.from({ length: MAX_VERTICES }, (_, i) => kept[Math.floor(i * every)])
+    }
+    kept = next
+  }
   return kept
 }
 
@@ -136,7 +145,7 @@ export function outlineFitter(points: Point[]): OutlineFitter {
 interface Split { cost: number; ends: number[]; pieces: Piece[] }
 
 /** Straight lines that draw an arc to well within the tolerance. */
-function arcSteps(arc: Arc, tolerance: number): number {
+function arcSteps(arc: Pick<Arc, 'r' | 'sweep'>, tolerance: number): number {
   const sagitta = Math.min(Math.max(tolerance / 2, 0.05), 0.4)
   const step = Math.min(MAX_ARC_STEP, 2 * Math.acos(Math.max(0, 1 - sagitta / arc.r)))
   return Math.max(2, Math.ceil(Math.abs(arc.sweep) / step))
@@ -194,12 +203,21 @@ function joint(before: Piece, after: Piece, vertex: Point): Point {
   return { x: (p.x + other.x) / 2, y: (p.y + other.y) / 2 }
 }
 
-function arcPoints(arc: Arc, start: Point, tolerance: number): Point[] {
-  const count = arcSteps(arc, tolerance)
-  const turn = arc.sweep / count
+/** Points along an arc between its two joints, or all the way round where it is the whole outline. */
+function arcPoints(arc: Arc, start: Point, end: Point | null, tolerance: number): Point[] {
+  const first = Math.atan2(start.y - arc.y, start.x - arc.x)
+  const way = Math.sign(arc.sweep), round = 2 * Math.PI
+  let sweep = way * round
+  if (end) {
+    // the joints can lie well short of or past the traced points the arc was fitted to
+    const between = Math.atan2(end.y - arc.y, end.x - arc.x) - first
+    sweep = between + round * Math.round((arc.sweep - between) / round)
+    if (sweep * way <= 0) return []
+  }
+  const count = arcSteps({ r: arc.r, sweep }, tolerance)
+  const turn = sweep / count
   // straight lines between points on the circle would lie inside it on average
   const r = arc.r + arc.r * (1 - Math.cos(turn / 2)) * 2 / 3
-  const first = Math.atan2(start.y - arc.y, start.x - arc.x)
   return Array.from({ length: count - 1 }, (_, i) => {
     const angle = first + turn * (i + 1)
     return { x: arc.x + r * Math.cos(angle), y: arc.y + r * Math.sin(angle) }
@@ -237,7 +255,7 @@ function fitAt(fitter: OutlineFitter, tolerance: number): Point[] {
   const joints = pieces.map((piece, i) => joint(piece, pieces[(i + 1) % pieces.length], vertices[ends[i]]))
   const fitted = pieces.flatMap((piece, i) => {
     const start = joints[(i + pieces.length - 1) % pieces.length]
-    return piece.kind === 'arc' ? [start, ...arcPoints(piece, start, tolerance)] : [start]
+    return piece.kind === 'arc' ? [start, ...arcPoints(piece, start, pieces.length > 1 ? joints[i] : null, tolerance)] : [start]
   })
 
   const limit = 2 * tolerance

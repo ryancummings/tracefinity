@@ -73,6 +73,26 @@ describe('fitOutline', () => {
     expect(fitted.filter(p => Math.abs(p.x) < 45)).toHaveLength(0)
   })
 
+  it('ends a curve where the straight side starts, without doubling back or leaving a flat', () => {
+    // short samples on exact ends: the traced split and the fitted joint are farthest apart
+    for (const r of [6, 9, 12, 16]) {
+      for (const step of [1, 2, 3]) {
+        const end = (x: number, from: number) => Array.from({ length: 41 }, (_, i) => {
+          const angle = from + Math.PI * i / 40
+          return { x: x + r * Math.cos(angle), y: r * Math.sin(angle) }
+        })
+        const slot = [...end(40, -Math.PI / 2), ...end(-40, Math.PI / 2)]
+        const fitted = tidy(trace(slot, step, 0.05))
+        const turns = fitted.map((p, i) => {
+          const a = fitted[(i + fitted.length - 1) % fitted.length], b = fitted[(i + 1) % fitted.length]
+          return Math.atan2((p.x - a.x) * (b.y - p.y) - (p.y - a.y) * (b.x - p.x), (p.x - a.x) * (b.x - p.x) + (p.y - a.y) * (b.y - p.y))
+        })
+        expect(Math.min(...turns), `radius ${r}, step ${step}`).toBeGreaterThan(-0.05)
+        expect(farthest(slot, fitted), `radius ${r}, step ${step}`).toBeLessThan(0.2)
+      }
+    }
+  })
+
   it('keeps a narrow slot open', () => {
     const open = [
       { x: 0, y: 0 }, { x: 60, y: 0 }, { x: 60, y: 14 }, { x: 20, y: 14 }, { x: 20, y: 16 }, { x: 60, y: 16 }, { x: 60, y: 30 }, { x: 0, y: 30 },
@@ -98,6 +118,20 @@ describe('fitOutline', () => {
     expect(tidy(circle(60, 5000)).length).toBeLessThan(60)
     const triangle = [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 0, y: 10 }]
     expect(tidy(triangle)).toEqual(triangle)
+  })
+
+  it('finishes on a long strip too thin to thin out by tolerance', () => {
+    const side = (y: number) => Array.from({ length: 200 }, (_, i) => ({ x: i / 2, y: y + (i % 2 ? 0.045 : -0.045) }))
+    const strip = [...side(0), ...side(0.01).reverse()]
+    const fitter = outlineFitter(strip)
+
+    expect(fitter.vertices.length).toBeLessThanOrEqual(240)
+    expect(farthest(strip, fitOutline(fitter, TIDY_MM))).toBeLessThan(1)
+  })
+
+  it('leaves an outline alone when its points are nearly all in one place', () => {
+    const speck = [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }, { x: 5, y: 0 }]
+    expect(tidy(speck)).toEqual(speck)
   })
 })
 

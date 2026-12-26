@@ -213,10 +213,11 @@ describe('ToolEditor smoothing', () => {
       ...side(12, (t, o) => ({ x: 80 - 80 * t, y: 30 + o })), ...side(8, (t, o) => ({ x: o, y: 30 - 30 * t })),
     ]
     let current = wobbly
+    let changes = 0
     function Editor() {
       const [outline, setOutline] = useState(wobbly)
       return <ToolEditor points={outline} fingerHoles={[]} smoothed smoothLevel={0.5}
-        onPointsChange={next => { current = next; setOutline(next) }} onFingerHolesChange={() => {}} onSmoothingChange={() => {}} />
+        onPointsChange={next => { current = next; changes++; setOutline(next) }} onFingerHolesChange={() => {}} onSmoothingChange={() => {}} />
     }
     render(<Editor />)
     openSmoothing()
@@ -224,6 +225,9 @@ describe('ToolEditor smoothing', () => {
 
     expect(current).toHaveLength(4)
     expect(screen.getByText('4 of 40')).toBeTruthy()
+    // a second press has nothing to change, so it is not a step to undo
+    fireEvent.click(screen.getByRole('button', { name: 'Tidy up points' }))
+    expect(changes).toBe(1)
     fireEvent.click(screen.getByTitle('Undo (Ctrl+Z)'))
     expect(current).toEqual(wobbly)
     expect(screen.getByText('All 40')).toBeTruthy()

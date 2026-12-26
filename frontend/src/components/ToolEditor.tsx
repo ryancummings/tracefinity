@@ -386,21 +386,31 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
     if (next) onPointsRef.current(next)
   }, [deriveSimplified])
 
+  const keepSimplified = useCallback((next: Point[]) => {
+    pushHistory({ points: next, fingerHoles: holesRef.current, interiorRings: currentRingsRef.current },
+      imageTransformRef.current, baseRef.current ?? next)
+    onPointsRef.current(next)
+  }, [pushHistory])
+
   const commitSimplify = useCallback(() => {
     if (!simplifyPending.current) return
     simplifyPending.current = false
     const next = deriveSimplified(simplifyLevelRef.current)
-    if (!next) return
-    pushHistory({ points: next, fingerHoles: holesRef.current, interiorRings: currentRingsRef.current },
-      imageTransformRef.current, baseRef.current ?? next)
-    onPointsRef.current(next)
-  }, [deriveSimplified, pushHistory])
+    if (next) keepSimplified(next)
+  }, [deriveSimplified, keepSimplified])
 
   const tidyUp = useCallback(() => {
     if (!baseRef.current) return
-    previewSimplify(accuracyForEpsilon(baseRef.current, TIDY_MM))
-    commitSimplify()
-  }, [previewSimplify, commitSimplify])
+    const level = accuracyForEpsilon(baseRef.current, TIDY_MM)
+    const next = deriveSimplified(level)
+    if (!next) return
+    simplifyPending.current = false
+    simplifyLevelRef.current = level
+    setSimplifyLevel(level)
+    const now = pointsRef.current
+    if (next.length === now.length && next.every((p, i) => p.x === now[i].x && p.y === now[i].y)) return
+    keepSimplified(next)
+  }, [deriveSimplified, keepSimplified])
 
   const toggleMirror = useCallback(() => {
     if (mirrorMode) {
