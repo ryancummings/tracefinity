@@ -129,22 +129,22 @@ test.describe.serial('happy path', () => {
     const svgPath = page.locator('svg path[d]')
     await expect(svgPath.first()).toBeVisible({ timeout: 5_000 })
 
-    await expect(page.getByText(/\d+ vertices/)).toBeVisible()
+    await expect(page.getByText(/\d+ points/)).toBeVisible()
   })
 
-  test('toggle smooth', async () => {
-    // the editor always opens in the accurate view, independently of the
-    // tool's saved output preference
-    const statusText = page.getByText(/\d+ vertices/)
-    const accurateText = await statusText.textContent()
-    await expect(page.getByRole('button', { name: 'Accurate', exact: true })).toHaveAttribute('aria-pressed', 'true')
-    await expect(page.getByRole('button', { name: 'Output: Smooth' })).toHaveAttribute('aria-pressed', 'true')
+  test('change smoothing', async () => {
+    // new tools are smoothed, and the canvas shows that outline
+    const line = page.locator('svg path[fill-rule="evenodd"]').first()
+    const smooth = await line.getAttribute('d')
+    await page.getByRole('button', { name: 'Smoothing: Medium' }).click()
 
-    await page.getByRole('button', { name: 'Smooth', exact: true }).click()
-    await expect(statusText).not.toHaveText(accurateText!, { timeout: 5_000 })
+    await page.getByRole('button', { name: 'Off', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Smoothing: Off' })).toBeVisible()
+    await expect(line).not.toHaveAttribute('d', smooth!)
 
-    await page.getByRole('button', { name: 'Accurate', exact: true }).click()
-    await expect(statusText).toHaveText(accurateText!, { timeout: 5_000 })
+    await page.getByRole('button', { name: 'Medium', exact: true }).click()
+    await expect(line).toHaveAttribute('d', smooth!)
+    await page.getByRole('button', { name: 'Close', exact: true }).click()
   })
 
   test('rotating keeps the source photo aligned through undo/redo', async () => {

@@ -19,6 +19,7 @@ import { cutoutShapeLabel, resizeRoundCutout } from '@/lib/cutouts'
 import { type Space, changeShape, gripBlocked, gripBlockedText, isGrip, nearestEdge, nearestToolEdge, resolveGrip } from '@/lib/grips'
 import { nextSuggestion, suggestGrips } from '@/lib/gripSuggestions'
 import { type Box, toolSpace, union } from '@/lib/toolPlacement'
+import type { Smoothing } from '@/lib/smoothing'
 
 interface Props {
   placedTools: PlacedTool[]
@@ -45,9 +46,8 @@ interface Props {
   smoothedToolIds?: Set<string>
   // tools with a 3D model or side profile for their pocket floor
   shapedToolIds?: Set<string>
-  onToggleSmoothed?: (toolId: string, smoothed: boolean) => void
   smoothLevels?: Map<string, number>
-  onSmoothLevelChange?: (toolId: string, level: number) => void
+  onSmoothingChange?: (toolId: string, smoothing: Smoothing) => void
   toolThickness?: Map<string, number>
   onThicknessChange?: (toolId: string, mm: number | null) => void
   onDraggingChange?: (dragging: boolean) => void
@@ -99,9 +99,8 @@ export function BinEditor({
   onEditTool,
   smoothedToolIds,
   shapedToolIds,
-  onToggleSmoothed,
   smoothLevels,
-  onSmoothLevelChange,
+  onSmoothingChange,
   toolThickness,
   onThicknessChange,
   onDraggingChange,
@@ -774,7 +773,7 @@ export function BinEditor({
           smoothed={smoothedToolIds?.has(selectedTool.tool_id) ?? false} smoothLevel={smoothLevels?.get(selectedTool.tool_id) ?? 0.5}
           onShapedFloorChange={shapedToolIds?.has(selectedTool.tool_id) ? shaped => setShapedFloor(selectedTool.id, shaped) : undefined}
           onSuggestGrip={() => addSuggestedGrip(selectedTool)}
-          onToggleSmoothed={onToggleSmoothed} onSmoothLevelChange={onSmoothLevelChange}
+          onSmoothingChange={onSmoothingChange}
           thickness={toolThickness?.get(selectedTool.tool_id) ?? null} onThicknessChange={onThicknessChange} insertHeight={insertUnder(selectedTool)}
           onDepthChange={d => setCutoutDepthOverride(selectedTool.id, d)} onDepthSplitChange={split => setDepthSplit(selectedTool.id, split)} onEdit={onEditTool} onRemove={handleDeleteTool}
         />

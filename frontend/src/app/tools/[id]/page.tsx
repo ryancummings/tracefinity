@@ -8,6 +8,7 @@ import { getTool, updateTool, autoRotateTool, getToolSvgUrl, getImageUrl, listPr
 import { useDebouncedSave } from '@/hooks/useDebouncedSave'
 import { useProjectSource } from '@/hooks/useProjectSource'
 import { TOOL_THICKNESS_MAX } from '@/lib/stacking'
+import type { Smoothing } from '@/lib/smoothing'
 import { projectNameMap } from '@/lib/projectSelectors'
 import { ToolEditor } from '@/components/ToolEditor'
 import { ToolShapeDialog } from '@/components/ToolShapeDialog'
@@ -100,12 +101,8 @@ export default function ToolPage() {
     setTool(prev => prev ? { ...prev, finger_holes } : null)
   }, [])
 
-  const handleSmoothedChange = useCallback((smoothed: boolean) => {
-    setTool(prev => prev ? { ...prev, smoothed } : null)
-  }, [])
-
-  const handleSmoothLevelChange = useCallback((smooth_level: number) => {
-    setTool(prev => prev ? { ...prev, smooth_level } : null)
+  const handleSmoothingChange = useCallback(({ smoothed, level }: Smoothing) => {
+    setTool(prev => prev ? { ...prev, smoothed, smooth_level: level } : null)
   }, [])
 
   const handleInteriorRingsChange = useCallback((interior_rings: Point[][]) => {
@@ -233,8 +230,7 @@ export default function ToolPage() {
         onImageTransformChange={handleImageTransformChange}
         onPointsChange={handlePointsChange}
         onFingerHolesChange={handleFingerHolesChange}
-        onSmoothedChange={handleSmoothedChange}
-        onSmoothLevelChange={handleSmoothLevelChange}
+        onSmoothingChange={handleSmoothingChange}
         onInteriorRingsChange={handleInteriorRingsChange}
         onAutoRotate={handleAutoRotate}
         autoRotating={autoRotating}

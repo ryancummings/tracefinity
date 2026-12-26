@@ -36,3 +36,14 @@ describe('collapsible bin inspector', () => {
     expect(screen.getByRole('button', { name: 'Wrench' })).toBeTruthy()
   })
 })
+
+describe('smoothing in the bin inspector', () => {
+  it('changes the setting for the library tool', () => {
+    const onSmoothingChange = vi.fn()
+    render(<BinToolInspector {...props} onSmoothingChange={onSmoothingChange} />)
+    expect(screen.getByRole('button', { name: 'Off' }).getAttribute('aria-pressed')).toBe('true')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Light' }))
+    expect(onSmoothingChange).toHaveBeenCalledWith('pliers', { smoothed: true, level: 0 })
+  })
+})

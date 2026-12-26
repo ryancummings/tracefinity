@@ -4,13 +4,13 @@ You can download any tool in your library as an SVG outline. Use it on a laser c
 
 ## 1. Get the outline right first
 
-The SVG uses the same outline as your bins. The toolbar button that reads **Output: Accurate** or **Output: Smooth** picks which one. Changes you make to the outline, such as **Size**, rotating and flipping, come with it.
+The SVG uses the same outline as your bins. It is the green line in the tool editor, and **Smoothing** sets how closely it follows the trace. Changes you make to the outline, such as **Size**, rotating and flipping, come with it.
 
 Holes inside the outline, like the window in a speed square, come out as separate shapes. To drop one, click **Fill in** in the toolbar, then the hole. The button only appears on tools that have holes.
 
 Once the tool has finished saving, click **Export SVG** next to its name. The file is named after the tool.
 
-![The top of the tool editor: the tool's name with the Export SVG button beside it, and the toolbar with the Size fields, Fill in and the Output button.](images/laser-cutting-and-cnc/export-svg@2x.png "Output picks the outline. Export SVG downloads it.")
+![The top of the tool editor: the tool's name with the Export SVG button beside it, and the toolbar with the Size fields, Fill in and the Smoothing button.](images/laser-cutting-and-cnc/export-svg@2x.png "Smoothing sets the outline. Export SVG downloads it.")
 
 ## 2. Know what is in the file
 

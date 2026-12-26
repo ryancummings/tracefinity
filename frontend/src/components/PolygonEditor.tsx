@@ -833,7 +833,7 @@ export function PolygonEditor({
   let modeHint = MODE_HINTS[editMode]
   if (editMode === 'select' || editMode === 'vertex') {
     modeHint = activeId
-      ? 'Drag vertices to adjust the outline'
+      ? 'Drag points to adjust the outline'
       : showLabels ? 'Tap an outline to keep or leave out a tool. Tap a name to rename it' : 'Tap an outline to keep or leave out a tool'
   } else if (busy && editMode === 'box') {
     modeHint = 'Tracing the boxed object...'
@@ -918,9 +918,9 @@ export function PolygonEditor({
       {editable && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 max-md:gap-x-1 flex-shrink-0">
           <div className="flex gap-0.5 rounded-lg border border-border bg-surface p-0.5 max-md:gap-0 max-md:p-0">
-            {modeButton('vertex', <Move className="w-5 h-5" />, 'Move vertices', editMode === 'vertex' || editMode === 'select')}
-            {modeButton('add-vertex', <Plus className="w-5 h-5" />, 'Add vertex')}
-            {modeButton('delete-vertex', <Minus className="w-5 h-5" />, 'Delete vertex', undefined, {
+            {modeButton('vertex', <Move className="w-5 h-5" />, 'Move points', editMode === 'vertex' || editMode === 'select')}
+            {modeButton('add-vertex', <Plus className="w-5 h-5" />, 'Add a point')}
+            {modeButton('delete-vertex', <Minus className="w-5 h-5" />, 'Remove a point', undefined, {
               'data-delete-shortcut': true,
               disabled: activePoly && activePoly.points.length <= 3,
             })}

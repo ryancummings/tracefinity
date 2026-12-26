@@ -3,7 +3,7 @@
 import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo } from 'react'
 import { Plus, ImageIcon, Eye, EyeOff } from 'lucide-react'
 import type { CutoutShape, Point, FingerHole, ToolImageContext, AffineMatrix } from '@/types'
-import { simplifyPolygon, smoothEpsilon, simplifyEpsilon, snapToGrid as snapToGridUtil } from '@/lib/svg'
+import { cutPathData, simplifyPolygon, simplifyEpsilon, snapToGrid as snapToGridUtil } from '@/lib/svg'
 import { rotateAround, flipAround, scaleAround } from '@/lib/affine'
 import { rotateGeometry, scaleGeometry, centroidOf, sizeOf } from '@/lib/geometry'
 import {
@@ -32,6 +32,9 @@ import type { EditMode, Selection } from '@/components/ToolEditorToolbar'
 import { getCutoutDefaults } from '@/lib/settings'
 import { useTouchDrag } from '@/hooks/useTouchDrag'
 import { sliderFill } from '@/lib/utils'
+import { outlineShift, smoothingLabel, type Smoothing } from '@/lib/smoothing'
+import { SmoothingField } from '@/components/SmoothingField'
+import { OutlinePointsField } from '@/components/OutlinePointsField'
 
 interface Props {
   points: Point[]
@@ -49,8 +52,7 @@ interface Props {
   onImageTransformChange?: (transform: AffineMatrix) => void
   onPointsChange: (points: Point[]) => void
   onFingerHolesChange: (holes: FingerHole[]) => void
-  onSmoothedChange: (smoothed: boolean) => void
-  onSmoothLevelChange: (level: number) => void
+  onSmoothingChange: (smoothing: Smoothing) => void
   onInteriorRingsChange?: (rings: Point[][]) => void
   onAutoRotate?: () => Promise<number | null>
   autoRotating?: boolean
@@ -79,12 +81,12 @@ interface HistoryEntry {
   detailLevel: number
 }
 
-export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoothLevel, sourceImageContext, outlineTransform = sourceImageContext?.transform ?? null, showSourceImage = false, onShowSourceImageChange, sourceImageOpacity = 0.45, onSourceImageOpacityChange, onImageTransformChange, onPointsChange, onFingerHolesChange, onSmoothedChange, onSmoothLevelChange, onInteriorRingsChange, onAutoRotate, autoRotating, thickness = null }: Props) {
+export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoothLevel, sourceImageContext, outlineTransform = sourceImageContext?.transform ?? null, showSourceImage = false, onShowSourceImageChange, sourceImageOpacity = 0.45, onSourceImageOpacityChange, onImageTransformChange, onPointsChange, onFingerHolesChange, onSmoothingChange, onInteriorRingsChange, onAutoRotate, autoRotating, thickness = null }: Props) {
   const svgRef = useRef<SVGSVGElement>(null)
   const [selection, setSelection] = useState<Selection>(null)
   const [editMode, setEditMode] = useState<EditMode>('select')
   useTouchDrag(svgRef, editMode !== 'erase')
-  const [previewSmoothed, setPreviewSmoothed] = useState(false)
+  const [smoothingOpen, setSmoothingOpen] = useState(false)
   const [dragging, setDragging] = useState<DragState>(null)
   // off by default: outline vertices carry the traced size, a 5mm lattice
   // would quantise corrections by up to ~3.5mm
@@ -99,6 +101,7 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
   const simplifyLevelRef = useRef(1)
   // session-scoped "most accurate available" reference the slider re-derives from
   const baseRef = useRef<Point[] | null>(points.length > 0 ? points : null)
+  const [fullPoints, setFullPoints] = useState(points)
   const pointsRef = useRef(points)
   const [zoom, setZoom] = useState(1)
   const [pan, setPan] = useState({ x: 0, y: 0 })
@@ -119,6 +122,7 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
   // undo/redo
   const historyOnChange = useCallback((entry: HistoryEntry) => {
     baseRef.current = entry.detailBase
+    setFullPoints(entry.detailBase)
     simplifyLevelRef.current = entry.detailLevel
     setSimplifyLevel(entry.detailLevel)
     onPointsChange(entry.points)
@@ -150,6 +154,7 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
       const nextBase = detailBase ?? (outlineChanged ? entry.points : baseRef.current ?? entry.points)
       const nextLevel = detailBase !== undefined || !outlineChanged ? simplifyLevelRef.current : 1
       baseRef.current = nextBase
+      setFullPoints(nextBase)
       simplifyLevelRef.current = nextLevel
       setSimplifyLevel(nextLevel)
       pushEntry({ ...entry, imageTransform, detailBase: nextBase, detailLevel: nextLevel })
@@ -161,14 +166,14 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
   const [dragPoints, setDragPoints] = useState<Point[] | null>(null)
   const [dragHoles, setDragHoles] = useState<FingerHole[] | null>(null)
   const [dragRings, setDragRings] = useState<Point[][] | null>(null)
-  const rawDisplayPoints = dragPoints ?? points
+  const displayPoints = dragPoints ?? points
   const displayHoles = dragHoles ?? fingerHoles
   const displayRings = dragRings ?? currentRings
-  const smoothedPoints = useMemo(() => {
-    if (!previewSmoothed || rawDisplayPoints.length <= 3) return null
-    return simplifyPolygon(rawDisplayPoints, smoothEpsilon(smoothLevel))
-  }, [previewSmoothed, smoothLevel, rawDisplayPoints])
-  const displayPoints = previewSmoothed && smoothedPoints ? smoothedPoints : rawDisplayPoints
+  const cutPath = useMemo(
+    () => cutPathData(displayPoints, displayRings, smoothed, smoothLevel, DISPLAY_SCALE),
+    [displayPoints, displayRings, smoothed, smoothLevel]
+  )
+  const shift = useMemo(() => outlineShift(fullPoints, points), [fullPoints, points])
 
   // refs for stale closure avoidance
   const holesRef = useRef(fingerHoles)
@@ -247,10 +252,9 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
     return Math.max(zvbW / rect.width, zvbH / rect.height) / DISPLAY_SCALE
   }, [zvbW, zvbH])
 
-  // erasing raw points under a smoothed preview, or one side of a mirrored
-  // outline, would not do what the canvas shows
+  // erasing one side of a mirrored outline would not do what the canvas shows
   const eraser = useOutlineEraser({
-    active: editMode === 'erase' && !previewSmoothed && !mirrorMode,
+    active: editMode === 'erase' && !mirrorMode,
     toOutline: screenToMm,
     unitsPerPixel: mmPerPixel,
     current: () => ({ points: pointsRef.current, interior_rings: currentRingsRef.current }),
@@ -360,7 +364,7 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
   const applySymmetrizeRef = useRef(applySymmetrize)
   useEffect(() => { applySymmetrizeRef.current = applySymmetrize }, [applySymmetrize])
 
-  // ---- node-count slider (simplify <-> accurate) ----
+  // ---- points slider (fewer <-> all) ----
   // Always re-derives from the session base, so it's lossless within a session.
   const deriveSimplified = useCallback((level: number): Point[] | null => {
     const base = baseRef.current
@@ -368,7 +372,10 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
     return level >= 1 ? [...base] : simplifyPolygon(base, simplifyEpsilon(base, level))
   }, [])
 
+  // a tap or a Tab key on the slider ends without a change to keep
+  const simplifyPending = useRef(false)
   const previewSimplify = useCallback((level: number) => {
+    simplifyPending.current = true
     simplifyLevelRef.current = level
     setSimplifyLevel(level)
     const next = deriveSimplified(level)
@@ -376,6 +383,8 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
   }, [deriveSimplified])
 
   const commitSimplify = useCallback(() => {
+    if (!simplifyPending.current) return
+    simplifyPending.current = false
     const next = deriveSimplified(simplifyLevelRef.current)
     if (!next) return
     pushHistory({ points: next, fingerHoles: holesRef.current, interiorRings: currentRingsRef.current },
@@ -912,6 +921,13 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
     onInteriorRingsChange(updated)
   }, [currentRings, points, fingerHoles, pushHistory, onInteriorRingsChange])
 
+  // one settings panel at a time: a selected cutout's takes the same place
+  const toggleSmoothing = () => {
+    const open = !smoothingOpen || selection?.type === 'hole'
+    setSmoothingOpen(open)
+    if (open && selection?.type === 'hole') setSelection(null)
+  }
+
   const isCutoutMode = isPlacedShape(editMode)
   const CutoutIcon = isPlacedShape(editMode) ? CUTOUT_ICONS[editMode] : Plus
   const cutoutModeIcon = <CutoutIcon className="w-4 h-4" />
@@ -920,8 +936,8 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
     : 'Grip or cutout'
 
   const blockedText = (hole: FingerHole) => {
-    const grip = resolveGrip(hole, rawDisplayPoints)
-    const reason = grip && gripBlocked(grip, null, [rawDisplayPoints])
+    const grip = resolveGrip(hole, displayPoints)
+    const reason = grip && gripBlocked(grip, null, [displayPoints])
     return reason ? gripBlockedText(reason) : null
   }
   const gripPreview: FingerHole | null = isGrip(editMode as CutoutShape) && gripHover
@@ -941,12 +957,9 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
         <ToolEditorToolbar
           editMode={editMode}
           setEditMode={setEditMode}
-          previewSmoothed={previewSmoothed}
-          setPreviewSmoothed={setPreviewSmoothed}
-          outputSmoothed={smoothed}
-          smoothLevel={smoothLevel}
-          onOutputSmoothedChange={onSmoothedChange}
-          onSmoothLevelChange={onSmoothLevelChange}
+          smoothing={smoothingLabel({ smoothed, level: smoothLevel })}
+          smoothingOpen={smoothingOpen && !selectedHole}
+          toggleSmoothing={toggleSmoothing}
           snapEnabled={snapEnabled}
           setSnapEnabled={setSnapEnabled}
           snapGrid={snapGrid}
@@ -957,11 +970,6 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
           setAxisOrientation={setAxisOrientation}
           keepSide={keepSide}
           flipKeepSide={flipKeepSide}
-          simplifyLevel={simplifyLevel}
-          onSimplifyPreview={previewSimplify}
-          onSimplifyCommit={commitSimplify}
-          simplifyDisabled={mirrorMode}
-          nodeCount={points.length}
           canUndo={canUndo}
           canRedo={canRedo}
           handleUndo={handleUndo}
@@ -975,7 +983,7 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
           selectedHole={selectedHole}
           handleDeleteHole={handleDeleteHole}
           onSuggestGrip={suggestGrip}
-          displayPointsCount={displayPoints.length}
+          pointCount={points.length}
           rotateAll={rotateAll}
           flipAll={flipAll}
           outlineSize={sizeOf(points)}
@@ -1007,7 +1015,8 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
         gridStep={gridStep}
         zoom={zoom}
         displayPoints={displayPoints}
-        smoothed={previewSmoothed}
+        cutPath={cutPath}
+        smoothed={smoothed}
         interiorRings={displayRings}
         points={points}
         editMode={editMode}
@@ -1016,7 +1025,6 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
         handleVertexMouseDown={handleVertexMouseDown}
         displayHoles={displayHoles}
         gripPreview={gripPreview}
-        rawPoints={rawDisplayPoints}
         cutoutNotes={gripNotes}
         onHover={e => setGripHover(e && isGrip(editMode as CutoutShape) ? screenToMm(e.clientX, e.clientY) : null)}
         handleHoleMouseDown={handleHoleMouseDown}
@@ -1071,9 +1079,22 @@ export function ToolEditor({ points, fingerHoles, interiorRings, smoothed, smoot
         </BinInspectorPanel>
       )}
 
+      {smoothingOpen && !selectedHole && (
+        <BinInspectorPanel label="Smoothing settings" title="Smoothing" onClose={() => setSmoothingOpen(false)}>
+          <SmoothingField smoothed={smoothed} level={smoothLevel} onChange={onSmoothingChange} />
+          <p className="mt-1.5 text-2xs text-text-secondary">
+            The green line is where bins and SVG files are cut{smoothed ? '. The thin line is the trace.' : '.'}
+          </p>
+          <OutlinePointsField
+            count={points.length} total={fullPoints.length} level={simplifyLevel} shift={shift}
+            disabled={mirrorMode} onPreview={previewSimplify} onCommit={commitSimplify}
+          />
+        </BinInspectorPanel>
+      )}
+
       {/* floating info pill: bottom left */}
       <div className="pointer-events-none absolute bottom-3 left-3 z-20 toolbar px-2.5 py-1 text-xs tabular-nums text-text-secondary max-lg:bottom-16">
-        {displayPoints.length} vertices{previewSmoothed ? ` (${points.length} raw)` : ''}, {displayHoles.length} cutout{displayHoles.length !== 1 ? 's' : ''}
+        {displayPoints.length} points, {displayHoles.length} cutout{displayHoles.length !== 1 ? 's' : ''}
         {' \u00b7 '}
         {((bounds.maxX - bounds.minX)).toFixed(1)}&times;{((bounds.maxY - bounds.minY)).toFixed(1)} mm
       </div>

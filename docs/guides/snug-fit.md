@@ -17,7 +17,7 @@ The play you feel is twice the sum of Clearance and any error in the outline, le
 3. Measure the black shape. It should match the **Size** fields in the tool editor toolbar. A few percent out means the printer scaled it.
 4. Lay the tool on the shape, the way up it will sit in the pocket. Its edge should follow the black all the way round.
 
-The SVG is the exact shape the pocket starts from before Clearance is added. It follows the tool's **Output: Smooth** or **Output: Accurate** setting. It leaves out cutouts. If black shows round the tool, or the tool overhangs, fix the outline before you touch Clearance ([fix a trace](fix-a-trace.md), [fix the size](cutout-wrong-size.md)). This check suits tools that fit on one sheet.
+The SVG is the exact shape the pocket starts from before Clearance is added. It follows the tool's **Smoothing** setting. It leaves out cutouts. If black shows round the tool, or the tool overhangs, fix the outline before you touch Clearance ([fix a trace](fix-a-trace.md), [fix the size](cutout-wrong-size.md)). This check suits tools that fit on one sheet.
 
 ## 3. Print a test
 
@@ -46,4 +46,4 @@ With **Auto-size grid** on, more Clearance can push the bin up a grid unit.
 - **Changing Clearance to fix one tool.** It loosens every pocket in the bin. Fix that tool's outline instead.
 - **Printing the SVG to fit the page.** The shape is rescaled, often larger. Print at 100% and measure it.
 - **Exporting with the test settings.** Lowering **Height** pulls **Cutout Depth** down with it, and raising Height does not put it back. Set both again before the final export.
-- **Low Clearance on a smoothed outline.** Smoothing rounds sharp corners off by a few tenths of a millimetre, so a square-cornered tool can bind there. Switch that tool to **Output: Accurate**.
+- **Low Clearance on a smoothed outline.** Smoothing rounds sharp corners off by a few tenths of a millimetre, so a square-cornered tool can bind there. Set that tool's **Smoothing** to **Off**.
