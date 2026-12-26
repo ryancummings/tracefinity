@@ -82,6 +82,7 @@ tracefinity/
 │   │       ├── constants.ts           # shared constants
 │   │       ├── drawerLayout.ts        # drawer grid math (footprints, packing)
 │   │       ├── stacking.ts            # stacked bin heights and clearance
+│   │       ├── outlineFit.ts          # straight edges, corners and curves in an outline
 │   │       └── svg.ts                 # polygon path, smoothing, snap
 │   └── package.json
 ├── .github/workflows/

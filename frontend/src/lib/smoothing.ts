@@ -27,7 +27,9 @@ export function describeSmoothing({ smoothed, level }: Smoothing): string {
     : 'Follows the trace closely and keeps corners sharp.'
 }
 
-/** How far, in mm, an outline has moved from the fuller one its points were picked from. */
+/** How far apart, in mm, an outline and the fuller one it was reduced from get, on either side. */
 export function outlineShift(full: Point[], kept: Point[]): number {
-  return full.reduce((most, p) => Math.max(most, distanceToOutline(p, kept)), 0)
+  const farthest = (points: Point[], outline: Point[]) =>
+    points.reduce((most, p) => Math.max(most, distanceToOutline(p, outline)), 0)
+  return Math.max(farthest(full, kept), farthest(kept, full))
 }
