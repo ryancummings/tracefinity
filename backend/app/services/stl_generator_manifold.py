@@ -1278,7 +1278,7 @@ def _slot_depth(override: float | None, slot: SlotArea, polygons: list[ScaledPol
     floor = max(_pocket_depths(p, config, max_depth)[1] for p in polygons if p.id in met)
     if all(c.rests for c in slot.crossings):
         return min(max_depth, floor + LIFT_GAP_MM)
-    return min(max_depth, max(floor, MIN_PINCH_DEPTH_MM))
+    return floor  # any deeper and a short tool could tip in
 
 
 def _make_slots(

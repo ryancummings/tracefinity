@@ -116,13 +116,44 @@ describe('room for fingers', () => {
     expect(spaced.slots.map(s => s.at)).toEqual([80, 148])
   })
 
+  it('parts two tools even when one of them shares another slot', () => {
+    const q = { ...tool('q', 0, 0, 1, 1), points: [[10, 10], [20, 10], [20, 140], [120, 140], [120, 150], [10, 150]].map(([x, y]) => ({ x, y })) }
+    const tools = [q, tool('c', 26, 10, 20, 120), tool('p', 80, 110, 40, 20)]
+    const mine = slot({ at: 70, tool_ids: ['q', 'c'] })
+    const across: FingerSlot = { id: 'other', tool_ids: ['p', 'q'], axis: 'y', at: 100 }
+    const spaced = spaceOut(mine, [mine, across], tools)
+    expect(lefts(spaced.tools)).toEqual([10, 35, 89])
+    expect(slotWarnings([mine], spaced.tools, null).size).toBe(0)
+    expect(resolveSlot(spaced.slots[1], spaced.tools)?.crossings).toHaveLength(2)
+  })
+
+  it('moves interlocking tools as one', () => {
+    // hooked: its leg lies left of the block, its arm reaches over it
+    const hook = { ...tool('hook', 0, 0, 1, 1), points: [[88, 100], [200, 100], [200, 108], [96, 108], [96, 150], [88, 150]].map(([x, y]) => ({ x, y })) }
+    const spaced = spread([...row(), hook, tool('block', 100, 120, 12, 20)])
+    expect(lefts(spaced)).toEqual([10, 45, 80, 106, 118])
+  })
+
+  it('leaves the pockets clear of the wall', () => {
+    const space = { minX: 2.85, minY: 2.85, maxX: 207.15, maxY: 207.15 }
+    const flat = lineUp([tool('a', 0, 0, 140, 20), tool('b', 150, 0, 140, 20)])
+    const found = plan(flat)!
+    const { tools } = spaceOutWithin(found, [found], flat, space, 1)!
+    expect(Math.min(...lefts(tools))).toBeGreaterThanOrEqual(3.85)
+  })
+
+  it('does not blame the wall for a tool in the slot\'s end room', () => {
+    const tools = [tool('a', 10, 70, 15, 60), tool('b', 40, 10, 20, 140), tool('c', 80, 10, 20, 140)]
+    expect(why(tools, { minX: 3, minY: 3, maxX: 165, maxY: 165 }, { tool_ids: ['b', 'c'] })).toBeNull()
+  })
+
   it('keeps a fixed-size bin whole, or says it cannot', () => {
     const space = { minX: 3, minY: 3, maxX: 165, maxY: 165 }
-    const fitted = spaceOutWithin(slot(), [slot()], row(), space)!
+    const fitted = spaceOutWithin(slot(), [slot()], row(), space, 1)!
     expect(lefts(fitted.tools)[0]).toBeCloseTo(21)
     expect(fitted.slots[0].at).toBe(80)
     expect(slotWarnings(fitted.slots, fitted.tools, space).size).toBe(0)
-    expect(spaceOutWithin(slot(), [slot()], row(), { ...space, maxX: 100 })).toBeNull()
+    expect(spaceOutWithin(slot(), [slot()], row(), { ...space, maxX: 100 }, 1)).toBeNull()
   })
 
   it('says when a wall is in the way, or cuts the slot too narrow', () => {
@@ -145,6 +176,8 @@ describe('slot depth', () => {
     const tools = [...row().slice(0, 2), tool('c', 62, 60, 20, 40)]
     const area = resolveSlot(slot(), tools)!
     expect(depthOf(tools, 40)).toEqual({ depth: 20, under: 0 })
+    // a shallow pocket is no reason to go deeper than the tool rests
+    expect(slotDepth(slot(), area, () => 6, 40)).toEqual({ depth: 6, under: 0 })
     expect(slotDepthNote(area, 0, name)).toMatchObject({ warning: false })
     expect(slotDepthNote(area, 8, name)).toMatchObject({ warning: true, text: expect.stringContaining('c could tip') })
   })

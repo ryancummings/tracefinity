@@ -79,6 +79,11 @@ def test_a_short_tool_keeps_its_floor(tmp_path):
     assert _depth(body, 107, AT) == pytest.approx(15, abs=0.05)
 
 
+def test_a_short_tool_in_a_shallow_pocket_keeps_its_floor_too(tmp_path):
+    body = _generate(tmp_path, tools={**ROW, "c": _rect(115, 85, 20, 40)}, cutout_depth=6)
+    assert _depth(body, 107, AT) == pytest.approx(6, abs=0.05)
+
+
 def test_a_pocket_that_only_reaches_the_slot_by_its_clearance_is_left_out(tmp_path):
     # the editor draws the tool itself, which ends 0.3 mm short of the slot
     body = _generate(tmp_path, tools={**ROW, "near": _rect(137, 60, 10, 31.7)}, cutout_clearance=0.5)
@@ -132,6 +137,12 @@ def test_agents_hear_where_fingers_do_not_fit():
     assert slot_problems() == []
     assert slot_problems(shift=-5) == ["no room for a finger in the finger slot between a and b"]
     assert slot_problems(grid=3.5) == ["no room for a finger in the finger slot between c and the bin wall"]
+    data = _bin([_slot(tool_ids=["b", "c"])])
+    data.bin_config.grid_x = data.bin_config.grid_y = 5
+    for p in data.placed_tools[0].points:
+        p.x -= 38  # near the wall, in the slot's end room but not past it
+    data.finger_slots[0].room = 60
+    assert [p for p in _bin_problems(data, set()) if "slot" in p] == []
     assert slot_problems(at=199) == []  # past the tools, so it is not cut
     data = _bin([_slot(at=5)])
     data.bin_config.grid_x = data.bin_config.grid_y = 5

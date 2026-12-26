@@ -77,10 +77,13 @@ def slot_blocked(slot: FingerSlot, area: SlotArea, inside: tuple[float, float, f
         if crossing.end > last.end:
             last = crossing
     along = 0 if slot.axis == "x" else 1
-    if area.crossings[0].start - inside[along] < FINGER_THICKNESS_MM:
-        return "wall", area.crossings[0].tool_id
-    if inside[along + 2] - last.end < FINGER_THICKNESS_MM:
-        return "wall", last.tool_id
+    # another tool can lie in the slot's end room, but the slot does not run on past it
+    own = [c for c in area.crossings if c.tool_id in slot.tool_ids]
+    end = max(own, key=lambda c: c.end)
+    if own[0].start - inside[along] < FINGER_THICKNESS_MM:
+        return "wall", own[0].tool_id
+    if inside[along + 2] - end.end < FINGER_THICKNESS_MM:
+        return "wall", end.tool_id
     across = 1 - along
     if min(area.box[across + 2], inside[across + 2]) - max(area.box[across], inside[across]) < FINGER_WIDTH_MM:
         return ("edge",)

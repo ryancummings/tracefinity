@@ -663,6 +663,7 @@ export default function BinPage() {
                   oversizedToolIds={oversizedToolIds}
                   cutoutWarnings={cutoutWarnings}
                   gripSpace={autoSize ? undefined : binSpace(config)}
+                  cutoutClearance={config.cutout_clearance}
                   cellsFor={autoSize ? cellsFor : undefined}
                   onPlacedToolsChange={handlePlacedToolsChange}
                   textLabels={textLabels}

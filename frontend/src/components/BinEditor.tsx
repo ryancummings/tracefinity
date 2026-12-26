@@ -41,6 +41,8 @@ interface Props {
   wallThickness: number
   // what the walls leave for a finger; not set when the bin grows to fit
   gripSpace?: Space
+  // how much wider than its tool a pocket is cut
+  cutoutClearance?: number
   // for a bin that sizes itself: the grid cells it needs to hold a box
   cellsFor?: (box: Box) => number
   defaultCutoutDepth: number
@@ -95,6 +97,7 @@ export function BinEditor({
   partialBinsValues,
   wallThickness,
   gripSpace,
+  cutoutClearance = 0,
   cellsFor,
   defaultCutoutDepth,
   maxCutoutDepth,
@@ -268,12 +271,12 @@ export function BinEditor({
     if (!noRow || fingerSlots.some(s => resolveSlot(s, placedTools))) return null
     const tools = lineUp(placedTools)
     const slot = planSlot(tools, [], 'preview', getCutoutDefaults('pinch'))
-    return slot && (!gripSpace || spaceOutWithin(slot, [slot], withoutBinGrips(tools, slot), gripSpace)) ? tools : null
+    return slot && (!gripSpace || spaceOutWithin(slot, [slot], withoutBinGrips(tools, slot), gripSpace, cutoutClearance)) ? tools : null
   })()
 
   // fingers need more room than tools usually leave each other, so a slot also spaces them out
   const applySlot = (slots: FingerSlot[], slot: FingerSlot, tools: PlacedTool[]) => {
-    const spaced = gripSpace ? spaceOutWithin(slot, slots, tools, gripSpace) : spaceOut(slot, slots, tools)
+    const spaced = gripSpace ? spaceOutWithin(slot, slots, tools, gripSpace, cutoutClearance) : spaceOut(slot, slots, tools)
     onPlacedToolsChange(spaced?.tools ?? tools)
     onFingerSlotsChange?.(spaced?.slots ?? slots)
   }
@@ -839,7 +842,7 @@ export function BinEditor({
           slot={selectedSlot} area={selectedSlotArea} tools={placedTools} nameOf={nameOf}
           pocketDepthOf={id => pocketDepthFor(placedTools.find(t => t.id === id)!)} maxDepth={maxCutoutDepth}
           blocked={blockedSlots.get(selectedSlot.id) ?? null}
-          onSpaceOut={!gripSpace || spaceOutWithin(selectedSlot, fingerSlots, placedTools, gripSpace) ? () => applySlot(fingerSlots, selectedSlot, placedTools) : undefined}
+          onSpaceOut={!gripSpace || spaceOutWithin(selectedSlot, fingerSlots, placedTools, gripSpace, cutoutClearance) ? () => applySlot(fingerSlots, selectedSlot, placedTools) : undefined}
           onUpdate={updates => onFingerSlotsChange?.(fingerSlots.map(s => s.id === selectedSlot.id ? { ...s, ...updates } : s))}
           onRemove={handleDeleteSlot}
         />
