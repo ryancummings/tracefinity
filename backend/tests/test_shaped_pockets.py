@@ -2,16 +2,20 @@
 import base64
 import io
 import math
+from types import SimpleNamespace
 
 import cv2
 import numpy as np
+import pillow_heif
 import pytest
 import trimesh
 from fastapi.testclient import TestClient
+from PIL import Image
 
 from app.api import routes
 from app.config import ensure_user_dirs
 from app.main import app
+from app.mcp_server import _bin_problems
 from app.models.schemas import (
     BinConfig,
     BinModel,
@@ -24,7 +28,7 @@ from app.models.schemas import (
     TextLabel,
     Tool,
 )
-from app.services.polygon_scaler import PolygonScaler, ScaledPolygon
+from app.services.polygon_scaler import PolygonScaler, ScaledFingerHole, ScaledPolygon
 from app.services.side_profile import read_profile
 from app.services.stl_generator_manifold import ManifoldSTLGenerator
 from app.services.tool_model import ToolModelError, fit_model, load_model, tool_from_model
@@ -65,14 +69,16 @@ def _moved(points, degrees=0.0, dx=0.0, dy=0.0):
     return [Point(x=c * p.x - s * p.y + dx, y=s * p.x + c * p.y + dy) for p in points]
 
 
-def _bin(tmp_path, tool, rotation=0.0, clearance=1.0, **values):
+def _bin(tmp_path, tool, rotation=0.0, clearance=1.0, holes=(), **values):
     """The bin's solid with the tool placed in the middle, turned by `rotation`."""
     config = GenerateRequest(**{
         "grid_x": 5, "grid_y": 5, "height_units": 6, "magnets": False, "bed_size": 0,
         "cutout_depth": 20, "cutout_clearance": clearance, **values,
     })
     placed = _moved(tool.points, rotation, 105, 105)
-    polygon = ScaledPolygon("p", [(p.x, p.y) for p in placed], "T", relief=placed_relief(tool, placed, rotation))
+    polygon = ScaledPolygon(
+        "p", [(p.x, p.y) for p in placed], "T", list(holes), relief=placed_relief(tool, placed, rotation)
+    )
     pocket = PolygonScaler().prepare_for_generation(polygon, clearance, smoothed=False)
     path = tmp_path / "bin.stl"
     body, text = ManifoldSTLGenerator().generate_bin([pocket], config, str(path))
@@ -256,6 +262,10 @@ def test_shape_follows_edits_to_the_outline():
     assert edited(lambda p: Point(x=-p.y, y=p.x)) == pytest.approx(10, abs=0.05)
     assert edited(lambda p: Point(x=-p.x, y=p.y)) == pytest.approx(10, abs=0.05)
     assert edited(lambda p: Point(x=2 * p.x + 5, y=2 * p.y)) == pytest.approx(10, abs=0.05)
+    # the editor turns the points of a flipped outline round
+    flipped = [Point(x=-p.x, y=p.y) for p in reversed(tool.points)]
+    shape = follow_outline(tool.shape, tool.points, flipped, None, None)
+    assert shape.transform[:4] == pytest.approx([-tool.shape.transform[0], 0, 0, tool.shape.transform[3]], abs=1e-6)
     # one dragged corner leaves the shape where it is
     dragged = [Point(x=p.x + (9 if i == 0 else 0), y=p.y) for i, p in enumerate(tool.points)]
     assert follow_outline(tool.shape, tool.points, dragged, None, None) == tool.shape
@@ -425,6 +435,47 @@ def test_shape_survives_turning_the_tool_in_the_editor(client):
     assert after[:2] == pytest.approx([0, before["shape"]["transform"][0]])
 
 
+def test_flipping_an_even_outline_flips_its_shape(client):
+    """A flipped rectangle has the same points as one turned half way, so the editor says which it was."""
+    wedge = trimesh.Trimesh(
+        vertices=[[0, 0, 0], [80, 0, 9], [80, 20, 0], [0, 20, 0], [0, 0, 20], [80, 0, 20], [80, 20, 20], [0, 20, 20]],
+        faces=[[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4],
+               [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]],
+    )
+    made = _upload_model(client, "/api/tools/from-model", wedge, up="z").json()
+    url = f"/api/tools/{made['tool_id']}"
+    _, tools, _ = routes.get_stores("default")
+
+    def raised():
+        tool = tools.get(made["tool_id"])
+        relief = placed_relief(tool, tool.points, 0)
+        return [[round(float(relief.underside(x, y, 0))) for x in (-36, 36)] for y in (-8, 8)]
+
+    before = raised()
+    assert sorted(sum(before, [])) == [0, 0, 0, 8]
+    for transform, change in [([-1, 0, 0, 1, 0, 0], lambda p: {"x": -p["x"], "y": p["y"]}),
+                              ([-1, 0, 0, -1, 0, 0], lambda p: {"x": p["x"], "y": -p["y"]})]:
+        points = [change(p) for p in reversed(client.get(url).json()["points"])]
+        assert client.put(url, json={"points": points, "source_image_transform": transform}).status_code == 200
+        before = [row[::-1] for row in before] if transform[3] == 1 else before[::-1]
+        assert raised() == before
+
+
+def test_finger_cutout_stops_at_a_shaped_pocket_with_inserts_on(tmp_path):
+    # beside the handle, clear of its pocket
+    hole = ScaledFingerHole("h", 60, 85, 6, shape="cylinder")
+    body, _ = _bin(tmp_path, _tool(), holes=[hole], insert_enabled=True, insert_height=3)
+    assert _depth(body, 60, 85) == pytest.approx(20, abs=0.05)
+
+
+def test_insert_warning_names_both_reasons():
+    flat, shaped = SimpleNamespace(relief=None, label="Flat"), SimpleNamespace(relief=object(), label="Driver")
+    assert routes._insert_warning([flat], True) is None
+    assert routes._insert_warning([shaped], False).startswith("No insert for Driver")
+    both = routes._insert_warning([flat, shaped], False)
+    assert routes.INSERT_FAILED_WARNING in both and "Driver" in both
+
+
 def test_model_and_side_photo_for_a_traced_tool(client):
     traced = _tool(_hammer())
     _, tools, _ = routes.get_stores("default")
@@ -440,7 +491,17 @@ def test_model_and_side_photo_for_a_traced_tool(client):
     seen = client.post("/api/tools/t/side-photo", files={"image": ("side.png", png, "image/png")})
     assert seen.status_code == 200, seen.text
     assert seen.json()["height_mm"] == pytest.approx(30, abs=1)
+    shown = cv2.imdecode(np.frombuffer(base64.b64decode(seen.json()["photo"].partition(",")[2]), np.uint8), 1)
+    assert shown.shape[1::-1] == (seen.json()["image_width"], seen.json()["image_height"])
     assert tools.get("t").shape.source == "model"  # nothing saved yet
+    # a phone's own format, from a browser that does not know it
+    heic = io.BytesIO()
+    pillow_heif.from_pillow(Image.fromarray(photo)).save(heic, quality=90)
+    seen_heic = client.post(
+        "/api/tools/t/side-photo", files={"image": ("side.heic", heic.getvalue(), "application/octet-stream")}
+    )
+    assert seen_heic.status_code == 200, seen_heic.text
+    assert seen_heic.json()["photo"].startswith("data:image/jpeg;base64,")
     assert client.put("/api/tools/t/side-profile", json=seen.json()["profile"]).status_code == 200
     assert client.get("/api/tools/t").json()["shape"]["source"] == "side"
 
@@ -486,3 +547,12 @@ def test_bins_without_a_shape_are_not_affected():
     assert placed_relief(tool, placed.points, 0) is None
     assert not routes._floor_is_shaped(placed, _tool())
     assert BinModel(id="b", bin_config=BinConfig(), placed_tools=[placed]).placed_tools[0].shaped_floor
+
+
+def test_agents_hear_of_no_depth_problem_an_insert_would_cause():
+    square = [Point(x=20, y=20), Point(x=60, y=20), Point(x=60, y=60), Point(x=20, y=60)]
+    placed = PlacedTool(id="p", tool_id="t", name="T", points=square)
+    config = BinConfig(cutout_depth=21.25, insert_enabled=True, insert_height=2)
+    bin_data = BinModel(id="b", bin_config=config, placed_tools=[placed])
+    assert _bin_problems(bin_data, {"t"}) == []
+    assert "allows 19.25 mm" in _bin_problems(bin_data, set())[0]

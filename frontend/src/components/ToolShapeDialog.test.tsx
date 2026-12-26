@@ -30,8 +30,6 @@ describe('pocket floor shape', () => {
   beforeEach(() => {
     vi.mocked(api.getTool).mockResolvedValue(shaped)
     vi.mocked(api.getToolShape).mockResolvedValue(view)
-    URL.createObjectURL = vi.fn(() => 'blob:photo')
-    URL.revokeObjectURL = vi.fn()
   })
   afterEach(() => {
     cleanup()
@@ -56,7 +54,7 @@ describe('pocket floor shape', () => {
   it('keeps a side profile unsaved until it is accepted, with the heights as edited', async () => {
     vi.mocked(api.readSidePhoto).mockResolvedValue({
       profile: { points: [{ at: 0, bottom: 0, top: 20 }, { at: 1, bottom: 5, top: 10 }], angle: 0 },
-      height_mm: 20, image_width: 1000, image_height: 500, photo_transform: [8, 0, 0, -8, 100, 400], length_mm: 100, warnings: [],
+      height_mm: 20, image_width: 1000, image_height: 500, photo_transform: [8, 0, 0, -8, 100, 400], length_mm: 100, warnings: [], photo: 'data:image/jpeg;base64,',
     })
     open()
     pick("Photo of the tool's side", new File(['x'], 'side.jpg', { type: 'image/jpeg' }))

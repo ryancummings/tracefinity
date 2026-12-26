@@ -185,6 +185,12 @@ class Api:
     async def bin(self, bin_id: str) -> BinModel:
         return BinModel.model_validate(await self.get(f"/api/bins/{bin_id}"))
 
+    async def shaped_tools(self) -> set[str]:
+        return {t["id"] for t in (await self.get("/api/tools"))["tools"] if t["shape_source"]}
+
+    async def bin_summary(self, bin_id: str) -> dict[str, Any]:
+        return _bin_summary(await self.bin(bin_id), await self.shaped_tools())
+
     async def save_outlines(self, photo_id: str, polygons: list[Polygon]) -> None:
         await self.send("PUT", f"/api/sessions/{photo_id}/polygons", {"polygons": [p.model_dump() for p in polygons]})
 
@@ -297,8 +303,9 @@ def _wall_left(hole: FingerHole, bc: BinConfig) -> float:
     return (shell.exterior.distance(cutout) if shell.contains(cutout) else 0.0) - bc.cutout_chamfer
 
 
-def _bin_problems(bin_data: BinModel) -> list[str]:
-    """what would make the printed bin wrong, by the rules the generator cuts with"""
+def _bin_problems(bin_data: BinModel, shaped: set[str]) -> list[str]:
+    """what would make the printed bin wrong, by the rules the generator cuts with.
+    `shaped` names the library tools that have a shape."""
     bc = bin_data.bin_config
     problems = []
     edge = 0.25 + bin_interior_inset(bc.wall_thickness, bc.stacking_lip) + bc.cutout_clearance - 1e-6
@@ -320,14 +327,15 @@ def _bin_problems(bin_data: BinModel) -> list[str]:
         depth = pt.depth_override if pt.depth_override is not None else bc.cutout_depth
         if pt.depth_split:
             depth = max(depth, pt.depth_split.depth)
-        # the insert lies on the pocket floor, so the generator cuts that much deeper
-        insert = bc.insert_height if bc.insert_enabled else 0
+        # the insert lies on the pocket floor, so the generator cuts that much deeper. a shaped floor has none
+        no_insert = pt.tool_id in shaped and pt.shaped_floor and not pt.depth_split
+        insert = bc.insert_height if bc.insert_enabled and not no_insert else 0
         if depth + insert > limit:
             problems.append(f"{pt.name} asks for a {depth:g} mm pocket, but this bin allows {limit - insert:g} mm")
     return problems
 
 
-def _bin_summary(bin_data: BinModel) -> dict[str, Any]:
+def _bin_summary(bin_data: BinModel, shaped: set[str]) -> dict[str, Any]:
     config = bin_data.bin_config
     placed = []
     for pt in bin_data.placed_tools:
@@ -351,7 +359,7 @@ def _bin_summary(bin_data: BinModel) -> dict[str, Any]:
         "settings": config.model_dump(include=set(BinSettings.model_fields)),
         "placed_tools": placed,
         "labels": [tl.model_dump(exclude={"id"}) for tl in bin_data.text_labels],
-        "problems": _bin_problems(bin_data),
+        "problems": _bin_problems(bin_data, shaped),
     }
 
 
@@ -894,14 +902,15 @@ def build_server(app: FastAPI) -> MCPServer:
     @server.tool(annotations=READ)
     async def get_bin(ctx: Context, bin_id: Id) -> dict[str, Any]:
         """Get a bin's settings and tool positions, and any problems that would spoil the print."""
-        return _bin_summary(await Api(app, ctx).bin(bin_id))
+        return await Api(app, ctx).bin_summary(bin_id)
 
     @server.tool(annotations=READ, structured_output=False)
     async def view_bin(ctx: Context, bin_id: Id) -> list[Any]:
         """See the bin from above: tool outlines and finger cutouts, numbered in placed_tools order, inside
         the usable area. Clearance is not drawn."""
-        bin_data = await Api(app, ctx).bin(bin_id)
-        problems = "; ".join(_bin_problems(bin_data)) or "none"
+        api = Api(app, ctx)
+        bin_data = await api.bin(bin_id)
+        problems = "; ".join(_bin_problems(bin_data, await api.shaped_tools())) or "none"
         return [f"Problems: {problems}", _jpeg(await asyncio.to_thread(_draw_bin, bin_data))]
 
     @server.tool(annotations=ADD)
@@ -929,7 +938,7 @@ def build_server(app: FastAPI) -> MCPServer:
                 # the size is only known once the tools are placed; an agent could not remove this bin itself
                 await api.send("DELETE", f"/api/bins/{bin_data.id}")
                 raise
-        return _bin_summary(await api.bin(bin_data.id))
+        return await api.bin_summary(bin_data.id)
 
     @server.tool(annotations=CHANGE)
     async def update_bin(
@@ -956,7 +965,7 @@ def build_server(app: FastAPI) -> MCPServer:
             ]
         _apply_config(bin_data, changes)
         await api.save_bin(bin_data)
-        return _bin_summary(await api.bin(bin_id))
+        return await api.bin_summary(bin_id)
 
     @server.tool(annotations=CHANGE)
     async def place_tool(
@@ -996,7 +1005,7 @@ def build_server(app: FastAPI) -> MCPServer:
             pt.shaped_floor = shaped_floor
         _fit_grid(bin_data)
         await api.save_bin(bin_data)
-        return _bin_summary(await api.bin(bin_id))
+        return await api.bin_summary(bin_id)
 
     @server.tool(annotations=ADD)
     async def generate_bin(ctx: Context, bin_id: Id) -> dict[str, Any]:
@@ -1006,7 +1015,7 @@ def build_server(app: FastAPI) -> MCPServer:
         # the generator uses the stored bin; reading it first brings in changes to its library tools
         bin_data = await api.bin(bin_id)
         result = await api.send("POST", f"/api/bins/{bin_id}/generate")
-        problems = _bin_problems(bin_data)
+        problems = _bin_problems(bin_data, await api.shaped_tools())
         if result["warning"]:
             problems.append(result["warning"])
         return {

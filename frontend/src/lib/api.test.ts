@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   reusePhotoStationCorners,
   setCorners,
+  setSideProfile,
   uploadImage,
 } from './api'
 import type { CaptureCrop, Point } from '@/types'
@@ -23,6 +24,15 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+})
+
+describe('api errors', () => {
+  it('says what is wrong with a refused field', async () => {
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({
+      detail: [{ loc: ['body'], msg: 'Value error, the places of a profile must be in order' }],
+    }), { status: 422 }))
+    await expect(setSideProfile('t', { points: [] })).rejects.toThrow(/^the places of a profile must be in order$/)
+  })
 })
 
 describe('api photo station requests', () => {

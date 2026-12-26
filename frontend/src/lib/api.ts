@@ -103,7 +103,11 @@ async function throwApiError(res: Response): Promise<never> {
   // { code, message } where the client needs to tell failures apart
   const detail = error?.detail
   const structured = detail !== null && typeof detail === 'object'
-  const message = structured ? detail.message : detail
+  // a list holds what is wrong with each field. only the checks this app wrote
+  // itself, marked "Value error", say it in words meant for a person
+  const message = Array.isArray(detail)
+    ? /^Value error, (.+)/.exec(detail[0]?.msg)?.[1]
+    : structured ? detail.message : detail
   throw new ApiError(
     typeof message === 'string' && message ? message : statusMessage(res.status),
     res.status,

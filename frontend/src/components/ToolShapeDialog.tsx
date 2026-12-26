@@ -44,7 +44,6 @@ export function ToolShapeDialog({ tool, onBeforeFit, onChange, onClose }: Props)
   const [measured, setMeasured] = useState<number | null>(tool.shape ? null : tool.height_mm)
   const modelInput = useRef<HTMLInputElement>(null)
   const photoInput = useRef<HTMLInputElement>(null)
-  const photoUrl = draft?.photoUrl
   const hasShape = Boolean(tool.shape)
 
   useEffect(() => {
@@ -58,8 +57,6 @@ export function ToolShapeDialog({ tool, onBeforeFit, onChange, onClose }: Props)
     // only when the dialog opens; later changes load through `refresh`
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-
-  useEffect(() => () => { if (photoUrl) URL.revokeObjectURL(photoUrl) }, [photoUrl])
 
   const run = useCallback(async (what: string, work: () => Promise<void>) => {
     setWorking(what)
@@ -93,7 +90,7 @@ export function ToolShapeDialog({ tool, onBeforeFit, onChange, onClose }: Props)
       points: photo.profile.points,
       frame: photoFrame(photo),
       angle: photo.profile.angle ?? null,
-      photoUrl: URL.createObjectURL(file),
+      photoUrl: photo.photo,
       warnings: photo.warnings,
     })
   })

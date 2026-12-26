@@ -262,6 +262,7 @@ export interface SidePhotoResult {
   photo_transform: AffineMatrix
   length_mm: number
   warnings: string[]
+  photo: string // data url every browser can show
 }
 
 export interface Tool {
@@ -283,6 +284,8 @@ export interface Tool {
   review_status: string | null
   needs_cleanup: boolean
   shape?: ToolShapeInfo | null
+  // from the photo to the tool. a tool without a photo has one too once it was moved
+  source_image_transform?: AffineMatrix | null
   created_at: string | null
 }
 

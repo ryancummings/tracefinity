@@ -1152,7 +1152,7 @@ def _make_finger_holes(
             shape = getattr(fh, 'shape', 'circle')
             rotation = getattr(fh, 'rotation', 0.0)
             override = fh.depth_override if fh.depth_override is not None else poly.depth_override
-            pocket_depth = _resolve_pocket_depth(override, config, max_depth)
+            pocket_depth = _resolve_pocket_depth(override, config, max_depth, insert=poly.relief is None)
             try:
                 if shape == 'circle':
                     r = fh.radius_mm
@@ -1255,7 +1255,7 @@ def _make_finger_hole_chamfers(
             shape = getattr(fh, 'shape', 'circle')
             rotation = getattr(fh, 'rotation', 0.0)
             override = fh.depth_override if fh.depth_override is not None else poly.depth_override
-            pocket_depth = _resolve_pocket_depth(override, config, max_depth)
+            pocket_depth = _resolve_pocket_depth(override, config, max_depth, insert=poly.relief is None)
             eff_chamfer = min(chamfer_size, max(0.0, pocket_depth - 1))
             if eff_chamfer <= 0:
                 continue

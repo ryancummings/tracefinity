@@ -17,6 +17,10 @@ import { OptionalNumber } from '@/components/OptionalNumber'
 import { EditorNavigation } from '@/components/EditorNavigation'
 import type { Tool, Point, FingerHole, AffineMatrix, BinProjectSummary } from '@/types'
 
+const UNMOVED: AffineMatrix = [1, 0, 0, 1, 0, 0]
+
+const outlineTransformOf = (tool: Tool) => tool.image_context?.transform ?? tool.source_image_transform ?? UNMOVED
+
 export default function ToolPage() {
   const params = useParams()
   const toolId = params.id as string
@@ -42,9 +46,11 @@ export default function ToolPage() {
   )
 
   const handleImageTransformChange = useCallback((transform: AffineMatrix) => {
-    setTool(prev => prev && prev.image_context
-      ? { ...prev, image_context: { ...prev.image_context, transform } }
-      : prev)
+    setTool(prev => prev && {
+      ...prev,
+      source_image_transform: transform,
+      image_context: prev.image_context && { ...prev.image_context, transform },
+    })
   }, [])
 
   // a hidden photo stays hidden when an edit moves it with the outline
@@ -77,7 +83,8 @@ export default function ToolPage() {
         smoothed: tool.smoothed,
         smooth_level: tool.smooth_level,
         height_mm: tool.height_mm,
-        ...(tool.image_context ? { source_image_transform: tool.image_context.transform } : {}),
+        // sent without a photo too: the pocket floor's shape follows it
+        source_image_transform: outlineTransformOf(tool),
       })
     },
     [tool, name, toolId],
@@ -217,6 +224,7 @@ export default function ToolPage() {
         smoothed={tool.smoothed}
         smoothLevel={tool.smooth_level}
         sourceImageContext={sourceImageContext}
+        outlineTransform={outlineTransformOf(tool)}
         showSourceImage={showSourceImage}
         onShowSourceImageChange={(show) => setSourceImageHidden(!show)}
         sourceImageOpacity={sourceImageOpacity}

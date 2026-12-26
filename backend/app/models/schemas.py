@@ -655,6 +655,7 @@ class SidePhotoResponse(BaseModel):
     photo_transform: list[float]
     length_mm: float
     warnings: list[str] = []
+    photo: str | None = None  # data url of that photo
 
 
 class ToolSummary(BaseModel):

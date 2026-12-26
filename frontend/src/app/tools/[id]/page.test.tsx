@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import ToolPage from './page'
 
 const mocks = vi.hoisted(() => ({
@@ -75,6 +75,17 @@ describe('tool page source photo', () => {
     render(<ToolPage />)
 
     expect(await screen.findByTitle('Hide source photo')).toBeTruthy()
+  })
+
+  it('tells the server how a tool without a photo was flipped and put back', async () => {
+    mocks.getTool.mockResolvedValue({ ...tool, image_context: null, source_image_transform: null })
+    render(<ToolPage />)
+    const sent = () => mocks.updateTool.mock.lastCall?.[1].source_image_transform.map((v: number) => v + 0)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Flip horizontally' }))
+    await waitFor(() => expect(sent()).toEqual([-1, 0, 0, 1, 0, 0]))
+    fireEvent.keyDown(window, { key: 'z', ctrlKey: true })
+    await waitFor(() => expect(sent()).toEqual([1, 0, 0, 1, 0, 0]))
   })
 
   it('keeps the photo hidden when a resize moves it with the outline', async () => {

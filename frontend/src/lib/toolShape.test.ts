@@ -16,6 +16,7 @@ const photo: SidePhotoResult = {
   photo_transform: [4, 0, 0, -4, 100, 400],
   length_mm: 200,
   warnings: [],
+  photo: 'data:image/jpeg;base64,',
 }
 
 describe('side profile over a photo', () => {

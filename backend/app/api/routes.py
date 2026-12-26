@@ -1,3 +1,4 @@
+import base64
 import hashlib
 import io
 import json
@@ -740,10 +741,14 @@ def _build_bin_from_tools(
 INSERT_FAILED_WARNING = "Insert generation failed. Try re-tracing the tools or adjusting their placement."
 
 
-def _shaped_insert_warning(scaled: list[ScaledPolygon]) -> str | None:
+def _insert_warning(scaled: list[ScaledPolygon], made: bool) -> str | None:
     """an insert is a flat sheet, so pockets with a shaped floor go without"""
-    names = [p.label for p in scaled if p.relief is not None]
-    return f"No insert for {', '.join(names)}: it is flat, and the pocket floor is shaped." if names else None
+    warnings = []
+    if not made and any(p.relief is None for p in scaled):
+        warnings.append(INSERT_FAILED_WARNING)
+    if names := [p.label for p in scaled if p.relief is not None]:
+        warnings.append(f"No insert for {', '.join(names)}: it is flat, and the pocket floor is shaped.")
+    return " ".join(warnings) or None
 
 
 def _run_generate(
@@ -782,11 +787,7 @@ def _run_generate(
             f"/storage/{user_id}/outputs/{entity_id}_insert.stl"
             if insert_path.exists() else None
         )
-        cached_warning = None
-        if getattr(gen_req, 'insert_enabled', False) and not insert_path.exists():
-            cached_warning = INSERT_FAILED_WARNING
-        if getattr(gen_req, 'insert_enabled', False) and (shaped := _shaped_insert_warning(scaled)):
-            cached_warning = shaped
+        cached_warning = _insert_warning(scaled, insert_path.exists()) if gen_req.insert_enabled else None
         return GenerateResponse(
             stl_url=f"/storage/{user_id}/outputs/{entity_id}.stl",
             stl_urls=stl_urls,
@@ -890,8 +891,6 @@ def _generate_uncached(
     insert_stl_url = None
     warning = None
     flat_pockets = [p for p in scaled if p.relief is None]
-    if getattr(gen_req, 'insert_enabled', False):
-        warning = _shaped_insert_warning(scaled)
     if getattr(gen_req, 'insert_enabled', False) and flat_pockets:
         bin_width = gen_req.grid_x * GF_GRID
         bin_depth = gen_req.grid_y * GF_GRID
@@ -912,8 +911,8 @@ def _generate_uncached(
                     zf.write(str(output_path), f"{entity_id}.stl")
                     zf.write(str(insert_path), f"{entity_id}_insert.stl")
                 zip_url = f"/storage/{user_id}/outputs/{entity_id}_parts.zip"
-        else:
-            warning = INSERT_FAILED_WARNING
+    if gen_req.insert_enabled:
+        warning = _insert_warning(scaled, insert_stl_url is not None)
 
     hash_path.write_text(input_hash)
 
@@ -1849,7 +1848,9 @@ async def update_tool(request: Request, tool_id: str, req: ToolUpdateRequest, us
 
     if tool.shape and req.points:
         tool.shape = follow_outline(
-            tool.shape, tool.points, req.points, tool.source_image_transform, req.source_image_transform
+            tool.shape, tool.points, req.points,
+            # a tool without a photo starts from no move at all
+            tool.source_image_transform or [1, 0, 0, 1, 0, 0], req.source_image_transform,
         )
     if req.name is not None:
         tool.name = req.name
@@ -1988,7 +1989,9 @@ async def read_side_photo(
     check the profile, then send it to /side-profile"""
     _, user_tools, _ = get_stores(user_id)
     tool = _library_tool(user_tools, tool_id)
-    if not image.content_type or not image.content_type.startswith("image/"):
+    # some browsers do not know what a HEIC photo is
+    kind = image.content_type or "application/octet-stream"
+    if kind != "application/octet-stream" and not kind.startswith("image/"):
         raise HTTPException(status_code=400, detail="file must be an image")
     ext = Path(image.filename or "image.jpg").suffix.lower() or ".jpg"
     if ext not in ALLOWED_IMAGE_EXTENSIONS:
@@ -2001,9 +2004,12 @@ async def read_side_photo(
         photo.flush()
         try:
             silhouette = await trace_region(photo.name, (0, 0, width, height), tool.name, _region_saliency(tracer))
-            return read_profile(silhouette.points, (width, height), tool.points, height_mm, reverse)
+            profile = read_profile(silhouette.points, (width, height), tool.points, height_mm, reverse)
         except OutlineOpError as e:
             raise HTTPException(status_code=400, detail=str(e))
+    mime = {".png": "image/png", ".webp": "image/webp"}.get(ext, "image/jpeg")
+    # not every browser can show the uploaded file, such as a HEIC photo
+    return profile.model_copy(update={"photo": f"data:{mime};base64,{base64.b64encode(content).decode()}"})
 
 
 @router.put("/tools/{tool_id}/side-profile", response_model=StatusResponse)

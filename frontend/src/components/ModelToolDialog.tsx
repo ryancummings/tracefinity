@@ -27,7 +27,6 @@ export function ModelToolDialog({ file, onLibraryChange, onOpen, onClose }: Prop
   const [error, setError] = useState<string | null>(null)
 
   async function make(nextUnit: ModelUnit, up: ModelUp | null) {
-    setUnit(nextUnit)
     setWorking(true)
     setError(null)
     try {
@@ -36,6 +35,7 @@ export function ModelToolDialog({ file, onLibraryChange, onOpen, onClose }: Prop
       // another side or unit gives another outline, so the last try goes
       if (made) await deleteTool(made.tool.id).catch(() => {})
       setMade({ result, tool, view })
+      setUnit(nextUnit)
       onLibraryChange()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not read this model')

@@ -97,10 +97,10 @@ Unless `PHOTO_STATIONS` is on, these routes return `404`, as does a request that
 ## Tools (library)
 - `GET /api/tools` - list tools
 - `GET /api/tools/{id}` - get tool
-- `PUT /api/tools/{id}` - update tool (name, points, finger_holes, `height_mm`: full thickness as it lies, 0-300 or null)
+- `PUT /api/tools/{id}` - update tool (name, points, finger_holes, `source_image_transform`, `height_mm`: full thickness as it lies, 0-300 or null)
 - `POST /api/tools/from-model` - make a tool from a 3D model (form: `model`, optional `name`, `up`, `unit`, `height_mm`). Its silhouette is the outline
 - `POST /api/tools/{id}/model` - shape the tool's pocket floors to a 3D model laid on its outline (form: `model`, optional `up`, `height_mm`). STL, OBJ, PLY, 3MF or GLB. The reply has `up`, `match`, `scale` and `warnings`
-- `POST /api/tools/{id}/side-photo` - read a height profile from a photo of the tool's side (form: `image`, optional `height_mm`, `reverse`, `tracer`). Saves nothing
+- `POST /api/tools/{id}/side-photo` - read a height profile from a photo of the tool's side (form: `image`, optional `height_mm`, `reverse`, `tracer`). Saves nothing. The reply holds the profile and the upright photo it refers to
 - `PUT /api/tools/{id}/side-profile` - shape the pocket floors to a profile: `points` of `at` (0 to 1 along the tool), `bottom` and `top` in mm above the table, and an optional `angle`
 - `GET /api/tools/{id}/shape` - the shape as a side section and a picture of the underside
 - `DELETE /api/tools/{id}/shape` - go back to flat floors

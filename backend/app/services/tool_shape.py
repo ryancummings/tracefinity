@@ -264,6 +264,11 @@ def _outline_move(old: list[Point], new: list[Point]) -> Affine | None:
     return float(ax), float(bx), float(cx), float(dx), float(ex), float(fx)
 
 
+def _any_outline_move(old: list[Point], new: list[Point]) -> Affine | None:
+    # the editor turns a flipped outline's points round, so it keeps its direction
+    return _outline_move(old, new) or _outline_move(old, new[::-1])
+
+
 def follow_outline(
     shape: ToolShape,
     old_points: list[Point], new_points: list[Point],
@@ -271,8 +276,9 @@ def follow_outline(
 ) -> ToolShape:
     """the shape after an edit to the outline it lies under. turning, flipping,
     moving or scaling the outline takes the shape along; moving single points
-    leaves it. the photo under the outline makes the same moves, and shows
-    them even when points were edited in the same save."""
+    leaves it. the photo's transform makes the same moves, and the editor sends
+    one for tools without a photo too. it shows a move even when points were
+    edited in the same save, or when an even outline looks the same after it."""
     move = None
     if old_photo and new_photo and len(old_photo) == len(new_photo) == 6:
         try:
@@ -280,7 +286,7 @@ def follow_outline(
         except ValueError:
             pass
     if move is None:
-        move = _outline_move(old_points, new_points)
+        move = _any_outline_move(old_points, new_points)
     if move is None:
         return shape
     return shape.model_copy(update={"transform": list(compose(move, shape.transform))})
