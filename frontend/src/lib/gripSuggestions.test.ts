@@ -1,7 +1,9 @@
+import { readFileSync } from 'fs'
+import path from 'path'
 import { describe, expect, it } from 'vitest'
 import { FINGER_ROOM, gripBlocked, resolveGrip } from '@/lib/grips'
 import { type SuggestionContext, needsNoGrip, nextSuggestion, suggestGrips } from '@/lib/gripSuggestions'
-import type { Box } from '@/lib/toolPlacement'
+import { type Box, boxOf } from '@/lib/toolPlacement'
 
 const outline = (...pairs: [number, number][]) => pairs.map(([x, y]) => ({ x, y }))
 const rect = (x: number, y: number, w: number, h: number) => outline([x, y], [x + w, y], [x + w, y + h], [x, y + h])
@@ -14,6 +16,36 @@ const suggest = (points = ruler, more: Partial<SuggestionContext> = {}) => sugge
   points, existing: [], outlines: [points], sizes: { pinch: FINGER_ROOM.normal, lift: FINGER_ROOM.normal }, ...more,
 })
 const deepBin = { pocketDepth: 20, maxDepth: 31 }
+
+interface Case {
+  name: string; points: [number, number][]; thickness?: number; size?: [number, number]
+  room?: { pocket: number; max: number; rest: number; grid?: [number, number] }
+  inside?: [number, number, number, number]; others?: [number, number][][]; spots: [string, number, number][]
+}
+const cases: Case[] = JSON.parse(readFileSync(path.join(__dirname, '../../../backend/tests/fixtures/grip_suggestions.json'), 'utf8'))
+
+describe('spots match the ones a new bin starts with', () => {
+  it.each(cases)('$name', c => {
+    const points = outline(...c.points)
+    const size = { width: c.size?.[0], height: c.size?.[1] }
+    const space = c.inside && { minX: c.inside[0], minY: c.inside[1], maxX: c.inside[2], maxY: c.inside[3] }
+    const grid = c.room?.grid
+    const found = suggestGrips({
+      points, existing: [], outlines: [points, ...(c.others ?? []).map(o => outline(...o))],
+      sizes: { pinch: size, lift: size }, thickness: c.thickness,
+      bin: c.room || space ? {
+        pocketDepth: c.room?.pocket ?? 0, maxDepth: c.room?.max ?? 100, restDepth: c.room?.rest, space,
+        contents: boxOf(points),
+        cellsFor: grid && (b => Math.ceil((b.maxX - b.minX + grid[1]) / grid[0]) * Math.ceil((b.maxY - b.minY + grid[1]) / grid[0])),
+      } : undefined,
+    })
+    expect(found.map(s => s.shape)).toEqual(c.spots.map(([shape]) => shape))
+    found.forEach((s, i) => {
+      expect(s.x).toBeCloseTo(c.spots[i][1], 3)
+      expect(s.y).toBeCloseTo(c.spots[i][2], 3)
+    })
+  })
+})
 
 describe('suggestGrips', () => {
   it('lifts a flat tool by an end', () => {

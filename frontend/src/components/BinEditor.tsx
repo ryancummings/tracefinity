@@ -18,6 +18,7 @@ import { BinToolInspector } from '@/components/BinToolInspector'
 import { cutoutShapeLabel, resizeRoundCutout } from '@/lib/cutouts'
 import { type Space, changeShape, gripBlocked, gripBlockedText, isGrip, nearestEdge, nearestToolEdge, resolveGrip } from '@/lib/grips'
 import { nextSuggestion, suggestGrips } from '@/lib/gripSuggestions'
+import { newBinCutoutId } from '@/lib/startingGrip'
 import { type Box, toolSpace, union } from '@/lib/toolPlacement'
 import type { Smoothing } from '@/lib/smoothing'
 
@@ -70,13 +71,6 @@ type DragState =
   | { type: 'resize-hole'; toolId: string; holeId: string; centerX: number; centerY: number }
   | { type: 'divider'; toolId: string }
   | null
-
-// crypto.randomUUID exists only in secure contexts; the LAN deployment is plain HTTP.
-function newCutoutId(): string {
-  return typeof crypto !== 'undefined' && crypto.randomUUID
-    ? crypto.randomUUID()
-    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
-}
 
 export function BinEditor({
   placedTools,
@@ -530,7 +524,7 @@ export function BinEditor({
     if (activeTool === 'cutout') {
       const pos = screenToMm(e.clientX, e.clientY)
       if (pos.x < 0 || pos.x > binWidthMm || pos.y < 0 || pos.y > binHeightMm) return
-      const id = `bin-fh-${newCutoutId()}`
+      const id = newBinCutoutId()
       const grip = isGrip(cutoutShape) ? gripAt(pos, id) : null
       const tool = grip?.tool ?? placedTools.find(t => t.id === cutoutToolId)
       if (!tool) return
@@ -663,7 +657,7 @@ export function BinEditor({
   const addSuggestedGrip = (tool: PlacedTool): boolean => {
     const best = suggestionsFor(tool)[0]
     if (!best) return false
-    const hole: FingerHole = { id: `bin-fh-${newCutoutId()}`, rotation: 0, ...getCutoutDefaults(best.shape), ...best, bin_override: true }
+    const hole: FingerHole = { id: newBinCutoutId(), rotation: 0, ...getCutoutDefaults(best.shape), ...best, bin_override: true }
     onPlacedToolsChange(placedTools.map(t => t.id === tool.id ? { ...t, finger_holes: [...t.finger_holes, hole] } : t))
     setSelection({ type: 'hole', toolId: tool.id, holeId: hole.id })
     return true

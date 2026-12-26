@@ -488,6 +488,7 @@ export interface ServerSettings {
   snap_enabled: boolean | null
   snap_grid: number | null
   tool_sort: 'date' | 'name' | null
+  auto_grips: boolean | null
   updated_at: string | null
 }
 
