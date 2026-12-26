@@ -91,7 +91,7 @@ Unless `PHOTO_STATIONS` is on, these routes return `404`, as does a request that
 
 ## Settings
 
-- `GET /api/settings` - what new work starts with: `bin_defaults`, `cutout_defaults`, `text_size`, `paper_size`, `cutout_shape`, `snap_enabled`, `snap_grid`, `tool_sort`, and the `account` they belong to
+- `GET /api/settings` - what new work starts with: `bin_defaults`, `cutout_defaults`, `text_size`, `paper_size`, `cutout_shape`, `snap_enabled`, `snap_grid`, `tool_sort`, `auto_grips` (`false` keeps grips out of new bins), and the `account` they belong to
 - `PATCH /api/settings` - replace the fields sent and keep the rest. Send `account` to have the change refused with `409` when another account is signed in. `bin_defaults` holds only the settings that differ from the built-in values
 
 ## Tools (library)

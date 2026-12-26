@@ -47,6 +47,7 @@ export function buildBinConfig(overrides: Partial<BinDefaults> | null = null): B
 
 export const GF_HEIGHT_UNIT = 7.0
 export const GF_BASE_HEIGHT = 4.75
+export const MAX_HEIGHT_UNITS = 20
 export const MIN_CUTOUT_DEPTH = 5
 // Match generate_bin: the lip and raised rim sit above the pocket surface.
 export function calcMaxCutoutDepth(heightUnits: number): number {

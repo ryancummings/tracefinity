@@ -9,6 +9,7 @@ import { ConfirmModal } from '@/components/ConfirmModal'
 import { useSettings, useSettingsSyncStatus } from '@/hooks/useSettings'
 import { getAppVersion } from '@/lib/api'
 import { FACTORY_BIN_CONFIG, getDefaultBinConfig, resetDefaultBinConfig, saveDefaultBinConfig } from '@/lib/binDefaults'
+import { Switch } from '@/components/Switch'
 import { FingerRoomChoice } from '@/components/GripFields'
 import { POCKET_SHAPES } from '@/lib/cutouts'
 import { FINGER_ROOM, fingerRoomOf, type FingerRoom } from '@/lib/grips'
@@ -145,6 +146,13 @@ export default function SettingsPage() {
               <p className="text-xs text-text-secondary">Snug saves space. Gloves suits thick fingers too.</p>
             </div>
             <div className="w-56"><FingerRoomChoice value={fingerRoomOf(cutouts.pinch)} onChange={chooseFingerRoom} /></div>
+          </div>
+          <div className="flex min-h-14 items-center justify-between gap-4 py-2">
+            <div>
+              <h3 className="text-sm font-medium">Add grips to new bins</h3>
+              <p className="text-xs text-text-secondary">For tools with no grip or cutout of their own, where one fits without a bigger bin.</p>
+            </div>
+            <Switch label="Add grips to new bins" checked={saved.autoGrips ?? true} onChange={autoGrips => saveSettings({ autoGrips })} />
           </div>
           {POCKET_SHAPES.map(({ shape: key, label }) => (
             <div key={key} role="group" aria-label={label} className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">

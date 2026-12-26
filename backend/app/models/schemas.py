@@ -439,6 +439,7 @@ class UserSettings(BaseModel):
     snap_enabled: bool | None = None
     snap_grid: float | None = Field(default=None, gt=0, le=100)
     tool_sort: Literal["date", "name"] | None = None
+    auto_grips: bool | None = None  # false keeps grips out of new bins
     # null until something is saved, so a browser with older local settings knows to send them
     updated_at: str | None = None
 

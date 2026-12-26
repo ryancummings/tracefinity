@@ -97,6 +97,8 @@ def test_photo_to_downloaded_pocket_preserves_millimetres(
         assert _dimensions([(p["x"], p["y"]) for p in tool["points"]]) == pytest.approx([30, 80], abs=SIZE_TOLERANCE_MM)
         _json(client.put(f"/api/tools/{tid}", json={"smoothed": smoothed}))
         clearance = .3
+        # a grip would widen the pocket that is measured
+        _json(client.patch("/api/settings", json={"auto_grips": False}))
         bin_data = _json(client.post("/api/bins", json={
             "tool_ids": [tid],
             "bin_config": {"height_units": 4, "cutout_depth": 10, "cutout_clearance": clearance,

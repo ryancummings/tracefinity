@@ -14,6 +14,7 @@ import { SearchField } from '@/components/SearchField'
 import { HowItWorksSteps } from '@/components/GuidedTour'
 import { BinCard, CardSkeletons, ProjectCard, StationCard, ToolCard } from '@/components/HomeCards'
 import { uploadImage, listTools, listBins, listProjects, listPhotoStations, deleteTool, deleteBin, deleteProject, deletePhotoStation, updatePhotoStation, createBin, createProject, getAvailableKeys } from '@/lib/api'
+import { markNewBin } from '@/lib/newBin'
 import type { ToolSummary, BinSummary, BinProjectSummary, PhotoStation, ProjectStatus } from '@/types'
 import { Alert } from '@/components/Alert'
 import { MODEL_FILES } from '@/lib/constants'
@@ -287,6 +288,7 @@ function HomeContent() {
       // the server starts the bin from the saved defaults, so it needs the latest
       await flushSettings()
       const bin = await createBin({ name, tool_ids: toolIds })
+      markNewBin(bin.id)
       router.push(`/bins/${bin.id}`)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'failed to create bin')

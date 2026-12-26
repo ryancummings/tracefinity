@@ -21,6 +21,7 @@ import {
   repairProject,
   updateProject,
 } from '@/lib/api'
+import { markNewBin } from '@/lib/newBin'
 import type { BinConfig, BinProject, BinProjectSummary, BinSummary, ProjectHealthIssue, ProjectStatus, ToolSummary } from '@/types'
 import { Alert } from '@/components/Alert'
 import { BinConfigurator } from '@/components/BinConfigurator'
@@ -360,6 +361,7 @@ export default function ProjectPage() {
         name: `${project.name} bin ${projectBins.length + 1}`,
         tool_ids: Array.from(selectedBinToolIds),
       })
+      markNewBin(bin.id)
       router.push(projectScopedHref(project.id, `/bins/${bin.id}`))
     } catch (err) {
       setError(err instanceof Error ? err.message : 'failed to create bin')

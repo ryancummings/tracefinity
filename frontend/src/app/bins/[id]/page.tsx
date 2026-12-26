@@ -37,6 +37,8 @@ import { cutoutWallWarnings, toolsOutsidePrintableArea } from '@/lib/binSizing'
 import { binSpace, gripWarnings } from '@/lib/grips'
 import type { Smoothing } from '@/lib/smoothing'
 import { type Box as BoundingBox, findToolSpot, toolSpace, union } from '@/lib/toolPlacement'
+import { takeNewBin } from '@/lib/newBin'
+import { lacksGrip, waysToMakeRoom, withStartingGrip } from '@/lib/startingGrip'
 
 type Pane = 'layout' | 'preview' | 'settings' | 'tools'
 
@@ -54,6 +56,8 @@ function InfoBanner({ children }: { children: React.ReactNode }) {
     </div>
   )
 }
+
+const gripRoomClass = 'min-h-7 cursor-pointer font-medium text-accent hover:underline coarse:min-h-11'
 
 export default function BinPage() {
   const router = useRouter()
@@ -92,6 +96,8 @@ export default function BinPage() {
   const [autoSize, setAutoSize] = useState(true)
   // name of a tool added to a fixed-size bin with no free space left
   const [noRoomFor, setNoRoomFor] = useState<string | null>(null)
+  // tools that went in and have had no grip or cutout since; older bins are not nagged
+  const [newToolIds, setNewToolIds] = useState<Set<string>>(new Set())
   const placedToolsRef = useRef(placedTools)
   useLayoutEffect(() => { placedToolsRef.current = placedTools }, [placedTools])
   const [isDragging, setIsDragging] = useState(false)
@@ -104,7 +110,7 @@ export default function BinPage() {
     [id, new Map([...(wallWarnings.get(id) ?? []), ...(blockedGrips.get(id) ?? [])])])), [placedTools, wallWarnings, blockedGrips])
   const count = (warnings: typeof wallWarnings) => [...warnings.values()].reduce((sum, reasons) => sum + reasons.size, 0)
   const wallCutoutCount = count(wallWarnings), blockedGripCount = count(blockedGrips)
-  const { binDefaults } = useSettings()
+  const { binDefaults, autoGrips } = useSettings()
   const [project, setProject] = useState<BinProject | null>(null)
   // until a bin's project is here, its defaults are not known
   const layersKnown = binData !== null && (!binData.project_id || project !== null)
@@ -171,6 +177,7 @@ export default function BinPage() {
         if (data.project_id) getProject(data.project_id).then(setProject, () => {})
         // the server has already synced placed tools with their library versions
         setPlacedTools(data.placed_tools)
+        if (takeNewBin(binId)) setNewToolIds(new Set(data.placed_tools.map(t => t.id)))
         setTextLabels(data.text_labels)
         setName(data.name || '')
         setConfig(buildBinConfig(data.bin_config));
@@ -411,8 +418,10 @@ export default function BinPage() {
   }, [])
 
   // auto-size then grows and recentres the bin around the result
-  const handleAddTool = useCallback((tool: PlacedTool) => {
+  const handleAddTool = useCallback((added: PlacedTool) => {
     const current = placedToolsRef.current
+    const tool = autoGrips === false ? added
+      : withStartingGrip(added, current, config, autoSize, toolThickness.get(added.tool_id) ?? null, shapedToolIds.has(added.tool_id))
     const spot = findToolSpot(tool, current, config, autoSize)
     const { dx, dy } = spot ?? findToolSpot(tool, [], config, autoSize)!
     const next = [...current, {
@@ -426,8 +435,21 @@ export default function BinPage() {
     // a second tool can arrive before this one renders
     placedToolsRef.current = next
     setPlacedTools(next)
+    setNewToolIds(ids => new Set(ids).add(tool.id))
     setNoRoomFor(spot ? null : tool.name || 'the tool')
-  }, [autoSize, config])
+  }, [autoSize, config, autoGrips, toolThickness, shapedToolIds])
+
+  // a tool that had one and lost it was not short of room: someone took it off
+  const hadGrip = placedTools.filter(t => newToolIds.has(t.id) && t.finger_holes.some(h => !h.disabled)).map(t => t.id)
+  if (hadGrip.length > 0) setNewToolIds(new Set([...newToolIds].filter(id => !hadGrip.includes(id))))
+
+  const gripless = useMemo(() => autoGrips === false ? [] : placedTools.filter(t =>
+    newToolIds.has(t.id) && lacksGrip(t, config, toolThickness.get(t.tool_id) ?? null, shapedToolIds.has(t.tool_id))),
+  [autoGrips, placedTools, newToolIds, config, toolThickness, shapedToolIds])
+  const gripRoom = useMemo(() => isDragging || gripless.length === 0 ? null : waysToMakeRoom(
+    new Set(gripless.map(t => t.id)), placedTools, config, autoSize,
+    t => ({ thickness: toolThickness.get(t.tool_id) ?? null, hasShape: shapedToolIds.has(t.tool_id) }),
+  ), [isDragging, gripless, placedTools, config, autoSize, toolThickness, shapedToolIds])
 
   // the retention sweep purges exports, so a stale tab's file may be gone;
   // downloadExport regenerates from saved state and retries before failing
@@ -677,6 +699,23 @@ export default function BinPage() {
                     <TriangleAlert className="h-3.5 w-3.5 flex-shrink-0" />
                     No room for a finger at {blockedGripCount} grip{blockedGripCount !== 1 ? 's' : ''} (amber outline)
                   </p>
+                )}
+                {gripRoom && (
+                  <div role="status" className="pointer-events-auto max-w-sm rounded border border-border bg-surface px-2.5 py-1.5 text-xs text-text-secondary">
+                    {gripRoom.here ? 'There is room now for a finger grip on ' : 'No finger grip fits on '}
+                    {gripless.length === 1 ? gripless[0].name || 'this tool' : `${gripless.length} tools`}{gripRoom.here ? '.' : ' at this bin size.'}
+                    <span className="flex flex-wrap gap-x-4">
+                      {gripRoom.here && <button className={gripRoomClass} onClick={() => setPlacedTools(gripRoom.here!.tools)}>Add it</button>}
+                      {gripRoom.taller && <button className={gripRoomClass} onClick={() => {
+                        setPlacedTools(gripRoom.taller!.tools)
+                        setConfig(c => ({ ...c, height_units: c.height_units + 1 }))
+                      }}>Make it {config.height_units + 1} units high</button>}
+                      {gripRoom.wider?.size && <button className={gripRoomClass} onClick={() => setPlacedTools(gripRoom.wider!.tools)}>
+                        Make it {gripRoom.wider.size.x} × {gripRoom.wider.size.y}
+                      </button>}
+                      <button className={gripRoomClass} onClick={() => setNewToolIds(new Set())}>Leave it</button>
+                    </span>
+                  </div>
                 )}
                 {requiredGridSize?.grownByGrips && (
                   <p role="status" className="rounded border border-border bg-surface px-2.5 py-1 text-xs tabular-nums text-text-secondary">

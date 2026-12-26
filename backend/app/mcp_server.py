@@ -944,7 +944,8 @@ def build_server(app: FastAPI) -> MCPServer:
         project_id: Id | None = None,
     ) -> dict[str, Any]:
         """Make a bin holding these tools, spread out and sized to fit. Settings left out come from the
-        project's and the user's saved defaults."""
+        project's and the user's saved defaults. A tool without cutouts gets a finger grip where one fits
+        without a bigger bin, unless the user turned that off."""
         api = Api(app, ctx)
         changes = config.model_dump(exclude_none=True) if config else {}
         # checked before anything is created, so a bad setting leaves no half-made bin
