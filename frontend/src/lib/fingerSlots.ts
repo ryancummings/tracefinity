@@ -86,10 +86,15 @@ export function slotDepth(slot: FingerSlot, area: SlotArea, pocketDepthOf: (tool
 }
 
 /** What a slot's depth means for the fingers in it. */
-export function slotDepthNote(area: SlotArea, under: number, nameOf: (toolId: string) => string): { text: string; warning: boolean } {
+export function slotDepthNote(
+  slot: FingerSlot, area: SlotArea, pocketDepthOf: (toolId: string) => number, maxDepth: number, nameOf: (toolId: string) => string,
+): { text: string; warning: boolean } {
+  const { depth, under } = slotDepth(slot, area, pocketDepthOf, maxDepth)
   const loose = area.crossings.filter(c => !c.rests)
-  if (loose.length > 0 && under > 0.5) {
-    return { text: `${nameOf(loose[0].toolId)} could tip into the slot. It needs to rest on its pocket at both sides.`, warning: true }
+  // a slot is as deep as the deepest pocket, which can be deeper than this tool's own
+  const tips = loose.find(c => depth - pocketDepthOf(c.toolId) > 0.5)
+  if (tips) {
+    return { text: `${nameOf(tips.toolId)} could tip into the slot. It needs to rest on its pocket at both sides.`, warning: true }
   }
   if (loose.length > 0) return { text: `The slot stops at the pocket floor, because ${nameOf(loose[0].toolId)} would tip into a deeper one.`, warning: false }
   if (under < MIN_LIFT_GAP_MM) {

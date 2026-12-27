@@ -3,7 +3,7 @@
 import type { FingerSlot, PlacedTool } from '@/types'
 import { BinInspectorPanel } from '@/components/BinInspectorPanel'
 import { DepthField, FingerRoomChoice } from '@/components/GripFields'
-import { type SlotArea, type SlotBlocked, resolveSlot, slotDepth, slotDepthNote } from '@/lib/fingerSlots'
+import { type SlotArea, type SlotBlocked, resolveSlot, slotDepthNote } from '@/lib/fingerSlots'
 import { FINGER_ROOM, fingerRoomOf } from '@/lib/grips'
 
 interface Props {
@@ -23,8 +23,7 @@ interface Props {
 
 /** Settings of a finger slot shared by a row of tools. */
 export function BinSlotInspector({ slot, area, tools, nameOf, pocketDepthOf, maxDepth, blocked, onSpaceOut, onUpdate, onRemove }: Props) {
-  const { under } = slotDepth(slot, area, pocketDepthOf, maxDepth)
-  const note = slotDepthNote(area, under, nameOf)
+  const note = slotDepthNote(slot, area, pocketDepthOf, maxDepth, nameOf)
   const reached = new Set(area.crossings.map(c => c.toolId))
   const missed = slot.tool_ids.filter(id => !reached.has(id) && tools.some(t => t.id === id))
   const inLine = tools.filter(t => slot.tool_ids.includes(t.id) || resolveSlot({ ...slot, tool_ids: [t.id] }, tools))
