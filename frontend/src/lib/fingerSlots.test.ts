@@ -178,8 +178,11 @@ describe('slot depth', () => {
     expect(depthOf(tools, 40)).toEqual({ depth: 20, under: 0 })
     // a shallow pocket is no reason to go deeper than the tool rests
     expect(slotDepth(slot(), area, () => 6, 40)).toEqual({ depth: 6, under: 0 })
-    expect(slotDepthNote(area, 0, name)).toMatchObject({ warning: false })
-    expect(slotDepthNote(area, 8, name)).toMatchObject({ warning: true, text: expect.stringContaining('c could tip') })
+    expect(slotDepthNote(slot(), area, () => 6, 40, name)).toMatchObject({ warning: false })
+    const tips = { warning: true, text: expect.stringContaining('c could tip') }
+    expect(slotDepthNote(slot({ depth_override: 14 }), area, () => 6, 40, name)).toMatchObject(tips)
+    // level with the deepest pocket, and still a drop under the short tool
+    expect(slotDepthNote(slot(), area, id => (id === 'c' ? 10 : 25), 40, name)).toMatchObject(tips)
   })
 })
 
