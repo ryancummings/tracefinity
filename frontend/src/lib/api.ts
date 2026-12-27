@@ -32,6 +32,7 @@ import type {
   BinSummary,
   PlacedTool,
   TextLabel,
+  FingerSlot,
   PaperSize,
   AuthStatus,
   Account,
@@ -629,6 +630,7 @@ export async function updateBin(
     bin_config?: BinConfig
     placed_tools?: PlacedTool[]
     text_labels?: TextLabel[]
+    finger_slots?: FingerSlot[]
   }
 ): Promise<void> {
   await fetchApi(`/api/bins/${binId}`, {

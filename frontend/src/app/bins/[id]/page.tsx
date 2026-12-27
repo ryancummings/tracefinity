@@ -14,7 +14,7 @@ import { binContents, outerHeight } from '@/lib/stacking'
 import { defaultsLikeBin } from '@/lib/binSettings'
 import { binExportLabels } from '@/lib/binExports'
 import { downloadExport } from '@/lib/download'
-import type { BinConfig, BinData, BinProject, PlacedTool, TextLabel } from '@/types'
+import type { BinConfig, BinData, BinProject, FingerSlot, PlacedTool, TextLabel } from '@/types'
 import { Box, Download, LayoutGrid, Loader2, Package, Plus, Redo2, ChevronDown, SlidersHorizontal, TriangleAlert, Undo2 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Breadcrumb } from '@/components/Breadcrumb'
@@ -36,7 +36,8 @@ import {
 import { cutoutWallWarnings, toolsOutsidePrintableArea } from '@/lib/binSizing'
 import { binSpace, gripWarnings } from '@/lib/grips'
 import type { Smoothing } from '@/lib/smoothing'
-import { type Box as BoundingBox, findToolSpot, toolSpace, union } from '@/lib/toolPlacement'
+import { moveSlot, moveTool, resolveSlot, slotBoxes, slotWarnings } from '@/lib/fingerSlots'
+import { type Box as BoundingBox, boxOutline, findToolSpot, toolSpace, union } from '@/lib/toolPlacement'
 import { takeNewBin } from '@/lib/newBin'
 import { lacksGrip, waysToMakeRoom, withStartingGrip } from '@/lib/startingGrip'
 
@@ -68,6 +69,7 @@ export default function BinPage() {
   const [binData, setBinData] = useState<BinData | null>(null)
   const [placedTools, setPlacedTools] = useState<PlacedTool[]>([])
   const [textLabels, setTextLabels] = useState<TextLabel[]>([])
+  const [fingerSlots, setFingerSlots] = useState<FingerSlot[]>([])
   const [config, setConfig] = useState<BinConfig>(() => getDefaultBinConfig())
   const [name, setName] = useState('')
   const [stlUrl, setStlUrl] = useState<string | null>(null)
@@ -109,8 +111,9 @@ export default function BinPage() {
   const cutoutWarnings = useMemo(() => new Map(placedTools.map(({ id }) =>
     [id, new Map([...(wallWarnings.get(id) ?? []), ...(blockedGrips.get(id) ?? [])])])), [placedTools, wallWarnings, blockedGrips])
   const count = (warnings: typeof wallWarnings) => [...warnings.values()].reduce((sum, reasons) => sum + reasons.size, 0)
+  const blockedSlotCount = useMemo(() => slotWarnings(fingerSlots, placedTools, autoSize ? null : binSpace(config)).size, [fingerSlots, placedTools, autoSize, config])
   const wallCutoutCount = count(wallWarnings), blockedGripCount = count(blockedGrips)
-  const { binDefaults, autoGrips } = useSettings()
+  const { binDefaults, autoGrips, cutoutDefaults } = useSettings()
   const [project, setProject] = useState<BinProject | null>(null)
   // until a bin's project is here, its defaults are not known
   const layersKnown = binData !== null && (!binData.project_id || project !== null)
@@ -134,7 +137,7 @@ export default function BinPage() {
   const requiredGridSize = useMemo(() => {
     if (!autoSize || placedTools.length === 0) return null
 
-    const { minX, minY, maxX, maxY } = placedTools.map(toolSpace).reduce(union)
+    const { minX, minY, maxX, maxY } = [...placedTools.map(toolSpace), ...slotBoxes(fingerSlots, placedTools)].reduce(union)
     const without = unitsFor(placedTools.map(tool => toolSpace({ ...tool, finger_holes: [] })).reduce(union))
     const needed = unitsFor({ minX, minY, maxX, maxY })
 
@@ -147,7 +150,7 @@ export default function BinPage() {
       maxX,
       maxY,
     }
-  }, [autoSize, placedTools, unitsFor])
+  }, [autoSize, placedTools, fingerSlots, unitsFor])
 
   const requiredGridError = requiredGridSize
     ? getGridSizeError(requiredGridSize.x, requiredGridSize.y)
@@ -179,6 +182,7 @@ export default function BinPage() {
         setPlacedTools(data.placed_tools)
         if (takeNewBin(binId)) setNewToolIds(new Set(data.placed_tools.map(t => t.id)))
         setTextLabels(data.text_labels)
+        setFingerSlots(data.finger_slots ?? [])
         setName(data.name || '')
         setConfig(buildBinConfig(data.bin_config));
         setAutoSize(data.auto_size)
@@ -196,11 +200,12 @@ export default function BinPage() {
     load()
   }, [binId])
 
-  const editable = useMemo(() => ({ config, placedTools, textLabels, autoSize }), [config, placedTools, textLabels, autoSize])
+  const editable = useMemo(() => ({ config, placedTools, textLabels, fingerSlots, autoSize }), [config, placedTools, textLabels, fingerSlots, autoSize])
   const restoreStep = useCallback((step: typeof editable) => {
     setConfig(step.config)
     setPlacedTools(step.placedTools)
     setTextLabels(step.textLabels)
+    setFingerSlots(step.fingerSlots)
     setAutoSize(step.autoSize)
     setNoRoomFor(null)
   }, [])
@@ -226,16 +231,17 @@ export default function BinPage() {
         bin_config: config,
         placed_tools: placedTools,
         text_labels: textLabels,
+        finger_slots: fingerSlots,
       })
     },
-    [binData, binId, name, autoSize, config, placedTools, textLabels],
+    [binData, binId, name, autoSize, config, placedTools, textLabels, fingerSlots],
     150,
     { skipInitial: true, enabled: binData !== null }
   )
 
   const generationKey = useMemo(() => JSON.stringify({
-    placedTools, config, textLabels, smoothed: [...smoothedToolIds], levels: [...smoothLevels],
-  }), [placedTools, config, textLabels, smoothedToolIds, smoothLevels])
+    placedTools, config, textLabels, fingerSlots, smoothed: [...smoothedToolIds], levels: [...smoothLevels],
+  }), [placedTools, config, textLabels, fingerSlots, smoothedToolIds, smoothLevels])
 
   const doGenerate = useCallback(async () => {
     if (placedTools.length === 0 || gridLimitError) return
@@ -333,7 +339,7 @@ export default function BinPage() {
     return () => {
       if (generateTimeoutRef.current) clearTimeout(generateTimeoutRef.current)
     }
-  }, [binData, placedTools, config, textLabels, smoothedToolIds, smoothLevels, doGenerate])
+  }, [binData, placedTools, config, textLabels, fingerSlots, smoothedToolIds, smoothLevels, doGenerate])
 
   const handlePlacedToolsChange = useCallback((updated: PlacedTool[]) => {
     setPlacedTools(updated)
@@ -362,14 +368,8 @@ export default function BinPage() {
     const dx = binW / 2 - toolCx
     const dy = binH / 2 - toolCy
     if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) {
-      setPlacedTools(placedTools.map(tool => ({
-        ...tool,
-        points: tool.points.map(p => ({ x: p.x + dx, y: p.y + dy })),
-        finger_holes: tool.finger_holes.map(fh => ({ ...fh, x: fh.x + dx, y: fh.y + dy })),
-        interior_rings: (tool.interior_rings ?? []).map(ring =>
-          ring.map(p => ({ x: p.x + dx, y: p.y + dy }))
-        ),
-      })))
+      setPlacedTools(placedTools.map(tool => moveTool(tool, dx, dy)))
+      if (fingerSlots.length > 0) setFingerSlots(fingerSlots.map(slot => moveSlot(slot, dx, dy)))
     }
   }
 
@@ -420,9 +420,11 @@ export default function BinPage() {
   // auto-size then grows and recentres the bin around the result
   const handleAddTool = useCallback((added: PlacedTool) => {
     const current = placedToolsRef.current
+    // a new tool keeps clear of the slots as well
+    const taken = [...current, ...slotBoxes(fingerSlots, current).map(boxOutline)]
     const tool = autoGrips === false ? added
-      : withStartingGrip(added, current, config, autoSize, toolThickness.get(added.tool_id) ?? null, shapedToolIds.has(added.tool_id))
-    const spot = findToolSpot(tool, current, config, autoSize)
+      : withStartingGrip(added, taken, config, autoSize, toolThickness.get(added.tool_id) ?? null, shapedToolIds.has(added.tool_id))
+    const spot = findToolSpot(tool, taken, config, autoSize)
     const { dx, dy } = spot ?? findToolSpot(tool, [], config, autoSize)!
     const next = [...current, {
       ...tool,
@@ -435,21 +437,25 @@ export default function BinPage() {
     // a second tool can arrive before this one renders
     placedToolsRef.current = next
     setPlacedTools(next)
-    setNewToolIds(ids => new Set(ids).add(tool.id))
+    // a tool with no free space gets its own message, and no grip note on top
+    if (spot) setNewToolIds(ids => new Set(ids).add(tool.id))
     setNoRoomFor(spot ? null : tool.name || 'the tool')
-  }, [autoSize, config, autoGrips, toolThickness, shapedToolIds])
+  }, [autoSize, config, autoGrips, toolThickness, shapedToolIds, fingerSlots])
 
+  const inSlot = useMemo(() => new Set(fingerSlots.flatMap(s => resolveSlot(s, placedTools)?.crossings.map(c => c.toolId) ?? [])), [fingerSlots, placedTools])
   // a tool that had one and lost it was not short of room: someone took it off
   const hadGrip = placedTools.filter(t => newToolIds.has(t.id) && t.finger_holes.some(h => !h.disabled)).map(t => t.id)
   if (hadGrip.length > 0) setNewToolIds(new Set([...newToolIds].filter(id => !hadGrip.includes(id))))
 
   const gripless = useMemo(() => autoGrips === false ? [] : placedTools.filter(t =>
-    newToolIds.has(t.id) && lacksGrip(t, config, toolThickness.get(t.tool_id) ?? null, shapedToolIds.has(t.tool_id))),
-  [autoGrips, placedTools, newToolIds, config, toolThickness, shapedToolIds])
+    newToolIds.has(t.id) && !inSlot.has(t.id) && lacksGrip(t, config, toolThickness.get(t.tool_id) ?? null, shapedToolIds.has(t.tool_id))),
+  [autoGrips, placedTools, newToolIds, inSlot, config, toolThickness, shapedToolIds])
+  // new grips take their size from cutoutDefaults, which another tab can change
   const gripRoom = useMemo(() => isDragging || gripless.length === 0 ? null : waysToMakeRoom(
     new Set(gripless.map(t => t.id)), placedTools, config, autoSize,
-    t => ({ thickness: toolThickness.get(t.tool_id) ?? null, hasShape: shapedToolIds.has(t.tool_id) }),
-  ), [isDragging, gripless, placedTools, config, autoSize, toolThickness, shapedToolIds])
+    t => ({ thickness: toolThickness.get(t.tool_id) ?? null, hasShape: shapedToolIds.has(t.tool_id) }), slotBoxes(fingerSlots, placedTools),
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- read through getCutoutDefaults
+  ), [isDragging, gripless, placedTools, fingerSlots, config, autoSize, toolThickness, shapedToolIds, cutoutDefaults])
 
   // the retention sweep purges exports, so a stale tab's file may be gone;
   // downloadExport regenerates from saved state and retries before failing
@@ -657,10 +663,13 @@ export default function BinPage() {
                   oversizedToolIds={oversizedToolIds}
                   cutoutWarnings={cutoutWarnings}
                   gripSpace={autoSize ? undefined : binSpace(config)}
+                  cutoutClearance={config.cutout_clearance}
                   cellsFor={autoSize ? cellsFor : undefined}
                   onPlacedToolsChange={handlePlacedToolsChange}
                   textLabels={textLabels}
                   onTextLabelsChange={setTextLabels}
+                  fingerSlots={fingerSlots}
+                  onFingerSlotsChange={setFingerSlots}
                   gridX={config.grid_x}
                   gridY={config.grid_y}
                   partialBins={config.partial_bins}
@@ -700,6 +709,12 @@ export default function BinPage() {
                     No room for a finger at {blockedGripCount} grip{blockedGripCount !== 1 ? 's' : ''} (amber outline)
                   </p>
                 )}
+                {blockedSlotCount > 0 && (
+                  <p role="status" className="flex items-center gap-1.5 rounded border border-warning-line bg-warning-soft px-2.5 py-1 text-xs text-warning">
+                    <TriangleAlert className="h-3.5 w-3.5 flex-shrink-0" />
+                    No room for a finger in {blockedSlotCount} slot{blockedSlotCount !== 1 ? 's' : ''} (amber outline)
+                  </p>
+                )}
                 {gripRoom && (
                   <div role="status" className="pointer-events-auto max-w-sm rounded border border-border bg-surface px-2.5 py-1.5 text-xs text-text-secondary">
                     {gripRoom.here ? 'There is room now for a finger grip on ' : 'No finger grip fits on '}
@@ -719,7 +734,7 @@ export default function BinPage() {
                 )}
                 {requiredGridSize?.grownByGrips && (
                   <p role="status" className="rounded border border-border bg-surface px-2.5 py-1 text-xs tabular-nums text-text-secondary">
-                    Grips make this bin bigger: {requiredGridSize.grownByGrips.x} × {requiredGridSize.grownByGrips.y} without them
+                    {fingerSlots.length > 0 ? 'Finger room makes' : 'Grips make'} this bin bigger: {requiredGridSize.grownByGrips.x} × {requiredGridSize.grownByGrips.y} without them
                   </p>
                 )}
                 <p className="rounded border border-border bg-surface px-2.5 py-1 text-xs tabular-nums text-text-secondary">

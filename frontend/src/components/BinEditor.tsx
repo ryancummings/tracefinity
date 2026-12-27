@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useRef, useCallback, useEffect } from 'react'
-import type { CutoutShape, DepthSplit, FingerHole, PlacedTool, TextLabel } from '@/types'
+import type { CutoutShape, DepthSplit, FingerHole, FingerSlot, PlacedTool, TextLabel } from '@/types'
 import { depthDivider, positionAt } from '@/lib/depthSplit'
 import { hasShapedFloor } from '@/lib/stacking'
 import { snapToGrid as snapToGridUtil } from '@/lib/svg'
@@ -18,8 +18,10 @@ import { BinToolInspector } from '@/components/BinToolInspector'
 import { cutoutShapeLabel, resizeRoundCutout } from '@/lib/cutouts'
 import { type Space, changeShape, gripBlocked, gripBlockedText, isGrip, nearestEdge, nearestToolEdge, resolveGrip } from '@/lib/grips'
 import { nextSuggestion, suggestGrips } from '@/lib/gripSuggestions'
-import { newBinCutoutId } from '@/lib/startingGrip'
+import { newBinCutoutId, newSlotId } from '@/lib/startingGrip'
 import { type Box, toolSpace, union } from '@/lib/toolPlacement'
+import { BinSlotInspector } from '@/components/BinSlotInspector'
+import { lineUp, moveSlot, moveTool, planSlot, resolveSlot, slotBoxes, slotWarnings, spaceOut, spaceOutWithin, withoutBinGrips } from '@/lib/fingerSlots'
 import type { Smoothing } from '@/lib/smoothing'
 
 interface Props {
@@ -30,6 +32,8 @@ interface Props {
   onPlacedToolsChange: (tools: PlacedTool[]) => void
   textLabels: TextLabel[]
   onTextLabelsChange: (labels: TextLabel[]) => void
+  fingerSlots?: FingerSlot[]
+  onFingerSlotsChange?: (slots: FingerSlot[]) => void
   gridX: number
   gridY: number
   partialBins: boolean
@@ -37,6 +41,8 @@ interface Props {
   wallThickness: number
   // what the walls leave for a finger; not set when the bin grows to fit
   gripSpace?: Space
+  // how much wider than its tool a pocket is cut
+  cutoutClearance?: number
   // for a bin that sizes itself: the grid cells it needs to hold a box
   cellsFor?: (box: Box) => number
   defaultCutoutDepth: number
@@ -60,9 +66,11 @@ type Selection =
   | { type: 'tool'; toolId: string }
   | { type: 'hole'; toolId: string; holeId: string }
   | { type: 'label'; labelId: string }
+  | { type: 'slot'; slotId: string }
   | null
 
 type DragState =
+  | { type: 'slot'; slotId: string; startX: number; startY: number; origAt: number }
   | { type: 'tool'; toolId: string; startX: number; startY: number; origPoints: { x: number; y: number }[]; origHoles: { id: string; x: number; y: number }[]; origInteriorRings: { x: number; y: number }[][] }
   | { type: 'rotate'; toolId: string; centerX: number; centerY: number; startAngle: number; origRotation: number; origPoints: { x: number; y: number }[]; origHoles: { id: string; x: number; y: number; rotation: number }[]; origInteriorRings: { x: number; y: number }[][] }
   | { type: 'label'; labelId: string; startX: number; startY: number; origX: number; origY: number }
@@ -72,6 +80,8 @@ type DragState =
   | { type: 'divider'; toolId: string }
   | null
 
+const NO_SLOTS: FingerSlot[] = []
+
 export function BinEditor({
   placedTools,
   oversizedToolIds,
@@ -79,12 +89,15 @@ export function BinEditor({
   onPlacedToolsChange,
   textLabels,
   onTextLabelsChange,
+  fingerSlots = NO_SLOTS,
+  onFingerSlotsChange,
   gridX,
   gridY,
   partialBins,
   partialBinsValues,
   wallThickness,
   gripSpace,
+  cutoutClearance = 0,
   cellsFor,
   defaultCutoutDepth,
   maxCutoutDepth,
@@ -118,6 +131,7 @@ export function BinEditor({
   const pendingInputRef = useRef<HTMLInputElement>(null)
   const editInputRef = useRef<HTMLInputElement>(null)
   const rafRef = useRef<number | null>(null)
+  const [noRow, setNoRow] = useState(false)
 
   const toolsRef = useRef(placedTools)
   const onChangeRef = useRef(onPlacedToolsChange)
@@ -127,6 +141,10 @@ export function BinEditor({
   useEffect(() => { onChangeRef.current = onPlacedToolsChange }, [onPlacedToolsChange])
   useEffect(() => { textLabelsRef.current = textLabels }, [textLabels])
   useEffect(() => { onTextLabelsChangeRef.current = onTextLabelsChange }, [onTextLabelsChange])
+  const slotsRef = useRef(fingerSlots)
+  const onSlotsChangeRef = useRef(onFingerSlotsChange)
+  useEffect(() => { slotsRef.current = fingerSlots }, [fingerSlots])
+  useEffect(() => { onSlotsChangeRef.current = onFingerSlotsChange }, [onFingerSlotsChange])
 
   useEffect(() => { onDraggingChange?.(dragging !== null) }, [dragging, onDraggingChange])
 
@@ -142,8 +160,8 @@ export function BinEditor({
 
   const getAllBounds = useCallback(() => {
     if (placedTools.length === 0) return { minX: 0, minY: 0, maxX: 0, maxY: 0 }
-    return placedTools.map(toolSpace).reduce(union)
-  }, [placedTools])
+    return [...placedTools.map(toolSpace), ...slotBoxes(fingerSlots, placedTools)].reduce(union)
+  }, [placedTools, fingerSlots])
 
   const handleRecenter = useCallback(() => {
     const bounds = getAllBounds()
@@ -154,16 +172,9 @@ export function BinEditor({
     const dx = targetCenterX - currentCenterX
     const dy = targetCenterY - currentCenterY
 
-    const updated = placedTools.map(tool => ({
-      ...tool,
-      points: tool.points.map(p => ({ x: p.x + dx, y: p.y + dy })),
-      finger_holes: tool.finger_holes.map(fh => ({ ...fh, x: fh.x + dx, y: fh.y + dy })),
-      interior_rings: (tool.interior_rings ?? []).map(ring =>
-        ring.map(p => ({ x: p.x + dx, y: p.y + dy }))
-      ),
-    }))
-    onPlacedToolsChange(updated)
-  }, [getAllBounds, binWidthMm, binHeightMm, placedTools, onPlacedToolsChange])
+    onPlacedToolsChange(placedTools.map(tool => moveTool(tool, dx, dy)))
+    if (fingerSlots.length > 0) onFingerSlotsChange?.(fingerSlots.map(slot => moveSlot(slot, dx, dy)))
+  }, [getAllBounds, binWidthMm, binHeightMm, placedTools, onPlacedToolsChange, fingerSlots, onFingerSlotsChange])
 
   const screenToMm = useCallback((clientX: number, clientY: number) => {
     if (!svgRef.current) return { x: 0, y: 0 }
@@ -238,7 +249,55 @@ export function BinEditor({
     return { hole, tool }
   }
 
+  const nameOf = (toolId: string) => placedTools.find(t => t.id === toolId)?.name || 'this tool'
+
+  const addSlot = () => {
+    changeActiveTool('select')
+    setNoRow(!addSlotTo(placedTools))
+  }
+
+  const addSlotTo = (tools: PlacedTool[]): boolean => {
+    // a slot whose tools were all taken away or moved off it is not cut, so it makes way
+    const kept = fingerSlots.filter(s => resolveSlot(s, placedTools))
+    const slot = planSlot(tools, kept, newSlotId(), getCutoutDefaults('pinch'))
+    if (!slot) return false
+    applySlot([...kept, slot], slot, withoutBinGrips(tools, slot))
+    setSelection({ type: 'slot', slotId: slot.id })
+    return true
+  }
+
+  // the tools side by side, when that would not disturb another slot or overfill the bin
+  const linedUp = (() => {
+    if (!noRow || fingerSlots.some(s => resolveSlot(s, placedTools))) return null
+    const tools = lineUp(placedTools)
+    const slot = planSlot(tools, [], 'preview', getCutoutDefaults('pinch'))
+    return slot && (!gripSpace || spaceOutWithin(slot, [slot], withoutBinGrips(tools, slot), gripSpace, cutoutClearance)) ? tools : null
+  })()
+
+  // fingers need more room than tools usually leave each other, so a slot also spaces them out
+  const applySlot = (slots: FingerSlot[], slot: FingerSlot, tools: PlacedTool[]) => {
+    const spaced = gripSpace ? spaceOutWithin(slot, slots, tools, gripSpace, cutoutClearance) : spaceOut(slot, slots, tools)
+    onPlacedToolsChange(spaced?.tools ?? tools)
+    onFingerSlotsChange?.(spaced?.slots ?? slots)
+  }
+
+  const handleSlotMouseDown = (slotId: string, e: React.MouseEvent) => {
+    const slot = fingerSlots.find(s => s.id === slotId)
+    if (!slot || activeTool !== 'select') return
+    e.stopPropagation()
+    setSelection({ type: 'slot', slotId })
+    const pos = screenToMm(e.clientX, e.clientY)
+    setDragging({ type: 'slot', slotId, startX: pos.x, startY: pos.y, origAt: slot.at })
+  }
+
+  const handleDeleteSlot = () => {
+    if (selection?.type !== 'slot') return
+    onFingerSlotsChange?.(fingerSlots.filter(s => s.id !== selection.slotId))
+    setSelection(null)
+  }
+
   const changeActiveTool = (next: Tool) => {
+    setNoRow(false)
     setActiveTool(next)
     if (next !== 'cutout') { setCutoutToolId(null); setCutoutHover(null) }
   }
@@ -437,6 +496,11 @@ export function BinEditor({
         onChange(currentTools.map(t => t.id === dragging.toolId ? {
           ...t, finger_holes: t.finger_holes.map(fh => fh.id === dragging.holeId ? { ...fh, radius, bin_override: true } : fh),
         } : t))
+      } else if (dragging.type === 'slot') {
+        const moved = slotsRef.current.map(s => s.id === dragging.slotId
+          ? { ...s, at: snapToGrid(dragging.origAt + (s.axis === 'x' ? pos.y - dragging.startY : pos.x - dragging.startX)) } : s)
+        // it stops where it would leave the last of its tools
+        if (moved.every(s => s.id !== dragging.slotId || resolveSlot(s, currentTools))) onSlotsChangeRef.current?.(moved)
       } else if (dragging.type === 'divider') {
         onChange(currentTools.map(t => t.id === dragging.toolId && t.depth_split ? {
           ...t, depth_split: { ...t.depth_split, position: positionAt(depthDivider(t.depth_split, t), pos.x, pos.y) },
@@ -521,6 +585,7 @@ export function BinEditor({
   }, [pendingLabel, pendingText, textLabels, onTextLabelsChange])
 
   const handleBackgroundClick = (e: React.MouseEvent) => {
+    setNoRow(false)
     if (activeTool === 'cutout') {
       const pos = screenToMm(e.clientX, e.clientY)
       if (pos.x < 0 || pos.x > binWidthMm || pos.y < 0 || pos.y > binHeightMm) return
@@ -575,6 +640,8 @@ export function BinEditor({
         ?.finger_holes.find(fh => fh.id === selection.holeId)
     : null
   const selectedHoleTool = selection?.type === 'hole' ? placedTools.find(t => t.id === selection.toolId) : null
+  const selectedSlot = selection?.type === 'slot' ? fingerSlots.find(s => s.id === selection.slotId) : null
+  const selectedSlotArea = selectedSlot ? resolveSlot(selectedSlot, placedTools) : null
   const cutoutTool = cutoutToolId ? placedTools.find(t => t.id === cutoutToolId) : null
 
   const gripPreview = (() => {
@@ -630,6 +697,12 @@ export function BinEditor({
   // a shaped floor takes the place of the contrast insert
   const insertUnder = (tool: PlacedTool) => hasShapedFloor(tool, shapedToolIds?.has(tool.tool_id) ?? false) ? 0 : insertAllowance
 
+  // the deepest part of a tool's pocket
+  const pocketDepthFor = (tool: PlacedTool) => Math.max(...[tool.depth_override ?? defaultCutoutDepth, ...(tool.depth_split ? [tool.depth_split.depth] : [])]
+    .map(depth => Math.min(maxCutoutDepth, Math.max(5, depth + insertUnder(tool)))))
+
+  const blockedSlots = slotWarnings(fingerSlots, placedTools, gripSpace ?? null)
+
   // the best grip spots for a tool, leaving out the grip that is being moved
   const suggestionsFor = (tool: PlacedTool, moving?: FingerHole) => {
     const existing = tool.finger_holes.filter(h => h.id !== moving?.id)
@@ -648,7 +721,7 @@ export function BinEditor({
         restDepth: Math.max(...depths.map(depth => pocketDepth(depth + insert))) - insert,
         maxDepth: maxCutoutDepth,
         space: gripSpace,
-        contents: others.map(toolSpace).reduce(union),
+        contents: [...others.map(toolSpace), ...slotBoxes(fingerSlots, placedTools)].reduce(union),
         cellsFor,
       },
     })
@@ -684,8 +757,9 @@ export function BinEditor({
       if (selection?.type === 'tool') handleDeleteTool()
       if (selection?.type === 'label') handleDeleteLabel()
       if (selection?.type === 'hole') removeSelectedHole()
+      if (selection?.type === 'slot') handleDeleteSlot()
     },
-    selection?.type === 'tool' || selection?.type === 'label' || selection?.type === 'hole',
+    selection?.type === 'tool' || selection?.type === 'slot' || selection?.type === 'label' || selection?.type === 'hole',
   )
 
   const handleHoleClick = (toolId: string, holeId: string, e: React.MouseEvent) => {
@@ -737,6 +811,7 @@ export function BinEditor({
           snapGrid={snapGrid}
           setSnapGrid={setSnapGrid}
           handleRecenter={handleRecenter}
+          onAddSlot={onFingerSlotsChange && placedTools.length > 1 ? addSlot : undefined}
           selectedLabel={selectedLabel ?? null}
           onRemoveLabel={handleDeleteLabel}
           onUpdateLabel={updateSelectedLabel}
@@ -751,6 +826,26 @@ export function BinEditor({
           {isGrip(cutoutShape) ? gripPreview ? <>{cutoutShape === 'pinch' ? 'Pinch' : 'Lift'} <strong>{gripPreview.tool.name}</strong> here. {gripPreview.blocked ?? 'A finger fits.'}</> : 'Tap a tool where you want to grab it. Press Select to cancel.'
             : cutoutTool ? <>Placing {cutoutShapeLabel(cutoutShape)} for <strong>{cutoutTool.name}</strong>. Tap anywhere in the bin, including beside its outline. Press Select to cancel.</> : 'Tap the tool that should own the cutout.'}
         </div>
+      )}
+      {noRow && (
+        <div role="status" className="absolute top-16 inset-x-3 mx-auto w-fit z-20 panel rounded-lg px-3 py-2 text-xs text-text-primary shadow-pop">
+          A finger slot serves two or more tools lying side by side. {linedUp ? '' : 'Line some up, then try again.'}
+          {linedUp && (
+            <button onClick={() => { setNoRow(false); addSlotTo(linedUp) }} className="ml-1 min-h-7 font-medium text-accent hover:underline coarse:min-h-11">
+              Line the tools up
+            </button>
+          )}
+        </div>
+      )}
+      {selectedSlot && selectedSlotArea && activeTool === 'select' && (
+        <BinSlotInspector
+          slot={selectedSlot} area={selectedSlotArea} tools={placedTools} nameOf={nameOf}
+          pocketDepthOf={id => pocketDepthFor(placedTools.find(t => t.id === id)!)} maxDepth={maxCutoutDepth}
+          blocked={blockedSlots.get(selectedSlot.id) ?? null}
+          onSpaceOut={!gripSpace || spaceOutWithin(selectedSlot, fingerSlots, placedTools, gripSpace, cutoutClearance) ? () => applySlot(fingerSlots, selectedSlot, placedTools) : undefined}
+          onUpdate={updates => onFingerSlotsChange?.(fingerSlots.map(s => s.id === selectedSlot.id ? { ...s, ...updates } : s))}
+          onRemove={handleDeleteSlot}
+        />
       )}
       {selectedHole && selectedHoleTool && activeTool === 'select' && (
         <BinCutoutInspector
@@ -786,6 +881,9 @@ export function BinEditor({
         cutoutWarnings={cutoutWarnings}
         selection={selection}
         onHoleClick={handleHoleClick}
+        fingerSlots={fingerSlots}
+        blockedSlots={blockedSlots}
+        onSlotMouseDown={handleSlotMouseDown}
         textLabels={textLabels}
         editingLabelId={editingLabelId}
         editingText={editingText}

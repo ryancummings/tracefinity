@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useState } from 'react'
-import type { PlacedTool } from '@/types'
+import type { FingerSlot, PlacedTool } from '@/types'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { BinEditor } from './BinEditor'
 import { SNAP_GRID } from '@/lib/constants'
@@ -239,5 +239,62 @@ describe('two depths in one pocket', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Use one depth' }))
     expect(updated.mock.lastCall![0][0].depth_split).toBeNull()
     expect(screen.queryByTestId('second-depth')).toBeNull()
+  })
+})
+
+describe('finger slot', () => {
+  afterEach(cleanup)
+
+  const bar = (id: string, x: number, y: number): PlacedTool => ({
+    id, tool_id: id, name: id, rotation: 0, interior_rings: [], finger_holes: [],
+    points: [{ x, y }, { x: x + 100, y }, { x: x + 100, y: y + 15 }, { x, y: y + 15 }],
+  })
+
+  function Harness({ tools, gripSpace, initial = [] }: { initial?: FingerSlot[]; tools: PlacedTool[]; gripSpace?: { minX: number; minY: number; maxX: number; maxY: number } }) {
+    const [placed, setPlaced] = useState(tools)
+    const [slots, setSlots] = useState<FingerSlot[]>(initial)
+    return (
+      <>
+        <BinEditor {...baseProps} placedTools={placed} onPlacedToolsChange={setPlaced} fingerSlots={slots} onFingerSlotsChange={setSlots} gripSpace={gripSpace} />
+        <output data-testid="tops">{placed.map(t => Math.min(...t.points.map(p => p.y))).join(',')}</output>
+      </>
+    )
+  }
+
+  it('serves tools side by side, spaces them out and can be removed', () => {
+    render(<Harness tools={[bar('Small', 10, 10), bar('Large', 10, 30)]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Finger slot' }))
+    expect(screen.getByText('Finger slot for 2 tools')).toBeTruthy()
+    expect(screen.getByText('Fingers fit beside every tool.')).toBeTruthy()
+    expect(screen.getByTestId('tops').textContent).toBe('10,40')
+    fireEvent.click(screen.getByRole('button', { name: 'Remove slot' }))
+    expect(screen.queryByTestId('finger-slot')).toBeNull()
+  })
+
+  it('offers to line up tools that lie end to end', () => {
+    render(<Harness tools={[bar('Small', 10, 10), bar('Large', 120, 10)]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Finger slot' }))
+    expect(screen.queryByTestId('finger-slot')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Line the tools up' }))
+    expect(screen.getByTestId('finger-slot')).toBeTruthy()
+    expect(screen.getByText('Finger slot for 2 tools')).toBeTruthy()
+  })
+
+  it('does not bring back a slot its tools were moved off', () => {
+    // lining up puts the tools where this one would meet them again
+    const old: FingerSlot = { id: 'old', tool_ids: ['Small', 'Large'], axis: 'y', at: 0 }
+    render(<Harness initial={[old]} tools={[bar('Small', 20, 10), bar('Large', 130, 10)]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Finger slot' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Line the tools up' }))
+    expect(screen.getAllByTestId('finger-slot')).toHaveLength(1)
+    expect(screen.getByText('Finger slot for 2 tools')).toBeTruthy()
+  })
+
+  it('says so when a fixed-size bin has no room to space them out', () => {
+    render(<Harness tools={[bar('Small', 5, 20), bar('Large', 5, 40)]} gripSpace={{ minX: 3, minY: 3, maxX: 123, maxY: 81 }} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Finger slot' }))
+    expect(screen.getByRole('complementary').textContent).toContain('No room for a finger between Small and Large.')
+    expect(screen.getByText(/The bin is too small to space them out/)).toBeTruthy()
+    expect(screen.getByTestId('tops').textContent).toBe('20,40')
   })
 })

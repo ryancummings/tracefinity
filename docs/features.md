@@ -57,6 +57,7 @@ Reference for AI agents. Check here before suggesting new features or claiming s
 - A grip snaps to the nearest edge, follows outline changes, and takes its depth from the pocket
 - Finger room presets (snug, normal, gloves), with a warning when a wall or a tool leaves no room for a finger
 - Auto-size makes room for grips; grips stop at the bin wall
+- Finger slot: one slot across a row of tools, with the tools spaced out so fingers fit between them; Line the tools up arranges a row first
 - Circle mode (spherical pocket, 10mm default; opens to the drawn diameter and reaches at most its radius deep)
 - Cylinder mode (flat-bottomed circular, 10mm default)
 - Square mode (20mm default)

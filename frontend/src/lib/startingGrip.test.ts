@@ -82,6 +82,11 @@ describe('a tool that got no grip', () => {
     expect([wider, taller]).toEqual([null, null])
   })
 
+  it('counts the room that finger slots take', () => {
+    const slot = { minX: 90, minY: 0, maxX: 116, maxY: 60 }
+    expect(waysToMakeRoom(new Set(['rule']), [rule], config, true, () => ({ thickness: 2, hasShape: false }), [slot]).here?.size).toEqual({ x: 5, y: 2 })
+  })
+
   it('never offers a grid past the limit', () => {
     const long = tool('long', 5, 5, 25 * 42 - 10, 30)
     const { here, wider } = waysToMakeRoom(new Set(['long']), [long], { ...config, height_units: 4 }, true, () => ({ thickness: 2, hasShape: false }))

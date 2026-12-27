@@ -143,3 +143,20 @@ class TestNewBins:
         project = client.post("/api/bin-projects", json={"name": "Drawer", "tool_ids": [tid], "default_bin_config": {"height_units": 5}}).json()
         made = client.post(f"/api/bin-projects/{project['id']}/create-bin", json={}).json()
         assert len(made["placed_tools"][0]["finger_holes"]) == 1
+
+
+@pytest.mark.parametrize("route", ["/api/bins", "/api/bin-projects/{}/create-bin"])
+def test_a_project_deleted_meanwhile_leaves_no_bin_behind(client, monkeypatch, route):
+    import app.api.routes as routes
+
+    project_id = client.post("/api/bin-projects", json={"name": "Drawer"}).json()["id"]
+    build = routes._build_bin_from_tools
+
+    def delete_first(**kwargs):
+        routes.get_project_store("default").delete(project_id)
+        return build(**kwargs)
+
+    monkeypatch.setattr(routes, "_build_bin_from_tools", delete_first)
+    body = {"project_id": project_id} if route == "/api/bins" else {}
+    assert client.post(route.format(project_id), json=body).status_code == 404
+    assert client.get("/api/bins").json()["bins"] == []
